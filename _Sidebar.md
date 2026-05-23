@@ -7,8 +7,5 @@
 6. [개발](DEVELOPMENT)
 7. [운영](OPERATIONS)
 
-### 발표
-- [프레젠테이션](PRESENTATION)
-
 ### 팀
 - [전체 구성도](organization-chart)
