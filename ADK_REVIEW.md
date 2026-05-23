@@ -54,10 +54,33 @@ ADK는 2026년 **1.0 GA(General Availability, 정식 출시)** 에 도달했고 
 - 배포 모델이 ghcr.io 기반 cloud-build/local-run ([DEPLOYMENT](DEPLOYMENT)) 이라 **GCP 종속 이점이 약하다.**
 - **프롬프트 캐싱 리스크**: "system prompt + zone playbook → Anthropic prompt caching" 최적화는 Claude Agent SDK가 Anthropic API를 직접 칠 때 가장 깔끔하다. ADK가 Claude를 LiteLLM 경유로 부르면 `cache_control` 전달 여부를 검증해야 하고, 안 되면 비용 이점이 깎인다.
 
+### 3.1 대화 상태 저장: ADK vs LangGraph (자료 조사)
+
+위 "세션 상태 관리" 항목의 핵심 질문 — *대화 상태 저장 때문에 ADK가 꼭 필요한가, 아니면 LangGraph로 충분한가* — 를 공개 자료로 확인했다.
+
+**두 프레임워크의 상태 저장 방식**
+
+| 구분 | LangGraph | Google ADK |
+|---|---|---|
+| 작업 중 상태 | `TypedDict` 공유 State가 노드 사이를 흐름 | `State` 딕셔너리(blackboard)에 step별로 read/write |
+| 영속화 메커니즘 | **Checkpointer** + `thread_id` (스텝마다 스냅샷) | **SessionService** + `session_id` |
+| 영속 백엔드 | MemorySaver / **Postgres / Redis / SQLite 교체 가능** | `InMemorySessionService` → 영속은 **`VertexAiSessionService`** |
+| 장기 메모리 | (외부 스토어 직접 연결) | **Memory Service** (벡터 DB 등) 별도 제공 |
+| 부가 기능 | time-travel(과거 체크포인트 되감기) 디버깅 | A2A 연계, GCP 통합 |
+| 종속성 | 백엔드 교체로 **dev=prod 동일 코드, 벤더 락인 없음** | 영속 경로가 **Vertex AI(GCP)에 묶이는** 경향 |
+
+**우리 제약("Home Assistant가 단일 상태 저장소, orchestrator는 stateless")에 대입하면:**
+
+- 핵심은 **둘 다 "자기 영속 계층을 끄고" 운영할 수 있다**는 점이다. LangGraph는 영속 checkpointer 없이(또는 휘발성 `MemorySaver`만) 쓰면 그래프 상태가 디스크에 남지 않고, ADK도 `InMemorySessionService`만 쓰면 세션 상태가 휘발성으로만 존재한다. 어느 쪽이든 **영속 진실은 HA에 두고 프레임워크 상태는 단일 요청 처리 중 working memory로만** 한정할 수 있다.
+- 즉 **대화 상태 저장만 놓고 보면 ADK가 "반드시 필요한" 이유는 없다.** ADK 상태 기능의 진짜 강점(Memory Service, `VertexAiSessionService` 영속)은 우리가 의도적으로 **쓰지 않기로 한** 것들이라, 이 축에서는 이점으로 환산되지 않는다.
+- 오히려 우리 제약에는 LangGraph가 더 잘 맞는 면이 있다: 영속 백엔드가 교체식이라 GCP로 끌려가지 않고, 필요해지면 checkpointer를 SQLite/Postgres로 붙이는 선택지가 코드 변경 없이 열려 있다(반면 ADK 영속은 Vertex 쪽으로 기우는 경향).
+
+> **결론(이 축 한정):** 대화 상태 저장은 **LangGraph로 충분**하며, 이 항목이 ADK 채택의 근거가 되긴 어렵다. ADK를 고려할 동기는 상태 관리가 아니라 **서브 에이전트 분해의 표현력**(§3 좋은 점) 쪽에서 찾아야 한다.
+
 ## 4. 정리 / 권고 방향
 
 - **모델**: Gemini의 매력은 속도보다 **비용(100x)**. 단 안전 명령 디스패치 워크로드 특성상 Claude의 tool-use 신뢰성이 더 부합 → 전면 교체보다 **티어링** 검토가 합리적.
-- **프레임워크**: ADK는 훌륭하나, MQTT 중심·HA 상태저장·非GCP 배포 구조에서는 LangGraph 대비 추가 이득이 제한적이고 prompt caching 검증 부담이 생긴다.
+- **프레임워크**: ADK는 훌륭하나, MQTT 중심·HA 상태저장·非GCP 배포 구조에서는 LangGraph 대비 추가 이득이 제한적이고 prompt caching 검증 부담이 생긴다. **대화 상태 저장 축은 자료 조사(§3.1) 결과 LangGraph로 충분**하며, ADK를 고려할 명분은 상태 관리가 아닌 서브 에이전트 분해 표현력에 한정된다.
 - 두 변경 모두 [SYSTEM_DESIGN §15](SYSTEM_DESIGN#15-미결-이슈-to-decide)에 없는 신규 아키텍처 결정이므로, 설계 반영 전 합의가 필요하다.
 
 ## 5. 출처
@@ -67,3 +90,7 @@ ADK는 2026년 **1.0 GA(General Availability, 정식 출시)** 에 도달했고 
 - [Gemini 3.5 Flash vs Claude Opus 4.7: Agentic Workflows — MindStudio](https://www.mindstudio.ai/blog/gemini-3-5-flash-vs-claude-opus-4-7-agentic-workflows)
 - [Gemini 3.5 Flash vs Claude Opus 4.7: Speed, Cost, Agentic Performance — MindStudio](https://www.mindstudio.ai/blog/gemini-3-5-flash-vs-claude-opus-4-7-comparison)
 - [Claude Opus 4.7 vs Gemini 3.1 Pro — DataCamp](https://www.datacamp.com/blog/claude-opus-4-7-vs-gemini-3-1-pro)
+- [Google ADK vs LangGraph: Which One Develops and Deploys AI Agents Better — ZenML](https://www.zenml.io/blog/google-adk-vs-langgraph)
+- [Google ADK vs LangGraph 2026: Side-by-Side — jangwook.net](https://jangwook.net/en/blog/en/google-adk-vs-langgraph-agent-framework-comparison-2026/)
+- [LangGraph Persistence (Checkpointers & State) — LangChain Docs](https://docs.langchain.com/oss/python/langgraph/persistence)
+- [LangGraph vs Google ADK: Choosing the Right Framework — Medium (Ankit Kumar)](https://medium.com/engineering-intelligence/langgraph-vs-google-adk-choosing-the-right-framework-for-multi-agent-ai-systems-ec386d757d6c)
