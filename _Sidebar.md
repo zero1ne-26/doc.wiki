@@ -7,5 +7,8 @@
 6. [개발](DEVELOPMENT)
 7. [운영](OPERATIONS)
 
+### 논의 자료
+- [Google ADK 검토 (프레임워크·모델 비교)](ADK_REVIEW)
+
 ### 팀
 - [전체 구성도](organization-chart)
