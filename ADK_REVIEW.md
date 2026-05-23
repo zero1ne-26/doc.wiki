@@ -24,16 +24,16 @@ MCP는 표준 프로토콜이라 **서버 측(`mcp-robot-adapter` 등 3개)은 �
 | 항목 | Gemini 3.5 Flash | Claude Opus 4.7 | 이 프로젝트 중요도 |
 |---|---|---|---|
 | 출력 속도 / TTFT(Time To First Token, 첫 토큰까지 시간) | **~4배 빠름**, <500ms | 1–3초 | △ |
-| 비용 (input/output, 1M tokens) | ~$0.075 / ~$0.30 | ~$15 / ~$75 (**~100배**) | ◎ |
+| 비용 (input/output, 1M tokens) | ~$0.075 / ~$0.30 | ~$15 / ~$75 (**입력 ~200·출력 ~250배**) | ◎ |
 | 중첩 tool call·에러 복구 | 양호 | **더 신뢰성 높음** | ◎ |
 | 긴 멀티턴 instruction adherence | 보통 | **우수** | ◎ |
 | agentic 벤치 (MCP Atlas, Toolathlon 등) | **Flash가 상회** (구글 발표 기준) | — | ○ |
 
 **해석:**
 
-- orchestrator는 `vision/zone/enter` 같은 **사람-상호작용 페이스의 이벤트 트리거**이고 per-session lock으로 직렬화된다 ([SYSTEM_DESIGN §7.3](SYSTEM_DESIGN#73-동시성자원-경합-정책)). 초당 수십 번 도는 tight loop이 아니므로 Flash의 속도 우위가 결정적이지 않다.
+- orchestrator는 `vision/zone/enter` 같은 **사람-상호작용 페이스의 이벤트 트리거**다. 동시성도 같은 로봇은 단일 priority queue로, orchestrator 그래프는 이벤트 단위로 처리되어 직렬화·분산된다 ([SYSTEM_DESIGN §7.3](SYSTEM_DESIGN#73-동시성자원-경합-정책)). 초당 수십 번 도는 tight loop이 아니므로 Flash의 속도 우위가 결정적이지 않다.
 - 반대로 출력은 **로봇 물리 동작 명령**이다. 중첩 tool call 신뢰성·조건부 instruction 준수가 안전과 직결되어 Opus의 강점이 정당화된다. 이는 [SYSTEM_DESIGN §15](SYSTEM_DESIGN#15-미결-이슈-to-decide)에서 Opus(품질) vs Sonnet(latency)을 저울질하던 축과 같다.
-- **비용 100배 차이는 무시 못 한다.** 가드레일이 이미 MCP 서버 측에 강제되므로(JSON schema → capability whitelist → zone polygon clamp → velocity clamp), "모델이 가끔 틀려도 서버에서 막힌다"는 안전망이 있다. → **저빈도 단순 결정은 저비용 모델, 고위험 결정은 Opus** 같은 티어링 여지가 있다.
+- **비용이 100배를 훌쩍 넘는 차이(입력 ~200배)는 무시 못 한다.** 가드레일이 이미 MCP 서버 측에 강제되므로(JSON schema → capability whitelist → zone polygon clamp → velocity clamp), "모델이 가끔 틀려도 서버에서 막힌다"는 안전망이 있다. → **저빈도 단순 결정은 저비용 모델, 고위험 결정은 Opus** 같은 티어링 여지가 있다.
 
 요지: Gemini로 바꿀 강한 이유는 **성능이 아니라 비용**이다. 안전·신뢰성 관점에선 Claude Opus가 이 워크로드에 여전히 더 부합한다.
 
@@ -52,7 +52,7 @@ ADK는 2026년 **1.0 GA(General Availability, 정식 출시)** 에 도달했고 
 - **서비스 간 통신(A2A(Agent-to-Agent, 에이전트 간 통신))** — ADK는 별개로 떠 있는 에이전트들이 서로 직접 대화하며 일을 나누는 방식을 잘 지원한다. 하지만 우리는 모든 서비스가 **MQTT 한 곳을 거쳐서만** 메시지를 주고받기로 정했고([설계 불변식](OSS_INTEGRATION)), 외부에 노출되는 별도 에이전트 서비스도 없다. 이 층위에서는 A2A를 쓸 자리가 거의 없다. (orchestrator "안"의 서브 에이전트 분해는 별개로 실익이 있어 위 "좋은 점"에 정리)
 - **세션 상태 관리** — ADK는 대화 맥락·진행 상태를 자기 안에 저장해 주는 기능을 갖고 있다. 그런데 우리는 이미 **모든 상태를 Home Assistant 한 곳에만 저장**하기로 못 박았다(orchestrator는 상태를 안 들고 매번 HA에서 조회하는 stateless graph). ADK의 상태 저장 기능을 전면적으로 켜면 "상태를 두 곳에 두는" 셈이라 원칙과 충돌한다. 다만 서브 에이전트 분해를 쓰더라도 영속 상태는 HA에 두고 ADK 세션 상태는 **단일 요청 처리 중의 휘발성 메모리로만** 제한하면 충돌 없이 양립 가능하다.
 - 배포 모델이 ghcr.io 기반 cloud-build/local-run ([DEPLOYMENT](DEPLOYMENT)) 이라 **GCP 종속 이점이 약하다.**
-- **프롬프트 캐싱 리스크**: "system prompt + zone playbook → Anthropic prompt caching" 최적화는 Claude Agent SDK가 Anthropic API를 직접 칠 때 가장 깔끔하다. ADK가 Claude를 LiteLLM 경유로 부르면 `cache_control` 전달 여부를 검증해야 하고, 안 되면 비용 이점이 깎인다.
+- **프롬프트 캐싱 — 검증 필요(리스크는 낮음)**: "system prompt + zone playbook → Anthropic prompt caching" 최적화는 Claude Agent SDK가 Anthropic API를 직접 칠 때 가장 깔끔하다. ADK가 Claude를 LiteLLM 경유로 부르는 경우에도 **LiteLLM은 Anthropic `cache_control`을 그대로 통과시키므로 캐싱 자체는 동작한다.** 다만 라우팅 경로(예: 직접 Anthropic vs Vertex 경유)에 따라 캐시 헤더 관련 버그 사례가 보고된 바 있어, 실제 채택 시 **선택한 경로에서 캐시 적중을 한 번 확인**하면 된다.
 
 ### 3.1 대화 상태 저장: ADK vs LangGraph (자료 조사)
 
@@ -66,19 +66,19 @@ ADK는 2026년 **1.0 GA(General Availability, 정식 출시)** 에 도달했고 
 |---|---|---|
 | 대화 도중 기억하는 법 | 공용 메모장을 단계마다 돌려가며 읽고 씀 | 공용 메모장에 단계마다 적고 읽음 (거의 동일) |
 | 오래 저장하고 싶을 때 | "체크포인터(Checkpointer)"가 단계마다 자동으로 저장 | "세션 서비스(SessionService)"가 저장 |
-| 저장 장소 선택 | 메모리·SQLite·Postgres·Redis 중 **골라 끼움(자유 교체)** | 기본은 메모리, 오래 저장하려면 **구글 Vertex AI** |
+| 저장 장소 선택 | 메모리·SQLite·Postgres·Redis 중 **골라 끼움** (`MemorySaver`/`SqliteSaver`/`PostgresSaver`/`RedisSaver`) | 메모리 / 일반 DB(SQLite·Postgres·MySQL) / 구글 Vertex AI 중 **선택** (`InMemory`/`Database`/`VertexAiSessionService`) |
 | 여러 대화를 길게 누적 | 외부 저장소를 직접 연결 | 전용 "메모리 서비스"(벡터 DB 등) 제공 |
-| 특이 기능 | 과거 시점으로 **되감아서** 디버깅 | A2A·구글 클라우드와 매끄러운 연동 |
-| 특정 플랫폼에 묶이나 | 안 묶임 — 어디서 돌리든 같은 코드 | 오래 저장하는 경로가 구글 클라우드로 기움 |
+| 특이 기능 | 과거 시점으로 **되감아서** 디버깅(time-travel) | A2A·구글 클라우드와 매끄러운 연동 |
+| 특정 플랫폼에 묶이나 | 안 묶임 — 어디서 돌리든 같은 코드 | **안 묶임** — `DatabaseSessionService`로 일반 DB에 저장 가능 (Vertex는 선택지 중 하나) |
 
 **우리 설계(기억은 Home Assistant 한 곳에만 보관, orchestrator는 아무것도 안 들고 있음)에 대입하면:**
 
 - 가장 중요한 사실: **두 도구 모두 "오래 저장하는 기능을 꺼둘 수 있다."** LangGraph는 저장 장치를 안 붙이거나 메모리용만 쓰면 되고, ADK도 기본 메모리 모드만 쓰면 된다. 그러면 대화 내용이 디스크에 남지 않고 **처리하는 동안만 잠깐 기억했다가 버린다.**
 - 우리는 "진짜 기억(영구 보관)은 Home Assistant(HA)에만 둔다"고 정했으므로, 어느 도구를 쓰든 프레임워크 자체 저장은 꺼두고 필요한 값은 HA에서 읽어오면 된다.
 - 따라서 **대화 기억·저장만 놓고 보면 ADK가 꼭 필요하지는 않다.** ADK가 내세우는 저장 기능(메모리 서비스, Vertex 영구 저장)은 우리가 **일부러 안 쓰기로 한** 것이라 이 부분에서는 장점이 되지 못한다.
-- 오히려 이 점에선 LangGraph가 더 잘 맞는다: 저장 장소를 자유롭게 고를 수 있어 구글 클라우드에 묶이지 않고, 나중에 필요해지면 SQLite나 Postgres를 **코드를 거의 안 바꾸고** 붙일 수 있다.
+- **저장 유연성은 두 도구가 사실상 대등하다.** 한때 "ADK는 영속 저장이 구글 Vertex로 묶인다"고 적었으나 이는 부정확하다 — ADK도 `DatabaseSessionService`로 SQLite·Postgres·MySQL 같은 일반 DB에 저장할 수 있어 구글 클라우드에 묶이지 않는다(LangGraph의 `SqliteSaver`/`PostgresSaver`와 동급). 따라서 이 축은 **어느 쪽도 우열이 없는 비차별 요소**다.
 
-> **결론(이 항목 한정):** 대화 내용 기억·저장은 **LangGraph만으로 충분**하며, 이것이 ADK를 도입할 이유가 되기는 어렵다. ADK를 고려한다면 그 이유는 저장 기능이 아니라 **추론을 서브 에이전트로 쪼개 표현하는 편의**(§3 좋은 점)에서 찾아야 한다. 단 그 편의조차 "없던 능력"은 아니다(§3.2 참고).
+> **결론(이 항목 한정):** 대화 내용 기억·저장 능력은 두 프레임워크가 비슷하고, 우리는 어차피 HA에 저장하므로 **이 축은 ADK 도입의 근거가 되지 못한다**(= LangGraph로 충분). ADK를 고려한다면 그 이유는 저장 기능이 아니라 **추론을 서브 에이전트로 쪼개 표현하는 편의**(§3 좋은 점)에서 찾아야 한다. 단 그 편의조차 "없던 능력"은 아니다(§3.2 참고).
 
 ### 3.2 현재 설계(LangGraph)로도 서브 에이전트 분해가 되는가?
 
@@ -114,7 +114,7 @@ LangGraph는 노드를 묶는 **subgraph**, 조건에 따라 갈라지는 **조�
 
 ## 4. 정리 / 권고 방향
 
-- **모델**: Gemini의 매력은 속도보다 **비용(100x)**. 단 안전 명령 디스패치 워크로드 특성상 Claude의 tool-use 신뢰성이 더 부합 → 전면 교체보다 **티어링** 검토가 합리적.
+- **모델**: Gemini의 매력은 속도보다 **비용(입력 ~200·출력 ~250배 저렴)**. 단 안전 명령 디스패치 워크로드 특성상 Claude의 tool-use 신뢰성이 더 부합 → 전면 교체보다 **티어링** 검토가 합리적.
 - **프레임워크**: ADK는 훌륭하나, MQTT 중심·HA 상태저장·非GCP 배포 구조에서는 LangGraph 대비 추가 이득이 제한적이고 prompt caching 검증 부담이 생긴다. **대화 상태 저장 축은 자료 조사(§3.1) 결과 LangGraph로 충분**하다. 서브 에이전트 분해도 현재 LangGraph 설계로 가능하므로(§3.2), ADK가 주는 것은 "고유 능력"이 아니라 "더 적은 코드로 선언하는 편의"에 그친다 — 단독으로 도입을 정당화할 결정적 근거는 약하다.
 - 두 변경 모두 [SYSTEM_DESIGN §15](SYSTEM_DESIGN#15-미결-이슈-to-decide)에 없는 신규 아키텍처 결정이므로, 설계 반영 전 합의가 필요하다.
 
@@ -129,3 +129,6 @@ LangGraph는 노드를 묶는 **subgraph**, 조건에 따라 갈라지는 **조�
 - [Google ADK vs LangGraph 2026: Side-by-Side — jangwook.net](https://jangwook.net/en/blog/en/google-adk-vs-langgraph-agent-framework-comparison-2026/)
 - [LangGraph Persistence (Checkpointers & State) — LangChain Docs](https://docs.langchain.com/oss/python/langgraph/persistence)
 - [LangGraph vs Google ADK: Choosing the Right Framework — Medium (Ankit Kumar)](https://medium.com/engineering-intelligence/langgraph-vs-google-adk-choosing-the-right-framework-for-multi-agent-ai-systems-ec386d757d6c)
+- [ADK 공식 문서 — Session / SessionService (InMemory·Database·VertexAi)](https://adk.dev/sessions/session/)
+- [ADK Go 1.0 Arrives — Google Developers Blog (1.0 GA·다국어)](https://developers.googleblog.com/adk-go-10-arrives/)
+- [LiteLLM — Prompt Caching (Anthropic `cache_control` pass-through)](https://docs.litellm.ai/docs/completion/prompt_caching)
