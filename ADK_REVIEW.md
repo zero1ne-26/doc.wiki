@@ -50,7 +50,10 @@ ADK는 2026년 **1.0 GA(General Availability, 정식 출시)** 에 도달했고 
 
 **이 프로젝트에 한해 회의적인 점**
 
-- 백본은 **MQTT가 유일한 이벤트 버스**이고 orchestrator는 stateless graph다. ADK의 A2A·세션 상태 관리 같은 핵심 매력이 이 아키텍처에선 대부분 안 쓰이거나 "Home Assistant가 상태 저장소" 원칙과 겹친다.
+- **ADK의 두 간판 기능이 이 프로젝트에선 잘 안 맞는다.** ADK가 내세우는 강점은 크게 두 가지인데, 둘 다 우리 구조와는 어긋난다.
+  - **A2A(에이전트 간 직접 통신)**: ADK는 여러 에이전트가 서로 직접 대화하며 일을 나눠 갖는 방식을 잘 지원한다. 하지만 우리는 모든 서비스가 **MQTT 한 곳을 거쳐서만** 메시지를 주고받기로 정했고([설계 불변식](OSS_INTEGRATION)), orchestrator도 여러 개가 아니라 사실상 하나다. 즉 "에이전트끼리 직접 대화"할 일이 거의 없어서 이 기능을 쓸 자리가 없다.
+  - **세션 상태 관리**: ADK는 대화 맥락·진행 상태를 자기 안에 저장해 주는 기능을 갖고 있다. 그런데 우리는 이미 **모든 상태를 Home Assistant 한 곳에만 저장**하기로 못 박았다(orchestrator는 상태를 안 들고 매번 HA에서 조회하는 stateless graph). 그래서 ADK의 상태 저장 기능을 켜면 "상태를 두 곳에 두는" 셈이 되어 오히려 원칙과 충돌한다.
+  - 정리하면, ADK를 써도 이 두 기능은 **꺼두거나 우회**하게 되므로, ADK로 바꿔서 얻는 실익이 그만큼 줄어든다.
 - 배포 모델이 ghcr.io 기반 cloud-build/local-run ([DEPLOYMENT](DEPLOYMENT)) 이라 **GCP 종속 이점이 약하다.**
 - **프롬프트 캐싱 리스크**: "system prompt + zone playbook → Anthropic prompt caching" 최적화는 Claude Agent SDK가 Anthropic API를 직접 칠 때 가장 깔끔하다. ADK가 Claude를 LiteLLM 경유로 부르면 `cache_control` 전달 여부를 검증해야 하고, 안 되면 비용 이점이 깎인다.
 
