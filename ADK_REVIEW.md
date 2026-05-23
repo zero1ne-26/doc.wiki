@@ -44,16 +44,13 @@ ADK는 2026년 **1.0 GA(General Availability, 정식 출시)** 에 도달했고 
 **좋은 점**
 
 - **MCP 1급 지원** — `MCPToolset`으로 MCP 서버를 붙이면 도구 자동 등록. 기존 MCP 서버 3개는 그대로 재사용.
-- **A2A(Agent-to-Agent, 에이전트 간 통신) 프로토콜** — 멀티 에이전트 위임 표준화. 향후 "로봇별 sub-agent" 확장 시 유리.
-- **워크플로우 에이전트** (`Sequential`/`Parallel`/`Loop`) 내장 — LangGraph 그래프를 대체할 추상화 존재.
+- **orchestrator 내부 서브 에이전트 분해에 적합** — orchestrator가 프로세스로는 하나여도, 그 안의 추론을 역할별 서브 에이전트로 쪼개 root agent가 위임하는 구조를 잘 지원한다. 예) `컨텍스트 조립` → `안전 판단` → `로봇 동작 계획` / `태블릿 UX 응답` 을 각각 서브 에이전트로 정의. ADK의 멀티 에이전트·워크플로우 추상화(`Sequential`/`Parallel`/`Loop` + `LlmAgent` 위임)로 이를 깔끔하게 표현할 수 있다. 서브 에이전트를 어떻게 정의하느냐에 따라 실질적 이점이 커진다. (다만 같은 분해를 현재 LangGraph 노드 구조로도 표현 가능 → "ADK여야만 하는가 vs LangGraph로 충분한가"는 §4에서 다루는 비교 대상)
 - **Vertex AI / GKE(Google Kubernetes Engine, 구글 쿠버네티스 엔진) 배포 통합** — GCP(Google Cloud Platform, 구글 클라우드 플랫폼) 위에서 운영한다면 매끄러움.
 
 **이 프로젝트에 한해 회의적인 점**
 
-- **멀티 에이전트는 "서비스 간 통신"과 "orchestrator 내부 분해"를 나눠서 봐야 한다.** ADK의 멀티 에이전트 강점은 이 두 층위에서 가치가 다르다.
-  - **서비스 간 통신(A2A)** — 회의적: ADK는 별개로 떠 있는 에이전트들이 서로 직접 대화하며 일을 나누는 방식을 잘 지원한다. 하지만 우리는 모든 서비스가 **MQTT 한 곳을 거쳐서만** 메시지를 주고받기로 정했고([설계 불변식](OSS_INTEGRATION)), 외부에 노출되는 별도 에이전트 서비스도 없다. 이 층위에서는 A2A를 쓸 자리가 거의 없다.
-  - **orchestrator 내부의 서브 에이전트 분해** — 실익 가능: orchestrator가 프로세스로는 하나여도, 그 **안의 추론을 역할별 서브 에이전트로 쪼갤 수 있다.** 예) `컨텍스트 조립` → `안전 판단` → `로봇 동작 계획` / `태블릿 UX 응답` 을 각각 서브 에이전트로 정의하고 root agent가 위임하는 구조. 이렇게 서브 에이전트를 어떻게 정의하느냐에 따라 ADK의 멀티 에이전트·워크플로우 추상화(`Sequential`/`Parallel`/`LlmAgent` 위임)가 **실질적으로 쓰일 여지가 있다.** 단 이는 현재 LangGraph 노드 구조([OSS_INTEGRATION §3.3](OSS_INTEGRATION#33-langgraph--claude-agent-sdk--mqtt--mcp))로도 표현 가능한 영역이라, "ADK여야만 되는가 vs LangGraph로 충분한가"를 비교할 문제다.
-  - **세션 상태 관리** — 회의적: ADK는 대화 맥락·진행 상태를 자기 안에 저장해 주는 기능을 갖고 있다. 그런데 우리는 이미 **모든 상태를 Home Assistant 한 곳에만 저장**하기로 못 박았다(orchestrator는 상태를 안 들고 매번 HA에서 조회하는 stateless graph). ADK의 상태 저장 기능을 전면적으로 켜면 "상태를 두 곳에 두는" 셈이라 원칙과 충돌한다. 다만 서브 에이전트 분해를 쓰더라도 영속 상태는 HA에 두고 ADK 세션 상태는 **단일 요청 처리 중의 휘발성 메모리로만** 제한하면 충돌 없이 양립 가능하다.
+- **서비스 간 통신(A2A(Agent-to-Agent, 에이전트 간 통신))** — ADK는 별개로 떠 있는 에이전트들이 서로 직접 대화하며 일을 나누는 방식을 잘 지원한다. 하지만 우리는 모든 서비스가 **MQTT 한 곳을 거쳐서만** 메시지를 주고받기로 정했고([설계 불변식](OSS_INTEGRATION)), 외부에 노출되는 별도 에이전트 서비스도 없다. 이 층위에서는 A2A를 쓸 자리가 거의 없다. (orchestrator "안"의 서브 에이전트 분해는 별개로 실익이 있어 위 "좋은 점"에 정리)
+- **세션 상태 관리** — ADK는 대화 맥락·진행 상태를 자기 안에 저장해 주는 기능을 갖고 있다. 그런데 우리는 이미 **모든 상태를 Home Assistant 한 곳에만 저장**하기로 못 박았다(orchestrator는 상태를 안 들고 매번 HA에서 조회하는 stateless graph). ADK의 상태 저장 기능을 전면적으로 켜면 "상태를 두 곳에 두는" 셈이라 원칙과 충돌한다. 다만 서브 에이전트 분해를 쓰더라도 영속 상태는 HA에 두고 ADK 세션 상태는 **단일 요청 처리 중의 휘발성 메모리로만** 제한하면 충돌 없이 양립 가능하다.
 - 배포 모델이 ghcr.io 기반 cloud-build/local-run ([DEPLOYMENT](DEPLOYMENT)) 이라 **GCP 종속 이점이 약하다.**
 - **프롬프트 캐싱 리스크**: "system prompt + zone playbook → Anthropic prompt caching" 최적화는 Claude Agent SDK가 Anthropic API를 직접 칠 때 가장 깔끔하다. ADK가 Claude를 LiteLLM 경유로 부르면 `cache_control` 전달 여부를 검증해야 하고, 안 되면 비용 이점이 깎인다.
 
