@@ -177,7 +177,76 @@ zone 진입: vision/zone/enter ─► orchestrator
 
 > 매트릭스의 모든 tool은 현 capability 화이트리스트 내(또는 §16.5에 예약된 `bring`·`lock`)이며, 신규 MQTT 토픽을 만들지 않는다. 카드별 `hint`는 후보일 뿐, 실제 조합·대사·인자는 LLM이 페르소나·zone playbook과 함께 결정한다.
 
-## 10. 후속 작업 / 미결
+## 10. 확장안 — 페르소나 효과를 playbook 분기까지 확장
+
+§5에서 결정한 모델은 페르소나가 **① 카드 풀 가중치 + ② LLM 대사 톤**에만 작용한다(Tier 1). 본 절은 이를 **③ zone playbook 분기**까지 넓히는 확장안(Tier 2)을 정리한다. 두 단계는 배타적이 아니라 **누적(superset)** — Tier 2는 Tier 1 위에 얹는다.
+
+### 10.1 효과 단계(tier) 정리
+
+| 단계 | 페르소나 영향 | 메커니즘 | 차별화 강도 |
+|---|---|---|---|
+| Tier 0 | 없음 (표시용) | — | 없음 |
+| **Tier 1 (현 결정)** | 카드 풀 가중 + 대사 톤 | persona를 컨텍스트로 주입, LLM 재량 | 약(soft) |
+| **Tier 2 (본 확장안)** | + playbook 분기 | zone playbook에 페르소나 조건 블록을 조립 | 강(명시) |
+
+### 10.2 분기 메커니즘 — 가산 조립(additive composition)
+
+풀 변형 파일(`home.개발자.md` …)은 `직업 × 성격 × 사정 × zone`으로 **조합 폭발**한다. 이를 피하려고 **차원별 작은 fragment를 가산**한다.
+
+```
+prompts/playbooks/
+  home.md            # base (zone) — 안정적, 캐시 대상
+  park.md
+  persona/
+    job/개발자.md          # "야근·코드 비유로 공감", 도메인 예시
+    personality/내향적.md   # "간결·차분한 톤"
+    circumstance/반려동물.md # "반려동물 케어를 우선 언급"
+```
+
+orchestrator의 assemble 단계 조립 순서:
+
+```
+system_prompt + <zone>.md   ⟦cache breakpoint⟧
+  + job/* + personality/* + circumstance/*       # 가산 fragment
+  + active_situation + robot_state
+```
+
+차원별 역할 가이드:
+
+| 페르소나 차원 | playbook 분기가 바꾸는 것 |
+|---|---|
+| `job` | 대사 도메인·비유·예시 |
+| `personality` | 톤·길이·능동성 |
+| `circumstance` | 케어 우선순위·강조점 |
+
+### 10.3 프롬프트 캐싱 영향 (중요)
+
+[SYSTEM_DESIGN §9.1](SYSTEM_DESIGN#91-시스템-프롬프트-골격-요약)·[§3.4](SYSTEM_DESIGN#34-llm-orchestrator-servicesllm-orchestrator)는 `system prompt + zone playbook`이 stable하다는 전제로 Anthropic prompt caching(프롬프트 캐싱)을 적용해 비용·지연을 줄인다. playbook이 persona로 분기하면 이 캐시가 깨질 수 있다.
+
+**해결**: cache breakpoint(캐시 분기점)를 `system_prompt + base zone playbook` **뒤**에 둔다 → 이 prefix는 모든 세션 공통이라 캐시 적중이 유지된다. persona fragment·situation은 breakpoint 뒤에 append(세션마다 다르나 짧아서 미적용분이 작다). **가산 조립이 곧 캐시 친화 구조**인 이유다.
+
+### 10.4 Tier 1 vs Tier 2 트레이드오프
+
+| 항목 | Tier 1 (현 결정) | Tier 2 (확장) |
+|---|---|---|
+| 페르소나 차별화 | 약 — LLM 재량 | 강 — 명시 블록 |
+| 결정성·재현성 | 낮음 | 높음 |
+| 작성·유지 부담 | 최소 | 차원별 fragment 관리 (**가산이라 선형**, 곱 아님) |
+| 프롬프트 캐시 | 영향 없음 | breakpoint 설계 시 유지 (§10.3) |
+| 테스트 | 적음 | fragment × zone 조합 검증 필요 |
+| 신규 토픽·코드 | 없음 | 없음 (파일 추가 + assemble 로직만) |
+
+### 10.5 권장
+
+- 페르소나가 **체험의 핵심 차별 축**이면 Tier 2, **분위기 양념**이면 Tier 1로 충분.
+- **단계적 도입 권장**: Tier 1로 출시 → 페르소나별 차별이 부족하면 가산 fragment를 zone 단위로 점진 추가(파일 추가만, 코드·토픽 무변경 → §10.4 마지막 행).
+- 어느 단계든 **카드 풀 가중(§5, 이미 결정)은 유지** — playbook 분기는 "카드가 주어졌을 때의 반응"을 조절하는 별도 레버다.
+
+### 10.6 §9 매트릭스에의 함의
+
+§9.2의 "매칭 tools"는 Tier와 무관하다 — 도구 집합은 capability 화이트리스트로 고정. 바뀌는 것은 **같은 카드·같은 도구라도 페르소나에 따라 LLM이 만드는 대사·인자·옵션 구성**이며, Tier 2에서 그 차이가 더 또렷하고 재현 가능해진다.
+
+## 11. 후속 작업 / 미결
 
 | 항목 | 영향 위치 | 비고 |
 |---|---|---|
@@ -186,6 +255,6 @@ zone 진입: vision/zone/enter ─► orchestrator
 | `draw_situation` 모듈 (페르소나 가중·비복원) | SERVICES §5 (orchestrator) | |
 | `intent_type: persona_select` | MQTT_SCHEMA §3.5 | |
 | 운영자 상황 오버라이드 경로 | OPERATIONS, dashboard | VIP·재현용 |
-| **페르소나 효과 범위 확정** | — | 현 제안: 카드 풀 가중치 + LLM 대사 톤. playbook 분기까지 확장할지 미결 |
+| **페르소나 효과 범위 확정** | — | Tier 1(카드 가중 + 대사 톤, 현 결정) vs Tier 2(playbook 분기, §10) 선택 미결. 단계적 도입(§10.5) 권장 |
 | **순차 pinned 비트 필요 여부** | situations.yaml | 기·승·전·결 핵심 비트를 zone별 고정할지 — 본 안은 순수 가중 추첨, 서사 보강 필요 시 재논의 |
 | 창문 디스플레이: 사전 제작 영상 vs 생성형 | 별도 검토 | 카드 `media_key`로 사전 제작 영상 선택이 현실적(연출 정합) |
