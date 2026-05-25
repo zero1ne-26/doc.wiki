@@ -9,6 +9,7 @@
 
 ### 논의 자료
 - [Google ADK 검토 (프레임워크·모델 비교)](ADK_REVIEW)
+- [페르소나 + 상황 카드 모델 (2차 시나리오 구동 방식)](PERSONA_SCENARIO_MODEL)
 
 ### 팀
 - [전체 구성도](organization-chart)
