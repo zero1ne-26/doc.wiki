@@ -149,17 +149,28 @@ Claude Opus API와 로컬 LLM을 태스크 특성에 따라 동적으로 선택�
 
 | 목적 | 설명 |
 |---|---|
-| 비용 절감 | 루틴 결정의 60–80%를 로컬로 처리 → API 호출 비용 대폭 절감 |
+| 비용 절감 | 낮은 복잡도 요청의 60–80%를 로컬로 처리 → API 호출 비용 대폭 절감 |
 | 지연 단축 | 로컬 모델은 TTFT(Time To First Token) 0.3–0.5초, Claude API 1–3초 |
-| 오프라인 가용성 | 네트워크 장애 시 로컬 LLM으로 graceful degradation |
+| 오프라인 가용성 | 네트워크 장애 시 고복잡도 분기도 로컬 LLM으로 degraded 처리 |
 
-### 5.1 라우팅 결정 기준 (3축)
+### 5.1 라우팅 결정 기준
 
-| 축 | 로컬 LLM | Claude Sonnet | Claude Opus |
-|---|---|---|---|
-| **안전 등급** | `safety_level: low` — 일반 전시 이동 | `safety_level: medium` — 사람 근접 이동 | `safety_level: high` — 군중 접근, e-stop 판단 |
-| **복잡도** | 단일 zone, 단순 동작 1개 | 2–3개 조건 복합 | 다중 조건, 멀티 tool chain, 이상 상황 |
-| **네트워크** | 오프라인 / API RTT ≥ 2s | — | 정상 연결 (복잡도 우선) |
+**1차 기준: complexity** — 낮은 복잡도는 API 가용 여부와 무관하게 항상 로컬로 처리한다. API는 복잡도가 높을 때만 투입되며, API 가용 여부는 그 안에서 fallback 조건으로만 작동한다.
+
+| complexity 점수 | 기본 경로 | 설명 |
+|---|---|---|
+| 0 (단순) | LOCAL_FAST | 단일 zone 단순 동작, 루틴 판단 |
+| 1–2 (중간) | LOCAL_BEST | 조건 복합이나 API 투입 수준 아님 |
+| 3+ (복잡) | Claude API → fallback | 다중 tool chain, 이상 상황: API 우선, 불가 시 LOCAL_BEST |
+
+**2차 기준 (복잡도 3+ 한정): safety_level + API 가용 여부**
+
+| safety_level | API 가용 | 선택 모델 |
+|---|---|---|
+| high | YES | OPUS |
+| high | NO | LOCAL_BEST (degraded) |
+| medium / low | YES | SONNET |
+| medium / low | NO | LOCAL_BEST (degraded) |
 
 ### 5.2 모델 선택 로직 (의사 코드)
 
@@ -168,42 +179,31 @@ Claude Opus API와 로컬 LLM을 태스크 특성에 따라 동적으로 선택�
 from enum import Enum
 
 class ModelTier(Enum):
-    LOCAL_FAST   = "local_fast"    # Qwen3.6-35B-A3B (Ollama) — 빠른 루틴 판단
-    LOCAL_BEST   = "local_best"    # Qwen3.5-122B-A10B (Ollama) — 로컬 최고 품질
-    SONNET       = "sonnet"        # claude-sonnet-4-6 (API)
-    OPUS         = "opus"          # claude-opus-4-7   (API)
+    LOCAL_FAST = "local_fast"  # Qwen3.6-35B-A3B  — 단순 루틴 판단
+    LOCAL_BEST = "local_best"  # Qwen3.5-122B-A10B — 로컬 최고 품질 / API fallback
+    SONNET     = "sonnet"      # claude-sonnet-4-6
+    OPUS       = "opus"        # claude-opus-4-7
 
 def select_model(event: ZoneEvent, ctx: SessionContext) -> ModelTier:
-    # 1순위: 네트워크 불가 → 로컬 강제
-    if not ctx.api_reachable:
-        return _local_tier(event, ctx)
+    complexity = estimate_complexity(event, ctx)
 
-    # 2순위: 안전 등급
+    # 낮은 복잡도 → 항상 로컬 (API 상태 무관)
+    if complexity == 0:
+        return ModelTier.LOCAL_FAST
+    if complexity <= 2:
+        return ModelTier.LOCAL_BEST
+
+    # 높은 복잡도 → Claude API, 불가 시 LOCAL_BEST로 degraded 처리
     zone = ctx.zone_registry[event.zone_id]
-    if zone.safety_level == "high":
-        return ModelTier.OPUS          # 군중 접근, 협소 구역, e-stop 판단
+    target = ModelTier.OPUS if zone.safety_level == "high" else ModelTier.SONNET
 
-    # 3순위: 복잡도
-    complexity = estimate_complexity(event, ctx)
-    if complexity >= 3:
-        return ModelTier.OPUS
-    elif complexity >= 1:
-        return ModelTier.SONNET
-    else:
-        return _local_tier(event, ctx)
-
-def _local_tier(event: ZoneEvent, ctx: SessionContext) -> ModelTier:
-    # 로컬 내에서도 복잡도에 따라 분기
-    complexity = estimate_complexity(event, ctx)
-    if complexity >= 1:
-        return ModelTier.LOCAL_BEST    # Qwen3.5-122B-A10B: 복잡 로컬 판단
-    return ModelTier.LOCAL_FAST        # Qwen3.6-35B-A3B: 단순 루틴 판단
+    return target if ctx.api_reachable else ModelTier.LOCAL_BEST
 
 def estimate_complexity(event: ZoneEvent, ctx: SessionContext) -> int:
     score = 0
-    score += len(event.overlapping_zones)    # 교차 zone 수
-    score += len(ctx.pending_tool_calls)     # 미완료 tool call 수
-    score += (1 if ctx.active_sessions > 3 else 0)  # 동시 세션 과부하
+    score += len(event.overlapping_zones)         # 교차 zone 수
+    score += len(ctx.pending_tool_calls)           # 미완료 tool call 수
+    score += (1 if ctx.active_sessions > 3 else 0) # 동시 세션 과부하
     return score
 ```
 
@@ -213,29 +213,20 @@ def estimate_complexity(event: ZoneEvent, ctx: SessionContext) -> int:
 MQTT vision/zone/enter
         │
         ▼
-  [Router.select_model()]
+  estimate_complexity()
         │
-  API 가용?
-  ├─ NO ──────────────────────────────────┐
-  │                                       ▼
-  │                               complexity?
-  │                          ┌──────┴──────┐
-  │                         ≥1            0
-  │                          │             │
-  │                    LOCAL_BEST    LOCAL_FAST
-  │                (Qwen3.5-122B)  (Qwen3.6-35B)
-  │
-  └─ YES ──────────────┐
-                  zone.safety_level?
-               ┌────────┼────────┐
-              HIGH     MED      LOW
-               │        │        │
-             OPUS    complexity  complexity
-                    ┌───┴───┐   ┌───┴───┐
-                   ≥3    1–2   ≥1       0
-                    │      │    │        │
-                  OPUS  SONNET LOCAL  LOCAL
-                               BEST   FAST
+  ┌─────┼──────────────┐
+  0    1–2            3+
+  │     │              │
+LOCAL  LOCAL      API 가용?
+FAST   BEST     ┌────┴────┐
+               YES       NO
+                │         │
+         safety_level?  LOCAL
+         ┌──────┴──────┐  BEST
+        HIGH         MED/LOW  (degraded)
+         │              │
+        OPUS          SONNET
 
         │ (어느 경로든)
         ▼
@@ -257,8 +248,8 @@ MQTT vision/zone/enter
 router_decision_counter.labels(
     tier=selected_tier.value,          # local_fast / local_best / sonnet / opus
     zone_safety=zone.safety_level,     # low / medium / high
-    complexity_band=complexity_band,   # none / low / high
-    offline=str(not ctx.api_reachable),
+    complexity_band=complexity_band,   # simple(0) / medium(1-2) / high(3+)
+    degraded=str(not ctx.api_reachable and complexity >= 3),
 ).inc()
 ```
 
