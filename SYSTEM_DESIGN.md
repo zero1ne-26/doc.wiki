@@ -248,6 +248,9 @@ CREATE TABLE robots (
 > `capabilities`는 정적이라 DB에 저장하지 않고 설정 파일(YAML)로 관리.
 
 ### 4.3 Event Schema (CloudEvents 1.0 호환)
+
+> CloudEvents 표준 자체에 대한 배경(CNCF 졸업 표준·오픈소스·참고 링크)은 [MQTT_SCHEMA.md §1](MQTT_SCHEMA#1-공통-envelope) 참조.
+
 ```json
 {
   "specversion": "1.0",

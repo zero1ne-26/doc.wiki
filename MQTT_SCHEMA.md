@@ -10,6 +10,16 @@
 모든 자체 도메인 메시지는 **CloudEvents 1.0** 호환 envelope으로 감싼다.
 (외부 시스템인 Frigate `frigate/events`는 envelope 없이 자체 포맷을 사용.)
 
+### CloudEvents란? (배경)
+
+**CloudEvents**는 이벤트의 **payload(본문)** 와 그것을 설명하는 **메타데이터(envelope)** 를 분리하고, 메타데이터 필드 이름을 표준화한 **벤더 중립 이벤트 명세**다. 서비스마다 제각각인 이벤트 포맷(`eventType` vs `event_name`, `ts` vs `timestamp` 등)을 통일해, 발행자·구독자·브로커·트레이싱 도구가 **payload를 해석하지 않고도** 이벤트를 라우팅·중복제거(dedup)·추적할 수 있게 한다.
+
+- **표준 지위**: CNCF(Cloud Native Computing Foundation) 호스팅 프로젝트로, Sandbox(2018) → Incubating(2019) → **Graduated(2024-01-25)** 단계를 거친 졸업 등급 표준이다. Kubernetes·Prometheus·OpenTelemetry와 같은 최고 성숙도 단계.
+- **오픈소스**: 명세와 다국어 SDK(Go/JS/Python/Java/C#/Rust 등) 모두 Apache-2.0으로 공개. 본 프로젝트의 `packages/topics/` envelope wrapper는 이 명세의 **MQTT Protocol Binding — structured mode**(전체 envelope을 JSON 본문으로 전송)에 해당한다.
+- **본 프로젝트의 커스텀**: `id`를 ULID로 고정(멱등 dedup 키), `traceparent`(W3C TraceContext) extension 속성 부착(OpenTelemetry 전파). 그 외 필수 속성은 표준을 그대로 따른다.
+
+> 참고 자료 — 공식 사이트 <https://cloudevents.io/> · 명세·SDK <https://github.com/cloudevents/spec> · CNCF 프로젝트 페이지 <https://www.cncf.io/projects/cloudevents/>
+
 ### TypeScript 인터페이스
 ```typescript
 interface CloudEvent<T> {

@@ -4,6 +4,56 @@
 
 ---
 
+## 0. Phase 0 — 환경 준비 체크리스트
+
+> SPOT·실 카메라·실 태블릿 없이 **로컬에서 풀 스택을 처음 띄우기까지** 순서대로 점검하는 부트스트랩 체크리스트. 각 항목의 상세 절차는 아래 해당 섹션을 따른다. 이 체크리스트의 종착점 = §6 Phase 0 게이트(`mosquitto + bridge + fake-frigate → vision/zone/enter 발행 확인`).
+>
+> 표기: `[ ]` 갖추거나 만들 것 · `[?]` 확인·점검할 것.
+
+### 0.1 사전 도구 설치 (→ §1)
+- [ ] Docker 24.0+ + Compose v2 (`docker compose version`)
+- [ ] Python 3.12 + `uv`, Node.js 20 LTS (`uv --version` / `node -v`)
+- [ ] `mosquitto-clients` (`mosquitto_sub`/`mosquitto_pub` — 버스 라이브 테일용)
+- [ ] (옵션) NVIDIA GPU 또는 USB Coral — vision/Frigate 검증 시에만
+
+### 0.2 레포 부트스트랩 (→ §2)
+- [ ] 모노레포 clone + `pre-commit install`
+- [ ] Python 서비스 `uv sync --dev` (orchestrator·bridge·mcp-robot-adapter)
+- [ ] Node 서비스 `npm ci` (mcp-tablet-gateway·apps/tablet)
+
+### 0.3 시크릿·환경변수 (`.env.dev`)
+- [ ] `DEV_MODE=true` — tablet-gateway 고정 토큰 `DEV_TOKEN` 허용 (§4.3)
+- [ ] fake-spot 자격 `bosdyn:bosdyn` 명시 (§8 트러블슈팅)
+- [ ] `ANTHROPIC_API_KEY` — Phase 0에는 불필요, Phase 1(orchestrator) 진입 시 필요
+- [?] `.env.dev`가 `.gitignore`에 포함됐는지 — 시크릿 커밋 금지
+
+### 0.4 MQTT broker (mosquitto) 기동 (→ §3)
+- [ ] `docker-compose.dev.yml`로 mosquitto 기동
+- [ ] passwd 파일 권한·uid (`chown 1883:1883 passwd`, §8)
+- [ ] ACL 로드 — 각 서비스 계정이 필요한 토픽만 사용하도록 ([SERVICES.md §1](SERVICES#1-mosquitto--mqtt-broker))
+- [?] `mosquitto_sub -h localhost -t '#' -v` 로 연결 확인
+
+### 0.5 Home Assistant 기동 (→ §3)
+- [ ] HA 컨테이너 기동 + `configuration.yaml` 기본값 로드
+- [ ] HA의 MQTT integration이 mosquitto에 연결됐는지 (Settings → Devices & Services)
+- [ ] recorder(SQLite) 동작 확인 — HA가 상태 저장 계층임
+- [?] `http://localhost:8123` Developer Tools → States 접근 가능
+
+### 0.6 Mock 하니스 (→ §4)
+- [ ] `ROBOT_ADAPTER=mock` 으로 mcp-robot-adapter 기동 — `MockAdapter` (§4.1)
+- [ ] `tests/tools/fake-frigate.py` 실행 가능 확인 (§4.2)
+- [ ] fake-spot gRPC 시뮬레이터 — Phase 1 진입 시 (§3 compose)
+- [ ] `tests/tools/fake-tablet.html` WSS 연결 — Phase 3 진입 시 (§4.3)
+
+### 0.7 Phase 0 게이트 통과 (→ §6)
+- [ ] `tests/integration/run-phase-0.sh` — mosquitto + bridge + fake-frigate 부팅
+- [?] fake-frigate `frigate/events` 발행 → bridge가 `vision/zone/enter`로 변환·발행하는지 라이브 테일 확인
+- [?] CloudEvents envelope·`traceparent`가 메시지에 정상 부착됐는지 ([MQTT_SCHEMA.md §1](MQTT_SCHEMA#1-공통-envelope))
+
+**완료 기준**: 로컬에서 `mosquitto`·`HA`·`bridge`가 떠 있고, fake-frigate 이벤트 한 건이 `vision/zone/enter`로 변환되어 버스에 흐르는 것을 `mosquitto_sub`로 확인할 수 있다.
+
+---
+
 ## 1. 권장 개발 환경
 
 | 항목 | 권장 사양 |
@@ -205,7 +255,7 @@ npm run e2e:ios   # detox iOS
 
 ## 6. 통합 테스트 — Phase 게이트
 
-각 Phase 진입 전 검증할 시나리오. 모두 mock으로 가능:
+각 Phase 진입 전 검증할 시나리오. 모두 mock으로 가능. (로컬 환경을 처음 세우는 단계별 준비는 §0 참조.)
 
 | Phase | 통합 테스트 |
 |---|---|
