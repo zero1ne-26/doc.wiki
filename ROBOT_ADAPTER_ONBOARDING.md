@@ -165,20 +165,153 @@ mqtt:
 
 ### 3.2 로봇 엔티티 등록 — MQTT Discovery
 
-adapter가 기동 시 discovery config를 발행하면 HA가 엔티티를 자동 생성한다 ([OSS_INTEGRATION.md §3.2](OSS_INTEGRATION#32-home-assistant--mqtt-broker)):
+adapter가 기동 시 discovery config를 발행하면 HA가 엔티티를 자동 생성한다 ([OSS_INTEGRATION.md §3.2](OSS_INTEGRATION#32-home-assistant--mqtt-broker)). 아래에 동작 원리부터 예제 코드까지 차례로 설명한다.
+
+#### 동작 원리 — "엔티티 설정을 MQTT 메시지로 보낸다"
+
+원래 HA에 센서를 추가하려면 HA 쪽 YAML 파일을 고치고 HA를 재시작해야 한다. **MQTT Discovery는 이 설정 자체를 MQTT 메시지로 보내는 방식**이다:
+
+1. HA는 MQTT integration을 켜는 순간(§3.1의 `discovery: true`) `homeassistant/+/+/config` 패턴을 **항상 구독**하고 있다.
+2. 어떤 client든 이 패턴에 맞는 topic으로 "엔티티 설정 JSON"을 발행하면,
+3. HA가 그 JSON을 읽고 **엔티티를 즉시 생성**한다 — HA 재시작도, YAML 수정도 필요 없다.
+
+즉 "로봇이 늘어나면 HA 설정을 고친다"가 아니라, **"adapter가 자기 로봇의 엔티티를 스스로 신고한다"**가 된다. `config/robots.yaml`에 로봇이 추가돼도 HA 쪽 작업이 0이 되는 것이 이 방식을 쓰는 이유다.
+
+#### config topic의 형식
 
 ```
-Topic: homeassistant/sensor/spot_01_battery/config   (retain=true)
-Payload: {
+homeassistant / <component> / <object_id> / config
+└─ §3.1의      └─ 엔티티 종류   └─ 엔티티 고유   └─ 고정 접미사
+   discovery_prefix  (sensor,        이름
+                  binary_sensor, ...)
+```
+
+| 구성 요소 | 설명 | 예 |
+|---|---|---|
+| `discovery_prefix` | §3.1 설정값. 기본 `homeassistant` | `homeassistant` |
+| `component` | HA 엔티티 도메인 — `sensor`(숫자/문자 값), `binary_sensor`(ON/OFF), `button`, `switch` 등 | `sensor` |
+| `object_id` | 이 엔티티의 고유 이름 (HA 내부 식별용) | `spot_01_battery` |
+
+발행 시 **`retain=true`가 사실상 필수**다 — HA가 재시작하면 구독을 다시 시작하는데, retain 되어 있어야 그 순간 broker가 config를 다시 건네주어 엔티티가 복원된다(§1.3 retain 참고). retain이 없으면 HA 재시작 때마다 엔티티가 사라진다.
+
+**엔티티 삭제**도 같은 topic으로 한다 — **빈(null) payload를 retain으로 발행**하면 HA가 해당 엔티티를 제거한다 (§6.3의 retain 삭제와 같은 규약).
+
+#### config payload의 주요 필드
+
+```json
+{
   "name": "SPOT-01 Battery",
+  "unique_id": "zerone_spot_01_battery",
   "state_topic": "robot/spot-01/state",
   "value_template": "{{ value_json.data.battery_pct }}",
   "unit_of_measurement": "%",
-  "device": { "identifiers": ["spot-01"], "name": "SPOT 01" }
+  "device": { "identifiers": ["spot-01"], "name": "SPOT 01", "manufacturer": "Boston Dynamics" }
 }
 ```
 
-결과 엔티티: `sensor.spot_01_battery`, `sensor.spot_01_pose`, `binary_sensor.spot_01_online`. 또는 discovery 대신 `ha-config/packages/robots.yaml`에 수동 정의해도 된다 — 어느 쪽이든 **상태의 단일 소스는 `robot/{robot_id}/state` 토픽**이다.
+| 필드 | 설명 |
+|---|---|
+| `name` | HA UI에 표시될 이름 |
+| `unique_id` | HA 엔티티 레지스트리 등록용 고유 ID. **이걸 넣어야** 운영자가 HA UI에서 이름 변경·비활성화 등을 관리할 수 있다 |
+| `state_topic` | **HA가 값을 읽어올 topic.** discovery는 "어디서 읽을지"만 알려주고, 실제 값은 여전히 `robot/{robot_id}/state` 발행(§4 STEP 7)이 공급한다 |
+| `value_template` | state_topic payload(JSON)에서 값을 뽑아내는 Jinja2 템플릿. `value_json`이 파싱된 payload 전체 — **envelope 때문에 `value_json.data.…`로 접근**해야 한다 (§7.3 함정 참고) |
+| `device` | 같은 `identifiers`를 가진 엔티티들을 HA UI에서 **하나의 기기로 묶어** 보여준다 (SPOT 01 기기 아래 battery·pose·online이 모임) |
+
+#### 발행 시점 — 기동 시 1회 + HA 재시작 감지
+
+- **기동 시(connect 직후) 1회**: retain=true로 발행해 두면 평상시엔 이걸로 충분하다.
+- **HA 재시작 감지(권장)**: HA는 자신이 기동되면 `homeassistant/status` topic에 `online`을 발행한다(birth message). adapter가 이 topic을 구독해 두었다가 `online` 수신 시 discovery config를 재발행하면, retain이 어떤 이유로 유실돼도(broker 볼륨 초기화 등) 엔티티가 자동 복구된다.
+
+#### 파이썬 예제
+
+```python
+# 예시 — services/mcp-robot-adapter/src/adapter/ha_discovery.py (발췌 수준)
+import json
+
+DISCOVERY_PREFIX = "homeassistant"
+
+def _device_block(robot_id: str) -> dict:
+    # 같은 identifiers → HA UI에서 엔티티들이 한 기기로 묶임
+    return {"identifiers": [robot_id], "name": robot_id.upper(), "manufacturer": "Boston Dynamics"}
+
+def _entity_configs(robot_id: str) -> dict[str, dict]:
+    """{config_topic: payload} — 이 로봇이 신고할 엔티티 목록.
+
+    state_topic은 전부 robot/{robot_id}/state 하나다 — 1Hz 텔레메트리(§4 STEP 7)
+    한 메시지에서 value_template으로 각자 다른 필드를 뽑아 쓴다.
+    """
+    oid = robot_id.replace("-", "_")              # spot-01 → spot_01 (object_id 규칙: 영숫자/_)
+    state_topic = f"robot/{robot_id}/state"
+    device = _device_block(robot_id)
+    return {
+        f"{DISCOVERY_PREFIX}/sensor/{oid}_battery/config": {
+            "name": f"{robot_id.upper()} Battery",
+            "unique_id": f"zerone_{oid}_battery",
+            "state_topic": state_topic,
+            "value_template": "{{ value_json.data.battery_pct }}",
+            "unit_of_measurement": "%",
+            "device": device,
+        },
+        f"{DISCOVERY_PREFIX}/sensor/{oid}_pose/config": {
+            "name": f"{robot_id.upper()} Pose",
+            "unique_id": f"zerone_{oid}_pose",
+            "state_topic": state_topic,
+            # 문자열로 합쳐 표시 — 좌표는 world meters (SYSTEM_DESIGN.md §8.3)
+            "value_template": (
+                "{{ value_json.data.pose.x | round(2) }}, "
+                "{{ value_json.data.pose.y | round(2) }}"
+            ),
+            "device": device,
+        },
+        f"{DISCOVERY_PREFIX}/binary_sensor/{oid}_online/config": {
+            "name": f"{robot_id.upper()} Online",
+            "unique_id": f"zerone_{oid}_online",
+            "state_topic": state_topic,
+            # LWT(§4 STEP 3)가 connection: offline을 발행하므로 이 필드만 보면 된다
+            "value_template": "{{ 'ON' if value_json.data.connection == 'online' else 'OFF' }}",
+            "device_class": "connectivity",
+            "device": device,
+        },
+    }
+
+def publish_discovery(client, robot_id: str) -> None:
+    """기동 시 1회 + HA birth message 수신 시 호출."""
+    for topic, payload in _entity_configs(robot_id).items():
+        client.publish(topic, json.dumps(payload), qos=1, retain=True)
+
+def remove_discovery(client, robot_id: str) -> None:
+    """로봇 철수 시 — 빈 payload retain 발행으로 HA 엔티티 삭제."""
+    for topic in _entity_configs(robot_id):
+        client.publish(topic, payload=None, qos=1, retain=True)
+```
+
+§4의 connect 흐름에 끼워 넣는 위치:
+
+```python
+# main.py — STEP 4(connect)와 STEP 5(subscribe) 사이/직후
+client.connect("mosquitto", 1883)
+client.loop_start()
+
+for robot_id in robot_registry:            # config/robots.yaml 레지스트리
+    publish_discovery(client, robot_id)    # 기동 시 1회
+
+client.subscribe("homeassistant/status", qos=1)   # HA 재시작 감지
+
+def on_message(client, userdata, msg):
+    if msg.topic == "homeassistant/status" and msg.payload == b"online":
+        for robot_id in robot_registry:
+            publish_discovery(client, robot_id)    # HA가 재기동했으니 재신고
+        return
+    ...  # robot/+/command 등 기존 처리
+```
+
+#### 주의사항
+
+> ⚠️ **discovery config payload는 CloudEvents envelope 예외다.** `homeassistant/.../config`의 payload 형식은 HA가 정의한 것이므로 envelope으로 감싸면 HA가 해석하지 못한다. envelope 규칙(§4 STEP 6)은 우리 도메인 토픽(`robot/`, `safety/` 등)에만 적용된다.
+
+> ⚠️ **ACL 추가 필요.** [SERVICES.md §1](SERVICES#acl-예시-acl)의 현재 ACL에는 discovery 토픽 권한이 없다 — discovery를 실제로 쓰려면 `robot-adapter`에 `topic write homeassistant/+/+/config`·`topic read homeassistant/status`, `homeassistant` 사용자에 `topic read homeassistant/#` 추가가 필요하다(§5.1 절차대로 설계 문서부터 갱신). ACL 변경 없이 가려면 아래 수동 정의 방식을 쓴다.
+
+결과 엔티티: `sensor.spot_01_battery`, `sensor.spot_01_pose`, `binary_sensor.spot_01_online`. discovery 대신 **`ha-config/packages/robots.yaml`에 수동 정의**해도 된다(내용은 config payload와 동일한 필드를 YAML로 적는 것) — 로봇 대수가 고정이면 이쪽이 더 단순하다. 어느 쪽이든 **상태의 단일 소스는 `robot/{robot_id}/state` 토픽**이다.
 
 > 참고: HA long-lived access token(`HA_TOKEN`)은 **orchestrator 전용**이다 (HA REST/WS 호출용). adapter에는 불필요하므로 발급받지 않는다. 발급 절차가 필요하면 [DEPLOYMENT.md §9.2](DEPLOYMENT#92-항목별-발급회전-절차).
 
