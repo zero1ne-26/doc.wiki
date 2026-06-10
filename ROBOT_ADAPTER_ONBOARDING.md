@@ -11,7 +11,7 @@ home-assistant ─(MQTT robot/+/command, 폴백 경로)─▶ mcp-robot-adapter
 mcp-robot-adapter ─(MQTT robot/+/state·ack·fault)─▶ mosquitto ─▶ HA·orchestrator 구독
 ```
 
-- **adapter ↔ HA 직접 연결은 없다.** HA는 MQTT integration으로 `robot/+/state` 등을 구독해 `sensor.spot_01_battery` 같은 엔티티로 흡수한다. adapter가 HA REST API를 호출하거나 `HA_TOKEN`을 가질 필요가 없다.
+- **adapter ↔ HA 직접 연결은 없다.** HA는 MQTT integration으로 `robot/+/state` 등을 구독해 `sensor.spot_01_battery` 같은 엔티티로 흡수한다 (엔티티가 무엇인지는 §3.0에서 설명). adapter가 HA REST API를 호출하거나 `HA_TOKEN`을 가질 필요가 없다.
 - 명령 **주 경로는 MCP tool call**(MQTT 미경유), **MQTT `robot/{robot_id}/command`는 HA 폴백 경로 전용**이다. 두 entry point는 adapter 내부에서 동일한 priority queue + safety interlock으로 수렴한다. 상세: [MQTT_SCHEMA.md §3.4](MQTT_SCHEMA#34-robot--로봇-도메인).
 
 > ⚠️ adapter 개발 중에도 orchestrator가 `robot/+/command`를 발행하도록 만들지 않는다 — ACL에서 orchestrator에게 이 토픽 write 권한 자체가 없다.
@@ -146,7 +146,42 @@ topic write system/heartbeat/robot-adapter
 
 ## 3. Home Assistant 쪽 등록
 
-adapter 개발자가 HA에서 해야 할 일은 두 가지뿐이다.
+adapter 개발자가 HA에서 해야 할 일은 두 가지뿐이다. 그 전에, 이 절 전체에서 계속 나오는 **"엔티티"가 무엇인지**부터 짚고 간다.
+
+### 3.0 먼저 — HA "엔티티(entity)"란 무엇이고 왜 필요한가
+
+**Home Assistant**는 원래 스마트홈 허브다 — 집 안의 온갖 기기(전구·온도계·스위치·카메라)를 한 화면에 모아 보고, "해 지면 전구 켜기" 같은 자동화를 돌리는 오픈소스. HA는 이 세상의 모든 것을 **엔티티(entity)** 라는 단위로 표현한다.
+
+**엔티티 = "이름이 붙은 상태값 하나"** 다.
+
+| 실물 | 엔티티 ID | state (현재 값) |
+|---|---|---|
+| 거실 전구 | `light.living_room` | `on` |
+| 거실 온도계 | `sensor.living_room_temp` | `23.5` |
+| **우리 로봇의 배터리** | `sensor.spot_01_battery` | `87` |
+| **우리 로봇의 연결 여부** | `binary_sensor.spot_01_online` | `on` |
+
+- ID는 `<domain>.<object_id>` 구조다. domain이 값의 종류를 정한다 — `sensor`는 임의 값, `binary_sensor`는 on/off 두 가지만.
+- 엔티티는 state 외에 **attributes**(부가정보: 단위, friendly_name 등)와 **last_updated**(마지막 갱신 시각)를 함께 가진다 — §7.2의 REST 응답이 정확히 이 구조다.
+
+**왜 필요한가 — MQTT 메시지와의 결정적 차이:**
+
+| | MQTT 메시지 | HA 엔티티 |
+|---|---|---|
+| 성격 | 흘러가는 **이벤트** — "방금 이런 일이 있었다" | 보관되는 **상태** — "지금 값이 이것이다" |
+| 읽는 방법 | 발행되는 **순간** 구독 중이어야 받는다 | **언제든** 현재 값을 조회할 수 있다 |
+| 과거 기록 | 남지 않는다 (retain 1개 제외) | recorder가 SQLite에 히스토리 자동 기록 |
+
+adapter가 1Hz로 발행하는 `robot/spot-01/state`는 그 자체로는 흘러가 버리는 스트림이다. HA가 이것을 엔티티로 흡수하는 순간, **추가 코드 없이** 다음을 전부 얻는다:
+
+1. **언제든 조회** — orchestrator가 LLM 결정 직전에 `GET /api/states/sensor.spot_01_battery`로 최신 값을 읽는다 (§7.2)
+2. **히스토리** — recorder가 SQLite에 자동 기록 → 배터리 그래프가 공짜
+3. **대시보드** — Lovelace 카드에 올려 운영자가 실시간으로 본다
+4. **자동화 트리거/조건** — 폴백 자동화가 `binary_sensor.orchestrator_alive` 같은 엔티티를 조건으로 동작한다 ([SERVICES.md §3](SERVICES#3-home-assistant--상태--운영-대시보드))
+
+이것이 설계 invariant **"Home Assistant가 상태 저장소다"** 의 실체다 — 별도의 context server·Redis·DB를 만들지 않고, 엔티티 + recorder가 시스템의 영속 계층 역할을 한다. adapter 개발자 입장에서 한 문장으로 줄이면: **state 메시지를 규격대로 잘 발행하기만 하면, 저장·조회·시각화·자동화는 HA가 다 해준다.**
+
+그래서 §3.2의 "엔티티 등록"이 필요하다 — HA에게 "`robot/spot-01/state` topic에서 `battery_pct` 필드를 뽑아 `sensor.spot_01_battery`라는 엔티티로 관리해라"라고 알려주는 작업이다.
 
 ### 3.1 HA의 MQTT integration 계정 (1회, 인프라 작업)
 
