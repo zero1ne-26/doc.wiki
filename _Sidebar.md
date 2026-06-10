@@ -12,6 +12,7 @@
 - [페르소나 + 상황 카드 모델 (2차 시나리오 구동 방식)](PERSONA_SCENARIO_MODEL)
 - [Mac Studio 로컬 LLM + Claude Opus 하이브리드 라우팅 전략](LOCAL_LLM_HYBRID_ROUTING)
 - [개발 일정·할 일 점검표 (단계별 진행 점검)](DEV_PLAN)
+- [로봇 Adapter 개발 온보딩 (HA·MQTT 계정 등록, 토픽 적용, 테스트 송수신, 상태 확인)](ROBOT_ADAPTER_ONBOARDING)
 
 ### 팀
 - [전체 구성도](organization-chart)

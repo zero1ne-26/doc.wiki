@@ -416,13 +416,17 @@ Context Store   LLM Orchestrator
 
 #### C. orchestrator의 그래프 동시 실행
 - LangGraph는 인스턴스가 stateless하므로 **이벤트 단위 동시 실행 OK** (asyncio).
-- 단, 같은 session_id에 대한 동시 실행은 lock으로 직렬화 — 한 사용자에게 동시 다발 결정이 가는 것을 방지.
+- **잠금 단위는 `(session_id, zone_id)`** — 같은 사용자(session)라도 **다른 zone이면 병렬 실행**한다. 각 zone에는 전용 로봇이 배치되므로(예: `park`=`spot-01`, `home`=`kaist-01`), 한 사용자가 여러 영역에서 서로 다른 로봇의 독립 동작을 동시에 받을 수 있다. 직렬화는 **같은 `(session, zone)`** 에 대해서만 적용 — 같은 로봇에 모순된 결정이 동시에 가는 것을 방지.
   ```python
-  session_locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+  # 잠금 키: (session_id, zone_id) — 다른 zone(=다른 로봇)이면 병렬 허용
+  zone_locks: dict[tuple[str, str], asyncio.Lock] = defaultdict(asyncio.Lock)
   async def handle(event):
-      async with session_locks[event["session_id"]]:
+      key = (event["session_id"], event["zone_id"])
+      async with zone_locks[key]:
           await flow.ainvoke(...)
   ```
+  > ⚠️ **멀티 로봇 병렬 동작의 근거 결정.** 사용자가 실외(`park`)에 있어도 실내(`home`)의 돌발상황에 따라 해당 영역 로봇이 즉시 반응해야 한다 — 그래서 same-session cross-zone을 직렬화하지 않는다. 단 **같은 robot에 대한 명령 순서·충돌 방지는 별개 보장**으로, §7.3.A의 `mcp-robot-adapter` 단일 priority queue가 책임진다(잠금 단위와 무관).
+- **session 생명주기 이벤트**(`session/end` SCRUB §11.3)는 zone 무관 — 모든 `(session, *)` 잠금을 가로지르는 배리어로 처리해 잔여 결정과 경합하지 않게 한다.
 
 #### D. NFR 영향
 - 동시 3명 시 가장 느린 path latency는 그대로 < 1.5s 유지 (LLM 호출 병렬 + Anthropic API rate limit 여유).
@@ -704,7 +708,7 @@ Figma 키 메시지 6개를 그룹화하여 매핑.
 
 **단계 구분 노트**:
 - 같은 `home` zone을 사용하는 ②기와 ⑤결은 `prev_zone` 컨텍스트로 구별한다 — 인트로 직후 첫 enter면 *기*, 다른 zone 경유 후 재진입이면 *결*. orchestrator의 assemble 단계에서 `zone_history`(§4.1) 마지막 항목 비교로 분기.
-- ④전은 메인 시연자가 `park`에 있는 동안 `home`의 돌발상황 detect가 병렬 실행. orchestrator는 동일 session_id이므로 §7.3.C session lock 안에서 직렬화.
+- ④전은 메인 시연자가 `park`에 있는 동안 `home`의 돌발상황 detect가 병렬 실행. 동일 session_id라도 zone이 다르므로(`park`=`spot-01`, `home`=`kaist-01`) §7.3.C의 `(session, zone)` 잠금에서 **병렬 처리** — 사용자가 실외에 있어도 실내 로봇이 돌발상황에 독립 반응한다. 같은 robot에 대한 명령 충돌은 §7.3.A 단일 priority queue가 별도 방지.
 - **5/8 실장님 피드백**(다중 일정 충족 의상 추천)은 ②기의 `home.md` morning sub-prompt에 반영 — 일정 2~3건의 드레스 코드를 동시에 만족하는 옵션을 `show_options`로 push.
 
 ### 16.3 디바이스/공간 추상화
