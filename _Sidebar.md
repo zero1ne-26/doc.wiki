@@ -6,6 +6,7 @@
 5. [배포](DEPLOYMENT)
 6. [개발](DEVELOPMENT)
 7. [운영](OPERATIONS)
+8. [기능명세서](IA)
 
 ### 논의 자료
 - [Google ADK 검토 (프레임워크·모델 비교)](ADK_REVIEW)
