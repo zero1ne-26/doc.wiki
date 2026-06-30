@@ -11,6 +11,7 @@
 |---|:-:|:-:|:-:|
 | `mosquitto` | ● | ○ | — |
 | `frigate` | ● | ● | — |
+| `cctv-relay` (go2rtc) | ● | ● | — |
 | `home-assistant` | ● | ● | — |
 | `bridge` | (라이브러리만) | — | ● |
 | `orchestrator` | (라이브러리만) | ● | ● |
@@ -220,6 +221,8 @@ FRIGATE_RTSP_PASSWORD=...
 
 > 카메라마다 자격증명이 다르면 `FRIGATE_RTSP_PASSWORD_CAFE_01` 등으로 분리. Frigate는 임의 환경변수명을 모두 치환한다.
 
+> 브라우저 라이브 영상(WebRTC)은 Frigate가 아니라 **독립 서비스 `cctv-relay`**가 담당한다 → [§2.5](#25-cctv-relay--rtspwebrtc-중계-독립-서비스). Frigate는 detect/이벤트 전용으로 유지한다.
+
 ### 발행 토픽 (Frigate 기본)
 - `frigate/events` — 이벤트 JSON
 - `frigate/{camera}/{label}` — 카운트
@@ -230,6 +233,96 @@ FRIGATE_RTSP_PASSWORD=...
 ### 운영 포인트
 - 모델 정확도 향상은 **labelmap·threshold 튜닝**으로 시작, 커스텀 모델은 후순위.
 - GPU/TPU 선택: Jetson은 TensorRT(NVIDIA TensorRT, NVIDIA 딥러닝 추론 최적화 엔진), USB 환경은 Coral, x86 GPU는 NVIDIA TensorRT detector.
+
+---
+
+## 2.5 cctv-relay — RTSP→WebRTC 중계 (독립 서비스)
+
+> 전시장 데모 한정. 브라우저는 RTSP를 직접 재생하지 못하므로(raw socket 불가) **RTSP를 브라우저 호환 전송(WebRTC)으로 변환·중계하는 독립 서비스**다. Frigate(detect/이벤트)와 **분리**해 라이브 영상만 책임진다. 설계 근거·미디어 평면 분리는 [SYSTEM_DESIGN.md §8.4](SYSTEM_DESIGN#84-라이브-영상-중계-webrtc-relay--전시장-데모-한정).
+
+### go2rtc란
+
+**go2rtc**는 카메라 스트림을 **여러 프로토콜로 실시간 변환·중계**하는 단일 바이너리 스트리밍 서버다(Go로 작성, MIT). 하나의 RTSP/RTMP/HTTP 소스를 받아 **WebRTC·MSE·HLS·RTSP** 등 클라이언트가 요구하는 전송 방식으로 **재패키징(restream)** 해 내보낸다 — 본 프로젝트에서 필요한 "브라우저가 못 받는 RTSP → 브라우저가 받는 WebRTC" 변환이 정확히 핵심 기능이다.
+
+| 특징 | 본 프로젝트에서의 의미 |
+|---|---|
+| **WebRTC + WHEP 내장** | 브라우저가 표준 WHEP(SDP offer/answer)로 바로 연결 → 별도 시그널링 서버 불필요 |
+| **zero-copy 패스스루** | 소스가 H.264면 **트랜스코딩 없이** 그대로 전달(저지연·저부하). H.265 등 비호환 코덱만 `ffmpeg:` producer로 변환 |
+| **config 구동** | `streams:` YAML 맵에 소스 한 줄 추가로 스트림 등록, 첫 consumer 연결 시 lazy 연결 — 자체 코드 불필요 |
+| **단일 바이너리(~50MB)** | 의존성 없는 작은 컨테이너, Frigate와 분리해 독립 배포 용이 |
+| **저장 안 함** | 기본적으로 녹화·스냅샷 없이 라이브 통과만 → 개인정보 정책(§11.3)과 무충돌 |
+
+> 참고: go2rtc는 **Frigate에 내장된 것과 동일한 엔진**이다(Frigate가 라이브 보기용으로 go2rtc를 번들). 본 프로젝트는 detect 파이프라인과의 장애 격리를 위해 이를 **번들 대신 독립 서비스**로 떼어 운용한다([§2.5 Frigate와의 관계](#frigate와의-관계-rtsp-pull-토폴로지)).
+
+### 사용 OSS
+- 이미지: `ghcr.io/alexxit/go2rtc:1.9.x` (버전 핀)
+- 라이선스: MIT
+- 프로젝트: <https://github.com/AlexxIT/go2rtc>
+- 대안: MediaMTX(구 rtsp-simple-server) — WHEP 지원하나 본 프로젝트는 go2rtc 표준 채택.
+
+### 개발 범위
+- **그대로 사용** + `config/cctv-relay.yaml` 작성. RTSP→WebRTC 변환·ICE·WHEP는 go2rtc가 전담하므로 **자체 코드 없음**.
+- 선택: 단일 소스(`config/cameras.yaml`)에서 이 설정을 **생성**하는 빌드 스크립트(아래 "단일 소스" 참조).
+
+### config 구동 n-stream — 소스만 적으면 자동 연결
+
+**`config/cctv-relay.yaml`** (컨테이너에 마운트). `streams:` 맵에 **원본 RTSP 주소를 한 줄 추가하면 그 스트림이 자동 등록·연결**된다. 카메라 n대는 항목 n개로 확장된다.
+
+```yaml
+# config/cctv-relay.yaml  (go2rtc 설정)
+streams:
+  cafe_cam_01:   rtsp://${RTSP_USER}:${RTSP_PASSWORD}@10.0.1.11:554/stream   # 원본 소스만 적으면 끝
+  park_cam_01:   rtsp://${RTSP_USER}:${RTSP_PASSWORD}@10.0.1.12:554/stream
+  vehicle_cam_01: rtsp://${RTSP_USER}:${RTSP_PASSWORD}@10.0.1.13:554/stream
+  home_cam_01:   rtsp://${RTSP_USER}:${RTSP_PASSWORD}@10.0.1.14:554/stream
+  # H.265 카메라는 브라우저 WebRTC 호환(H.264)으로 트랜스코드:
+  # lobby_cam_01:
+  #   - rtsp://${RTSP_USER}:${RTSP_PASSWORD}@10.0.1.15:554/stream
+  #   - 'ffmpeg:lobby_cam_01#video=h264#audio=opus'
+
+webrtc:
+  candidates:
+    - 10.0.1.10:8555      # 전시장 LAN에서 브라우저가 닿는 호스트 IP:포트 (host candidate)
+
+api:
+  listen: ":1984"          # WHEP/REST (BFF 시그널링용, 외부 비공개)
+```
+
+- **자동 연결**: go2rtc는 `streams:` 항목을 **첫 consumer(WHEP 연결) 시 lazy로 자동 연결**한다. 항목 추가 후 서비스 reload(또는 재시작)만 하면 새 카메라가 즉시 사용 가능 — 코드 변경 불필요. 항상 연결(프리워밍)이 필요하면 해당 스트림에 `ffmpeg:...` producer를 두어 상시 활성으로 만든다.
+- **자격증명**: `${RTSP_USER}`/`${RTSP_PASSWORD}`는 go2rtc의 env 치환. 평문 금지, 컨테이너 env(`.env.secret`)로 주입.
+
+**단일 소스(선택)**: RTSP 주소를 Frigate와 중복 관리하지 않으려면, [SYSTEM_DESIGN.md §8.3.3](SYSTEM_DESIGN#833-zone-polygon-정의--단일-소스)의 zone 단일-소스 패턴과 동일하게 `config/cameras.yaml`(카메라당 `rtsp`/`zone`/`codec`) 하나에서 `scripts/gen-cctv-relay.py`가 `config/cctv-relay.yaml`을, `scripts/gen-frigate-config.py`가 Frigate `cameras:`를 **각각 생성**한다.
+
+### 브라우저 연결 경로 (자격증명 격리)
+- 브라우저는 **same-origin으로 tablet-fe BFF**(`/api/cctv/webrtc/<cam>`)에 WHEP offer(SDP)를 보낸다 → BFF가 `cctv-relay`의 go2rtc API(`/api/webrtc?src=<cam>`, `:1984`)로 프록시하고 answer를 반환.
+- 협상 후 **미디어(SRTP)는 브라우저 ↔ cctv-relay ICE로 직접(P2P)** — Node BFF는 시그널링만 중계, 미디어는 거치지 않는다. LAN 한정이라 STUN/TURN 불필요.
+- RTSP 자격증명·relay 주소는 **서버에만** 보유 → 브라우저 번들 노출 금지(CCTV SSE 브리지와 동일 원칙).
+
+### Frigate와의 관계 (RTSP pull 토폴로지)
+- **기본(권장): 독립 pull** — `cctv-relay`가 카메라에서 직접 RTSP를 가져온다. Frigate detect 파이프라인과 **완전 분리** → 한쪽 장애가 다른 쪽에 전파되지 않음. 비용: 카메라당 연결 2개(detect + relay), 입력 대역폭 중복(§DEPLOYMENT 0.4).
+- 대안(단일 pull): Frigate detect 입력을 `rtsp://cctv-relay:8554/<cam>`로 두어 카메라 연결을 1개로 줄일 수 있으나, **Frigate가 relay 가용성에 종속**되므로 비전 파이프라인 안정성과 트레이드오프. 카메라 동시 연결 제한이 빡빡할 때만 채택.
+
+### 포트
+- `8555/tcp+udp` — WebRTC 미디어(브라우저↔cctv-relay).
+- `1984/tcp` — go2rtc API/WHEP(BFF 시그널링용, 외부 비공개).
+- `8554/tcp` — (선택) RTSP restream, 단일-pull 토폴로지에서만 노출.
+
+### compose / 자격증명
+```yaml
+# deploy/docker-compose.yml (cctv-relay 서비스)
+cctv-relay:
+  image: ghcr.io/alexxit/go2rtc:1.9.x
+  command: ["-config", "/config/cctv-relay.yaml"]
+  volumes: ["./config/cctv-relay.yaml:/config/cctv-relay.yaml:ro"]
+  env_file: [./.env.secret]   # RTSP_USER, RTSP_PASSWORD
+  ports: ["8555:8555/tcp", "8555:8555/udp"]   # 1984은 LAN 내부(BFF)만 → 외부 미노출
+  restart: unless-stopped
+```
+
+### 운영 포인트
+- **영상 비저장**: go2rtc는 기본적으로 녹화하지 않음 → 라이브 통과만(개인정보 정책 §11.3와 무충돌).
+- **코덱 확인 선결**: WebRTC는 H.264만 실질 지원(HEVC 불가). 신규 카메라는 `ffprobe rtsp://...`로 확인 후, H.265면 위 transcode 항목 추가.
+- **폴백**: WebRTC 협상 실패 시 MSE(fMP4 over WS, go2rtc `/api/ws`)로 폴백.
 
 ---
 

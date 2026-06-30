@@ -338,10 +338,12 @@ Context Store   LLM Orchestrator
 | **HA WebSocket** | 엔티티 변경 구독 | `orchestrator` 또는 `tablet-app` → HA `/api/websocket` |
 | **WSS** (자체) | 태블릿 양방향 채널 | `tablet-app` ↔ `mcp-tablet-gateway` |
 | **HTTP** | UI 접근 | 운영자 PC → HA Lovelace(8123), Frigate UI(5000), Grafana(3000) |
-| **RTSP** | 카메라 입력 | CCTV → Frigate |
+| **RTSP** | 카메라 입력 | CCTV → Frigate(detect) / CCTV → `cctv-relay`(라이브) |
+| **WebRTC** (WHEP 시그널링 + SRTP 미디어) | 브라우저 CCTV 라이브 영상 (전시장 한정) | 브라우저 ↔ `cctv-relay`(go2rtc, 독립 서비스); 시그널링은 tablet-fe BFF 경유 — §8.4 |
 | **로봇 SDK 전용** | 로봇 제어 | `mcp-robot-adapter` → SPOT(bosdyn-client/gRPC) / 미정 로봇 |
 
 > 내부 서비스 간 gRPC는 사용하지 않는다. SPOT SDK가 내부적으로 gRPC를 쓰지만, 우리 코드 경계에선 `bosdyn-client` Python API만 노출되므로 직접 다루지 않음.
+> **WebRTC 라이브 영상은 명시적 예외다.** 브라우저가 RTSP를 직접 못 받으므로 독립 `cctv-relay`(go2rtc)를 둔다 — 전시장 LAN·read-only 한정의 별도 미디어 평면이며, MQTT 이벤트 백본·로봇 명령 경로와 무관하다(§8.4).
 
 ### 6.2 메시징
 - **MQTT** (QoS 1): 모든 도메인 이벤트의 단일 버스. 모든 메시지는 휘발성으로 처리 — 영속 저장이나 재처리는 본 단계에서 제공하지 않음.
@@ -511,6 +513,54 @@ Context Store   LLM Orchestrator
 #### 8.3.5 운영자 도구
 - Frigate 자체 UI에 zone editor 내장 — 운영 중 미세 조정 시 사용.
 - 단 §8.3.3 단일 소스를 깨지 않도록 **편집 결과는 `config/zones.yaml`에 역병합** 후 재생성.
+
+### 8.4 라이브 영상 중계 (WebRTC relay) — 전시장 데모 한정
+
+> ⚠️ **전시장 전용(비공개·LAN) 예외.** 브라우저는 RTSP를 직접 재생할 수 없다(raw TCP/UDP socket 불가). CCTV 라이브 영상을 화면에 띄우려면 **RTSP를 브라우저 호환 전송으로 변환해 중간에서 전달하는 중계서버(relay)** 가 반드시 필요하다. 본 시스템은 이를 **독립 서비스 `cctv-relay`(go2rtc 기반)** 로 둔다 — Frigate(detect/이벤트)와 분리해 라이브 영상만 책임진다. 이는 §6.1의 "내부 서비스 간 HTTP/gRPC 금지" 불변식을 **라이브 영상(read-only) 한정으로 의도적으로 완화**한 것이며, MQTT 이벤트 백본·로봇 명령과 무관한 **별도 미디어 평면(media plane)** 이다. 영상 본체는 디스크에 남기지 않는다(§11.3, 녹화·스냅샷 미사용 — 라이브 통과만). 서비스·설정 상세는 [SERVICES.md §2.5](SERVICES#25-cctv-relay--rtspwebrtc-중계-독립-서비스).
+
+#### 8.4.1 전송 방식 선택 — 왜 WebRTC
+
+| 방식 | 지연(latency) | 브라우저 호환 | 채택 |
+|---|---|---|---|
+| **WebRTC** (WHEP) | **~0.2–0.5s** | 전 브라우저 (H.264만, HEVC 불가) | **1순위** — 라이브 모니터링 최적 |
+| **MSE** (fMP4 over WS) | ~0.5–1.5s | Chrome/Edge/FF (iOS Safari 제약) | 폴백 |
+| LL-HLS / HLS | ~2–4s / 6–20s | 전 브라우저 (iOS 네이티브) | 지연 과다 — 미채택 |
+| JSMpeg (MPEG-TS over WS) | ~1s | 전 브라우저 | JS 디코딩·무오디오·저효율 — 미채택 |
+
+#### 8.4.2 중계 구조 (data plane vs signaling plane)
+
+```
+   RTSP (n개 소스, config 구동)
+  ┌────────┐  ───────────────►  ┌──────────────────────────────┐
+  │ CCTV n │                    │ 1 (go2rtc, 독립)     │
+  └────────┘                    │  config/cctv-relay.yaml 의    │
+                                │  streams 맵 → 자동 등록·연결  │
+                                │  RTSP → WebRTC/MSE restream   │
+                                └───────┬──────────────────────┘
+                                        │ ① WHEP 시그널링 (SDP offer/answer, HTTP)
+                                        │    브라우저 → tablet-fe BFF(same-origin) → cctv-relay
+   ┌──────────────────┐                 │
+   │ 브라우저          │ ◄───────────────┘
+   │ (tablet-fe 화면)  │
+   │                  │ ◄═══════════════════════════════════════►  cctv-relay
+   └──────────────────┘   ② 미디어(SRTP)는 ICE로 브라우저 ↔ cctv-relay 직접(P2P)
+```
+
+- **n-stream config 구동**: 카메라 소스는 `config/cctv-relay.yaml`의 `streams:` 맵에 **원본 RTSP 주소를 한 줄 추가하면 자동 등록·연결**된다(코드 변경 불필요). n대 확장 = 항목 n개. 설정·생성 스크립트는 [SERVICES.md §2.5](SERVICES#25-cctv-relay--rtspwebrtc-중계-독립-서비스).
+- **시그널링(①)**: 브라우저는 RTSP 자격증명·relay 주소를 모른 채, **same-origin으로 tablet-fe BFF**(`/api/cctv/webrtc/<cam>`)에 WHEP offer(SDP)를 보낸다. BFF가 cctv-relay API(`/api/webrtc?src=<cam>`)로 프록시하고 answer(SDP)를 돌려준다. 카메라 자격증명은 **cctv-relay(서버)만 보유** → 브라우저 번들에 노출되지 않는다(기존 CCTV SSE 브리지와 동일한 자격증명 격리 원칙).
+- **미디어(②)**: SDP 협상 후 영상(SRTP)은 **브라우저 ↔ cctv-relay 간 ICE로 직접(P2P)** 흐른다. Node BFF는 시그널링만 중계하고 미디어는 거치지 않는다(Node가 SRTP를 relay하지 않음 → BFF 부하·지연 회피).
+- **LAN 한정 → STUN/TURN 불필요**: cctv-relay가 host candidate(전시장 LAN IP:8555)만 광고하면 충분하다. 공개 서비스 전환 시에만 TURN을 검토한다.
+- **RTSP pull 토폴로지**: 기본은 cctv-relay가 카메라에서 **독립 pull**(Frigate detect와 분리 → 장애 격리). 카메라 동시 연결 제한이 빡빡하면 단일-pull 변형 가능(트레이드오프는 [SERVICES.md §2.5](SERVICES#25-cctv-relay--rtspwebrtc-중계-독립-서비스)).
+
+#### 8.4.3 코덱·오디오 주의
+
+- WebRTC는 **H.264만** 실질 지원(HEVC/H.265 불가). 카메라가 H.265 송출이면 go2rtc에서 H.264 transcode가 필요 → **CPU/GPU 비용 발생**. 도입 전 `ffprobe rtsp://...`로 코덱 확인이 선결.
+- 오디오는 WebRTC 호환(OPUS/PCMU)으로 transcode가 필요하나, CCTV 모니터링은 통상 **오디오 비활성**으로 둔다.
+
+#### 8.4.4 폴백
+
+- WebRTC 협상 실패(코덱·ICE) 시 **MSE(fMP4 over WS)** 로 폴백 → 최후 HLS.
+- 운영자 콘솔은 Frigate 자체 UI(`:5000`)로도 라이브 확인 가능(§6.1).
 
 ---
 

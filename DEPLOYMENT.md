@@ -41,7 +41,7 @@
 | Loki 로그 | 5 GB / 7일 | 7일 |
 | Prometheus 메트릭 | 10 GB / 15일 | 15일 |
 | Frigate 영상 클립 | 0 (`record.enabled: false`) | — |
-| 컨테이너 이미지 | 15~20 GB (8 컨테이너) | — |
+| 컨테이너 이미지 | 15~20 GB (9 컨테이너, cctv-relay 포함 — go2rtc 이미지 ~50MB) | — |
 | 시스템 + 여유 | ~50 GB | — |
 | **합계** | **~80~100 GB → 512GB NVMe로 충분** | |
 
@@ -54,8 +54,14 @@
 | Anthropic API (LLM(Large Language Model, 대규모 언어 모델) 호출) | 가변, 보통 < 5 Mbps |
 | ghcr.io(GitHub Container Registry, GitHub 컨테이너 레지스트리) pull (배포 시만) | 가변 |
 | 운영자 대시보드 viewing | < 5 Mbps |
+| `cctv-relay` 라이브 영상 (WebRTC → 전시 화면·태블릿, H.264 720p × 동시 뷰 n) | ~2–3 Mbps / 뷰 (LAN egress) |
+| RTSP 입력 중복 (cctv-relay 독립 pull, Frigate detect와 별개) | +최대 ~24 Mbps (LAN ingress) |
+
+> WebRTC 미디어는 브라우저↔`cctv-relay` P2P(LAN 내부)로 흐르므로 외부 회선 대역폭에는 영향이 없다. `cctv-relay`는 Frigate와 **분리되어 RTSP를 독립 pull** 하므로 카메라 입력이 detect 경로와 중복된다(장애 격리의 대가). 카메라 동시 연결·LAN 대역폭이 빡빡하면 단일-pull 변형 검토([SERVICES.md §2.5](SERVICES#25-cctv-relay--rtspwebrtc-중계-독립-서비스)). 근거: [SYSTEM_DESIGN.md §8.4](SYSTEM_DESIGN#84-라이브-영상-중계-webrtc-relay--전시장-데모-한정).
 
 **권장**: 1 Gbps Ethernet × 2 (카메라 segment + 일반 segment 분리) + 5GHz Wi-Fi AP 2대 (태블릿용 별도 SSID(Service Set Identifier, 무선 네트워크 식별자)).
+
+**개방 포트(전시장 LAN 내부)**: Frigate UI `5000`, `cctv-relay` WebRTC 미디어 `8555/tcp+udp`(브라우저↔relay), `cctv-relay` API `1984/tcp`(BFF 시그널링 — 외부 비공개). WebRTC가 LAN host candidate(`8555`)로 협상되므로 STUN/TURN 서버는 두지 않는다.
 
 ### 0.5 전원 / UPS
 
@@ -95,6 +101,7 @@
 │  docker-compose.yml                      │
 │  ├── mosquitto         (외부 이미지)     │
 │  ├── frigate           (외부 이미지)     │
+│  ├── cctv-relay        (외부 이미지)     │
 │  ├── home-assistant    (외부 이미지)     │
 │  ├── bridge            (ghcr.io)         │
 │  ├── orchestrator      (ghcr.io)         │
@@ -354,6 +361,149 @@ MOSQUITTO_PWD_HOMEASSISTANT=...
 `docker-compose.yml`에서 `env_file: [./.env, ./.env.secret]`로 둘 다 로드.
 
 > **HA 네트워크 도달 주의**: `home-assistant` 컨테이너는 mDNS·SSDP 호환을 위해 `network_mode: host`로 동작하므로, 같은 compose의 다른 서비스가 `home-assistant` 호스트명으로 접근 불가. 위처럼 모든 클라이언트는 `host.docker.internal:8123`을 사용해야 한다(`extra_hosts`로 매핑).
+
+### 5.1 Mac 로컬 개발 스택 — CCTV 라이브 중계(`cctv-relay`) 포함
+
+전시장 PC용 풀스택(위 §5)은 Linux·GPU·`network_mode: host`를 전제하므로 macOS 개발 머신에서 그대로 뜨지 않는다. 아래는 **Mac에서 라이브 영상 중계 경로(브라우저 ↔ `cctv-relay`)를 빠르게 검증**하기 위한 **최소 스택**이다 — `mosquitto` + `home-assistant` + `cctv-relay`(go2rtc) 세 개만 띄운다. CCTV "연계 서비스"는 detect/이벤트용 Frigate가 아니라 **브라우저 라이브 영상을 책임지는 `cctv-relay`** 다([SERVICES.md §2.5](SERVICES#25-cctv-relay--rtspwebrtc-중계-독립-서비스), 설계 근거 [SYSTEM_DESIGN.md §8.4](SYSTEM_DESIGN#84-라이브-영상-중계-webrtc-relay--전시장-데모-한정)).
+
+**풀스택(§5)과의 차이**
+
+| 항목 | 전시장 풀스택 (§5) | Mac 개발 스택 (§5.1) |
+|---|---|---|
+| 서비스 수 | mosquitto·frigate·HA·bridge·orchestrator·어댑터·gateway | mosquitto·HA·**cctv-relay** 3개 |
+| CCTV 경로 | Frigate(detect/이벤트) + cctv-relay(라이브) | **cctv-relay(라이브)만** |
+| HA 네트워크 | `network_mode: host` | **포트 매핑** `8123:8123` (Mac은 host 네트워크 미지원) |
+| HW 가속 | `/dev/dri` 패스스루 | **불필요** — relay는 detect를 하지 않음(zero-copy 패스스루) |
+| 용도 | 운영 배포 | 라이브 중계·HA 대시보드 로컬 검증 |
+
+> Mac 개발 머신에서는 이 `docker-compose.yml`을 §5의 풀스택 대신 쓴다(같은 경로, 한 머신에 둘 중 하나만). 처음 구성한 최소 compose(`mosquitto` + `home-assistant`)에 `cctv-relay` 서비스를 더한 형태다.
+
+**디렉터리 레이아웃** (`deploy/` 기준)
+
+```
+deploy/
+├── docker-compose.yml            # 아래 compose (Mac 개발 머신용 최소 스택)
+├── .env.secret                   # RTSP_USER / RTSP_PASSWORD (gitignore)
+├── mosquitto/config/mosquitto.conf
+├── config/cctv-relay.yaml        # go2rtc streams 맵
+└── ha-config/                    # HA 첫 부팅 시 자동 생성
+```
+
+**`deploy/docker-compose.yml`** — 처음 구성한 최소 compose에 `cctv-relay`(go2rtc) 추가
+
+```yaml
+# deploy/docker-compose.yml
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    restart: unless-stopped
+    ports: ["1883:1883"]
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - mosquitto_data:/mosquitto/data
+    networks: [edge]
+
+  cctv-relay:                       # ← 추가: 브라우저용 CCTV 라이브 중계 (go2rtc)
+    image: ghcr.io/alexxit/go2rtc:1.9.x
+    restart: unless-stopped
+    command: ["-config", "/config/cctv-relay.yaml"]
+    env_file: [./.env.secret]       # RTSP_USER, RTSP_PASSWORD
+    volumes:
+      - ./config/cctv-relay.yaml:/config/cctv-relay.yaml:ro
+    ports:
+      - "8555:8555/tcp"             # WebRTC 미디어 (브라우저 ↔ relay, ICE)
+      - "8555:8555/udp"
+      - "1984:1984"                 # go2rtc API/Web UI — 개발 중 직접 테스트용
+    networks: [edge]
+    # detect/MQTT를 하지 않으므로 mosquitto에 depends_on 하지 않음 (별도 미디어 평면)
+
+  home-assistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.1
+    restart: unless-stopped
+    # network_mode: host  ← Mac에서는 제거
+    ports: ["8123:8123"]          # ← 대신 명시적 포트 매핑
+    volumes:
+      - ./ha-config:/config
+    networks: [edge]
+    depends_on: [mosquitto]
+
+networks:
+  edge:
+    driver: bridge
+
+volumes:
+  mosquitto_data:
+```
+
+**설정 파일**
+
+`deploy/mosquitto/config/mosquitto.conf` (개발용 — 익명 허용, LAN 한정):
+```conf
+listener 1883
+allow_anonymous true
+persistence true
+persistence_location /mosquitto/data/
+```
+> ⚠️ `allow_anonymous true`는 **로컬 개발 한정**이다. 운영 ACL·비밀번호 정책은 [SERVICES.md §1](SERVICES)을 따른다.
+
+`deploy/config/cctv-relay.yaml` (go2rtc — 소스 RTSP 한 줄당 스트림 1개):
+```yaml
+# deploy/config/cctv-relay.yaml
+streams:
+  cafe_cam_01: rtsp://${RTSP_USER}:${RTSP_PASSWORD}@192.168.0.11:554/stream
+  # H.265 카메라는 브라우저 호환(H.264)으로 트랜스코드:
+  # lobby_cam_01:
+  #   - rtsp://${RTSP_USER}:${RTSP_PASSWORD}@192.168.0.15:554/stream
+  #   - 'ffmpeg:lobby_cam_01#video=h264#audio=opus'
+
+webrtc:
+  candidates:
+    - 192.168.0.10:8555      # ← Mac의 LAN IP:8555 (브라우저가 닿는 주소). 같은 머신이면 127.0.0.1:8555
+
+api:
+  listen: ":1984"
+```
+> ⚠️ **Mac WebRTC 주의**: Docker Desktop은 컨테이너 네트워크를 NAT하므로 go2rtc가 자동 광고하는 host candidate(컨테이너 내부 IP)는 브라우저가 닿지 못한다. **`webrtc.candidates`에 Mac의 실제 주소(`ipconfig getifaddr en0`로 확인한 LAN IP, 또는 같은 머신이면 `127.0.0.1`):8555를 명시**해야 영상이 흐른다. 포트 `8555/tcp+udp`가 매핑돼 있어야 함.
+
+`deploy/.env.secret` (gitignore — 평문 커밋 금지):
+```ini
+RTSP_USER=admin
+RTSP_PASSWORD=...
+```
+
+**사용법**
+
+```bash
+cd deploy
+
+# 1. 기동 (deploy/docker-compose.yml 자동 인식)
+docker compose up -d
+
+# 2. 상태 확인
+docker compose ps
+
+# 3. 각 서비스 검증
+#  - cctv-relay: 브라우저로 go2rtc Web UI 열어 스트림 미리보기
+open http://localhost:1984                       # streams 목록 → cafe_cam_01 → WebRTC 재생 확인
+#  - Home Assistant: 온보딩 화면
+open http://localhost:8123
+#  - mosquitto: 구독/발행 왕복 (mosquitto-clients 필요)
+mosquitto_sub -h localhost -p 1883 -t 'test/#' -v &
+mosquitto_pub -h localhost -p 1883 -t test/ping -m hello
+
+# 4. 브라우저 WebRTC 직접 확인 (BFF 없이 go2rtc로 바로)
+open 'http://localhost:1984/webrtc.html?src=cafe_cam_01'
+
+# 5. 로그 / 정리
+docker compose logs -f cctv-relay
+docker compose down            # 볼륨 유지
+docker compose down -v         # 볼륨까지 삭제(초기화)
+```
+
+- 카메라를 늘리려면 `config/cctv-relay.yaml`의 `streams:`에 RTSP 한 줄 추가 후 `docker compose restart cctv-relay` — 코드 변경 불필요([SERVICES.md §2.5](SERVICES#25-cctv-relay--rtspwebrtc-중계-독립-서비스)).
+- HA에서 MQTT를 쓰려면 통합 추가 시 브로커 호스트를 `mosquitto`(compose 내부 네트워크명), 포트 `1883`으로 지정한다.
+
+> ⚠️ **로컬 브로커 대안(권장 환경에 따라)**: 개발용 mosquitto는 보통 원격 Mac Studio docker에서 상시 실행되므로, 그 브로커를 재사용한다면 위 compose에서 `mosquitto` 서비스를 빼고 HA·다른 클라이언트의 브로커 호스트를 Mac Studio 주소로 지정한다. 이 경우 `cctv-relay`는 브로커와 무관하므로 그대로 둔다.
 
 ---
 

@@ -111,6 +111,24 @@ def on_frigate_event(msg):
 
 > Cross-camera ReID(Re-identification, 보행자 재식별)는 Frigate 기본 기능 부족 → BoxMOT/Norfair 보강 또는 단순 외형 임베딩 매칭으로 직접 구현.
 
+#### 3.1.1 cctv-relay (go2rtc) ↔ 브라우저 — WebRTC 라이브 영상 (독립 서비스)
+
+> 전시장 데모 한정. 브라우저는 RTSP를 직접 재생할 수 없으므로 RTSP를 브라우저 호환 전송으로 바꿔주는 **중계서버(relay)** 가 필요하다. 이를 **독립 서비스 `cctv-relay`(go2rtc 기반)** 로 둔다 — Frigate(detect/이벤트)와 분리해 라이브 영상만 책임진다. 배경·불변식 완화 근거는 [SYSTEM_DESIGN.md §8.4](SYSTEM_DESIGN#84-라이브-영상-중계-webrtc-relay--전시장-데모-한정), 서비스 상세는 [SERVICES.md §2.5](SERVICES#25-cctv-relay--rtspwebrtc-중계-독립-서비스).
+
+**중계 흐름**:
+```
+CCTV n ──RTSP(config 구동 자동 연결)──► cctv-relay(go2rtc) ──► WebRTC/MSE restream
+CCTV n ──RTSP──► Frigate ──► detect 파이프라인 (frigate/events)     ※ 비전은 별도 경로
+브라우저(tablet-fe) ──① WHEP offer(SDP)──► tablet-fe BFF(same-origin) ──► cctv-relay /api/webrtc
+브라우저 ◄══② 미디어(SRTP, ICE P2P)══► cctv-relay   (Node BFF는 시그널링만 중계, 미디어 미경유)
+```
+
+- **n-stream config 구동**: `config/cctv-relay.yaml`의 `streams:` 맵에 원본 RTSP 주소를 한 줄 추가하면 자동 등록·연결(코드 변경 불필요).
+- **시그널링은 BFF 프록시**: 브라우저는 카메라 자격증명·relay 주소를 모른 채 same-origin(`/api/cctv/webrtc/<cam>`)으로만 WHEP offer를 보낸다 → 자격증명은 서버(cctv-relay/BFF)에만(§3.1의 `{ENV_VAR}` 치환과 동일 원칙).
+- **미디어는 P2P**: SDP 협상 후 영상은 브라우저↔cctv-relay ICE로 직접. LAN 내부이므로 STUN/TURN 불필요(host candidate `IP:8555`).
+- **Frigate와 분리**: 기본은 cctv-relay가 카메라에서 독립 pull → 비전 파이프라인과 장애 격리(단일-pull 변형 트레이드오프는 SERVICES §2.5).
+- **코덱**: WebRTC는 H.264만 → H.265 카메라는 go2rtc transcode 필요(CPU/GPU 비용).
+
 ### 3.2 Home Assistant ↔ MQTT broker
 
 HA는 MQTT integration을 활성화하면 broker의 토픽을 entity에 자동 매핑할 수 있다.
