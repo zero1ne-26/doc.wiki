@@ -255,7 +255,7 @@ FRIGATE_RTSP_PASSWORD=...
 > 참고: go2rtc는 **Frigate에 내장된 것과 동일한 엔진**이다(Frigate가 라이브 보기용으로 go2rtc를 번들). 본 프로젝트는 detect 파이프라인과의 장애 격리를 위해 이를 **번들 대신 독립 서비스**로 떼어 운용한다([§2.5 Frigate와의 관계](#frigate와의-관계-rtsp-pull-토폴로지)).
 
 ### 사용 OSS
-- 이미지: `ghcr.io/alexxit/go2rtc:1.9.x` (버전 핀)
+- 이미지: `ghcr.io/alexxit/go2rtc:1.9.14` (버전 핀)
 - 라이선스: MIT
 - 프로젝트: <https://github.com/AlexxIT/go2rtc>
 - 대안: MediaMTX(구 rtsp-simple-server) — WHEP 지원하나 본 프로젝트는 go2rtc 표준 채택.
@@ -311,9 +311,10 @@ api:
 ```yaml
 # deploy/docker-compose.yml (cctv-relay 서비스)
 cctv-relay:
-  image: ghcr.io/alexxit/go2rtc:1.9.x
-  command: ["-config", "/config/cctv-relay.yaml"]
-  volumes: ["./config/cctv-relay.yaml:/config/cctv-relay.yaml:ro"]
+  image: ghcr.io/alexxit/go2rtc:1.9.14
+  # command 미지정 — 이미지 기본 Cmd(go2rtc -config /config/go2rtc.yaml) 사용.
+  # command를 덮어쓰면 go2rtc 바이너리가 지워져 tini가 인자만 exec → FATAL.
+  volumes: ["./config/cctv-relay.yaml:/config/go2rtc.yaml:ro"]   # 컨테이너 기본 경로로 마운트
   env_file: [./.env.secret]   # RTSP_USER, RTSP_PASSWORD
   ports: ["8555:8555/tcp", "8555:8555/udp"]   # 1984은 LAN 내부(BFF)만 → 외부 미노출
   restart: unless-stopped

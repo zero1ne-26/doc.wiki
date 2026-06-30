@@ -404,12 +404,13 @@ services:
     networks: [edge]
 
   cctv-relay:                       # ← 추가: 브라우저용 CCTV 라이브 중계 (go2rtc)
-    image: ghcr.io/alexxit/go2rtc:1.9.x
+    image: ghcr.io/alexxit/go2rtc:1.9.14
     restart: unless-stopped
-    command: ["-config", "/config/cctv-relay.yaml"]
+    # command 미지정 — 이미지 기본 Cmd(go2rtc -config /config/go2rtc.yaml)를 그대로 사용.
+    # ⚠ command를 덮어쓰면 go2rtc 바이너리까지 지워져 tini가 인자만 exec → FATAL.
     env_file: [./.env.secret]       # RTSP_USER, RTSP_PASSWORD
     volumes:
-      - ./config/cctv-relay.yaml:/config/cctv-relay.yaml:ro
+      - ./config/cctv-relay.yaml:/config/go2rtc.yaml:ro   # 컨테이너 기본 경로로 마운트
     ports:
       - "8555:8555/tcp"             # WebRTC 미디어 (브라우저 ↔ relay, ICE)
       - "8555:8555/udp"
