@@ -26,8 +26,10 @@
    9. [페르소나 조회 응답](#9-페르소나-조회-응답)
    10. [페르소나 질문 스텝 목록 스냅샷](#10-페르소나-질문-스텝-목록-스냅샷)
    11. [프로필 전체 목록 스냅샷](#11-프로필-전체-목록-스냅샷)
-5. [QoS / 기타 설정](#qos--기타-설정)
-6. [비고](#비고)
+5. [관련 REST API](#관련-rest-api)
+   1. [음성 파일 업로드](#1-음성-파일-업로드)
+6. [QoS / 기타 설정](#qos--기타-설정)
+7. [비고](#비고)
 
 ---
 
@@ -528,6 +530,59 @@
     }
   ]
 }
+```
+
+---
+
+## 관련 REST API
+
+### 1. 음성 파일 업로드
+
+AI 채팅 요청(`orchestration/{sessionId}/ai/request`)에서 `type=voice`를 사용할 때, 음성 파일을 먼저 REST API로 업로드한 뒤 반환된 `file_key`를 MQTT 페이로드에 포함합니다.
+
+**Endpoint:** `POST /voice/upload`
+
+**Request**
+
+```
+Content-Type: multipart/form-data
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `file` | file | Y | 음성 파일. 지원 형식: `.webm`, `.mp4`, `.m4a`, `.mp3`, `.ogg`, `.wav` (기본 `.webm`) |
+| `session_id` | string | Y | 페르소나 생성 시 발급받은 세션 ID |
+
+**Response `200 OK`**
+
+```json
+{
+  "file_key": "voice/01JZABC123XYZ456789A/2026-07-18/a1b2c3d4.webm",
+  "size": 48200
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `file_key` | string | S3 오브젝트 키. MQTT `ai/request`의 `file_key` 필드에 그대로 사용 |
+| `size` | integer | 업로드된 파일 크기 (bytes) |
+
+**오류 응답**
+
+| 상태코드 | 원인 |
+|----------|------|
+| `400` | `session_id` 누락 또는 `file` 누락 |
+| `500` | 스토리지 업로드 실패 |
+
+**사용 흐름**
+
+```
+1. POST /voice/upload  (multipart: file + session_id)
+        ↓
+2. 응답에서 file_key 획득
+        ↓
+3. MQTT orchestration/{sessionId}/ai/request 발행
+   { "type": "voice", "file_key": "<위에서 받은 값>" }
 ```
 
 ---
