@@ -1,14 +1,31 @@
 # 오케스트레이션 서버 MQTT 스키마
 
-> 이 문서는 오케스트레이션 서버 팀이 작성합니다. 비어있는 항목을 채워주세요.
+> 이 문서는 오케스트레이션 서버 팀이 작성합니다.
 
 ---
 
 ## 목차
 
 - [개요](#개요)
-- [REQUEST](#request)
-- [RESPONSE](#response)
+- [토픽 목록](#토픽-목록)
+- [CLIENT → SERVER (요청)](#client--server-요청)
+  - [페르소나 생성 요청](#1-페르소나-생성-요청)
+  - [세션 종료 요청](#2-세션-종료-요청)
+  - [AI 채팅 요청](#3-ai-채팅-요청)
+  - [태스크 완료 요청](#4-태스크-완료-요청)
+  - [페르소나 목록 조회 요청](#5-페르소나-목록-조회-요청)
+- [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
+  - [페르소나 생성 응답](#1-페르소나-생성-응답)
+  - [세션 종료 응답](#2-세션-종료-응답)
+  - [AI 채팅 응답](#3-ai-채팅-응답)
+  - [대시보드 (장소·태스크 목록)](#4-대시보드-장소태스크-목록)
+  - [페르소나 카드 표시](#5-페르소나-카드-표시)
+  - [이벤트 팝업](#6-이벤트-팝업)
+  - [태스크 완료 리포트](#7-태스크-완료-리포트)
+  - [페르소나 전체 목록 스냅샷](#8-페르소나-전체-목록-스냅샷)
+  - [페르소나 조회 응답](#9-페르소나-조회-응답)
+  - [페르소나 질문 스텝 목록 스냅샷](#10-페르소나-질문-스텝-목록-스냅샷)
+  - [프로필 전체 목록 스냅샷](#11-프로필-전체-목록-스냅샷)
 - [QoS / 기타 설정](#qos--기타-설정)
 - [비고](#비고)
 
@@ -18,68 +35,498 @@
 
 | 항목 | 내용 |
 |------|------|
-| 제공값 | `session_id` (오케스트레이션 서버에서 발급) |
+| 브로커 | `tcp://127.0.0.1:1883` (기본값, 환경변수 `MQTT_BROKER_URL`로 변경 가능) |
+| 구독 토픽 | `orchestration/#` |
+| 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | |
-
-### 토픽 목록
-
-| 구분 | Topic | 방향 | 설명 |
-|------|-------|------|------|
-| REQUEST | <!-- 작성 필요 --> | 클라이언트 → 서버 | 오케스트레이션 서버 제어 명령 전송 |
-| RESPONSE | <!-- 작성 필요 --> | 서버 → 클라이언트 | 오케스트레이션 서버 처리 결과 수신 |
+| 최종 수정일 | 2026-07-18 |
 
 ---
 
-## REQUEST
+## 토픽 목록
 
-### Topic: <!-- 토픽명 작성 필요 -->
+### CLIENT → SERVER
 
-#### Payload
+| Topic | 방향 | QoS | Retained | 설명 |
+|-------|------|-----|----------|------|
+| `orchestration/{deviceInternalId}/create-persona` | C→S | 1 | - | 페르소나 생성 요청 |
+| `orchestration/{deviceInternalId}/createPersona` | C→S | 1 | - | ⚠️ Deprecated — 위 토픽 사용 |
+| `orchestration/{sessionId}/signout` | C→S | 1 | - | 세션 종료 요청 |
+| `orchestration/{sessionId}/ai/request` | C→S | 1 | - | AI 채팅 요청 |
+| `orchestration/{sessionId}/task/complete` | C→S | 1 | - | 태스크 완료 요청 |
+| `orchestration/persona/query` | C→S | 1 | - | 페르소나 목록 조회 요청 |
+
+### SERVER → CLIENT
+
+| Topic | 방향 | QoS | Retained | 설명 |
+|-------|------|-----|----------|------|
+| `orchestration/{deviceInternalId}/create-persona/response` | S→C | 1 | X | 페르소나 생성 응답 |
+| `orchestration/{deviceInternalId}/createPersona/response` | S→C | 1 | X | ⚠️ Deprecated |
+| `orchestration/{sessionId}/signout/response` | S→C | 1 | X | 세션 종료 응답 |
+| `orchestration/{sessionId}/ai/response` | S→C | 1 | X | AI 채팅 응답 |
+| `orchestration/{sessionId}/dashboard` | S→C | 1 | O | 장소·태스크 목록 (페르소나 생성 시 자동 발행) |
+| `orchestration/{sessionId}/me` | S→C | 1 | O | 페르소나 카드 표시 (페르소나 생성 시 자동 발행) |
+| `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
+| `orchestration/{sessionId}/task/report` | S→C | 1 | X | 전체 태스크 완료 시 자동 발행되는 리포트 |
+| `orchestration/persona/list` | S→C | 1 | O | 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) |
+| `orchestration/persona/response` | S→C | 1 | X | 페르소나 조회 요청 응답 |
+| `orchestration/persona-question/list` | S→C | 1 | O | 페르소나 질문 스텝 목록 (서버 시작 시 발행) |
+| `orchestration/profiles/list` | S→C | 1 | O | 프로필 전체 목록 (서버 시작 시 발행) |
+
+---
+
+## CLIENT → SERVER (요청)
+
+### 1. 페르소나 생성 요청
+
+**Topic:** `orchestration/{deviceInternalId}/create-persona`
+> `{deviceInternalId}` = `equipments.internal_id` 값
+
+**Payload**
 
 ```json
 {
-  "session_id": "string",  // 오케스트레이션 서버 발급값
-  // 추가 필드 작성 필요
+  "profile_id": 1,
+  "persona_id": 2
 }
 ```
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| `session_id` | string | Y | 오케스트레이션 서버에서 발급하는 세션 식별자 |
-| | | | |
-
-#### 예시
-
-```json
-{
-  "session_id": "abc123"
-}
-```
+| `profile_id` | integer | Y | 선택된 프로필 ID (`orchestration/profiles/list`에서 수신) |
+| `persona_id` | integer | Y | 선택된 페르소나 ID (`orchestration/persona/list`에서 수신) |
 
 ---
 
-## RESPONSE
+### 2. 세션 종료 요청
 
-### Topic: <!-- 토픽명 작성 필요 -->
+**Topic:** `orchestration/{sessionId}/signout`
+> `{sessionId}` = `create-persona/response`의 `session_id` 값
 
-#### Payload
+**Payload:** 없음 (빈 페이로드)
+
+---
+
+### 3. AI 채팅 요청
+
+**Topic:** `orchestration/{sessionId}/ai/request`
+
+**Payload**
 
 ```json
 {
-  // 작성 필요
+  "context_id": "01JZABC123",
+  "type": "text",
+  "text": "오늘 일정이 어떻게 돼?"
+}
+```
+
+```json
+{
+  "context_id": "01JZABC456",
+  "type": "voice",
+  "file_key": "recordings/session123/audio.webm"
 }
 ```
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| | | | |
+| `context_id` | string | N | 메시지 고유 ID. 비어 있으면 서버가 TSID로 자동 생성 |
+| `type` | string | N | `text` 또는 `voice`. 생략 시 `file_key`/`audio` 존재 여부로 자동 판별 |
+| `text` | string | Y(text) | 텍스트 메시지 (`type=text`일 때 필수) |
+| `file_key` | string | Y(voice) | 음성 파일 키 — `voice-recordings` 버킷 (`type=voice`일 때) |
+| `audio` | string | Y(voice) | 음성 파일 키 — 메인 업로드 버킷 (`POST /admin/uploads`로 업로드한 경우) |
 
-#### 예시
+---
+
+### 4. 태스크 완료 요청
+
+**Topic:** `orchestration/{sessionId}/task/complete`
+
+**Payload**
 
 ```json
 {
-  // 작성 필요
+  "task_id": 3
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `task_id` | integer | Y | 완료 처리할 태스크 ID |
+
+---
+
+### 5. 페르소나 목록 조회 요청
+
+**Topic:** `orchestration/persona/query`
+
+**Payload:** 없음 (빈 페이로드로 발행)
+
+> 응답은 `orchestration/persona/response`로 수신. 단, 서버 시작 시 `orchestration/persona/list`에 retained으로 발행되므로 구독만으로 최신 목록 수신 가능.
+
+---
+
+## SERVER → CLIENT (응답 / 서버 발행)
+
+### 1. 페르소나 생성 응답
+
+**Topic:** `orchestration/{deviceInternalId}/create-persona/response`
+
+**성공 Payload**
+
+```json
+{
+  "session_id": "01JZABC123XYZ456789A",
+  "build_session_id": 42,
+  "persona": {
+    "id": 2,
+    "name": "Ari",
+    "title": "New Journey Planner",
+    "summary": "한 줄 요약",
+    "description": "상세 설명",
+    "avatar_url": "https://example.com/ari.png"
+  }
+}
+```
+
+**실패 Payload**
+
+```json
+{
+  "build_session_id": 42,
+  "error": "persona not found"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `session_id` | string | 발급된 세션 ID (TSID 20자). 이후 모든 요청 토픽에 사용 |
+| `build_session_id` | integer | 빌드 세션 ID |
+| `persona` | object | 결정된 페르소나. 실패 시 생략 |
+| `persona.id` | integer | 페르소나 ID |
+| `persona.name` | string | 페르소나 이름 |
+| `persona.title` | string | 직책 |
+| `persona.summary` | string | 한 줄 요약 |
+| `persona.description` | string | 상세 설명 |
+| `persona.avatar_url` | string | 아바타 이미지 URL |
+| `error` | string | 에러 메시지. 성공 시 생략 |
+
+---
+
+### 2. 세션 종료 응답
+
+**Topic:** `orchestration/{sessionId}/signout/response`
+
+**Payload**
+
+```json
+{
+  "session_id": "01JZABC123XYZ456789A",
+  "status": "ended"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `session_id` | string | 종료된 세션 ID |
+| `status` | string | 항상 `"ended"` |
+
+---
+
+### 3. AI 채팅 응답
+
+**Topic:** `orchestration/{sessionId}/ai/response`
+
+**Payload**
+
+```json
+{
+  "context_id": "01JZABC123",
+  "transcript": "오늘 일정이 어떻게 돼?",
+  "message": "오늘은 오전에 A 미팅, 오후에 B 보고가 예정되어 있어요."
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `context_id` | string | 요청과 동일한 context_id |
+| `transcript` | string | 음성 전사 텍스트 (`type=voice`일 때). 텍스트 요청이면 입력값 그대로 |
+| `message` | string | AI 응답 텍스트 |
+| `error` | string | 오류 발생 시에만 포함 |
+
+---
+
+### 4. 대시보드 (장소·태스크 목록)
+
+**Topic:** `orchestration/{sessionId}/dashboard`
+> Retained. 페르소나 생성 완료 시 서버가 자동 발행.
+
+**Payload**
+
+```json
+{
+  "locations": [
+    {
+      "id": 1,
+      "name": "본사 로비",
+      "icon": "🏢",
+      "dashboard_message": "첫 번째 방문지입니다",
+      "visit_order": 1,
+      "display_order": 1,
+      "tasks": [
+        {
+          "id": 10,
+          "location_id": 1,
+          "title": "방문증 수령",
+          "description": "1층 안내 데스크에서 방문증을 수령하세요",
+          "scheduled_time": "09:30",
+          "attach_url": "https://example.com/guide",
+          "display_order": 1,
+          "status": "pending",
+          "completed_at": null
+        }
+      ]
+    }
+  ]
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `locations` | array | 활성 장소 목록 (visit_order 오름차순) |
+| `locations[].id` | integer | 장소 ID |
+| `locations[].name` | string | 장소명 |
+| `locations[].icon` | string | 장소 아이콘 |
+| `locations[].dashboard_message` | string | 대시보드 표시 문구 |
+| `locations[].visit_order` | integer | 사용자별 랜덤 방문 순서 |
+| `locations[].tasks[].id` | integer | 태스크 ID |
+| `locations[].tasks[].title` | string | 태스크 제목 |
+| `locations[].tasks[].description` | string | 태스크 설명 |
+| `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열) |
+| `locations[].tasks[].attach_url` | string | 자료 링크 URL (없으면 빈 문자열) |
+| `locations[].tasks[].status` | string | `pending` 또는 `completed` |
+| `locations[].tasks[].completed_at` | string\|null | 완료 시각 (ISO 8601, 미완료 시 null) |
+
+---
+
+### 5. 페르소나 카드 표시
+
+**Topic:** `orchestration/{sessionId}/me`
+> Retained. 페르소나 생성 완료 시 자동 발행. 세션 종료 시 빈 페이로드로 retained 삭제.
+
+**Payload**
+
+```json
+{
+  "image_url": "https://example.com/ari.png",
+  "username": ""
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `image_url` | string | 페르소나 아바타 이미지 URL |
+| `username` | string | 사용자 이름 (현재 미사용, 빈 문자열) |
+
+---
+
+### 6. 이벤트 팝업
+
+**Topic:** `orchestration/{sessionId}/event`
+> 어드민이 `POST /admin/events/:id/publish`로 발행.
+
+**Payload (choice 타입)**
+
+```json
+{
+  "event_id": 5,
+  "title": "점심 메뉴를 선택하세요",
+  "type": "choice",
+  "image_url": "https://example.com/lunch.png",
+  "options": [
+    { "id": 1, "label": "한식" },
+    { "id": 2, "label": "양식" }
+  ]
+}
+```
+
+**Payload (confirm 타입)**
+
+```json
+{
+  "event_id": 6,
+  "title": "오후 일정을 확인하셨나요?",
+  "type": "confirm"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `event_id` | integer | 이벤트 ID |
+| `title` | string | 팝업 제목 |
+| `type` | string | `choice` (선택지 포함) 또는 `confirm` (확인 버튼만) |
+| `image_url` | string | 이미지 URL (선택 사항) |
+| `options` | array | 선택지 목록 (`choice` 타입만 포함) |
+| `options[].id` | integer | 선택지 ID |
+| `options[].label` | string | 선택지 라벨 |
+
+---
+
+### 7. 태스크 완료 리포트
+
+**Topic:** `orchestration/{sessionId}/task/report`
+> 전체 태스크 완료 시 서버가 자동 발행 (LLM 요약 포함).
+
+**Payload**
+
+```json
+{
+  "session_id": "01JZABC123XYZ456789A",
+  "completed_count": 5,
+  "total_count": 5,
+  "timeline": [
+    {
+      "task_id": 10,
+      "title": "방문증 수령",
+      "scheduled_time": "09:30",
+      "completed_at": "2026-07-18T09:28:00Z",
+      "persona_name": "Ari",
+      "location_name": "본사 로비",
+      "forced_by_admin": false
+    }
+  ],
+  "summary": "오늘 하루 5개의 태스크를 모두 완료하셨어요! ..."
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `session_id` | string | 세션 ID |
+| `completed_count` | integer | 완료된 태스크 수 |
+| `total_count` | integer | 전체 태스크 수 |
+| `timeline` | array | 완료된 태스크 타임라인 |
+| `timeline[].forced_by_admin` | boolean | 어드민 강제 완료 여부 |
+| `summary` | string | LLM이 생성한 하루 요약 문장 |
+
+---
+
+### 8. 페르소나 전체 목록 스냅샷
+
+**Topic:** `orchestration/persona/list`
+> Retained. 서버 시작 시 자동 발행. 구독 즉시 최신 목록 수신.
+
+**Payload**
+
+```json
+[
+  {
+    "id": 1,
+    "name": "Ari",
+    "title": "New Journey Planner",
+    "summary": "한 줄 요약",
+    "description": "상세 설명",
+    "avatar_url": "https://example.com/ari.png"
+  }
+]
+```
+
+---
+
+### 9. 페르소나 조회 응답
+
+**Topic:** `orchestration/persona/response`
+> `orchestration/persona/query` 요청에 대한 응답.
+
+**Payload**
+
+```json
+{
+  "personas": [
+    {
+      "id": 1,
+      "name": "Ari",
+      "title": "New Journey Planner",
+      "summary": "한 줄 요약",
+      "description": "상세 설명",
+      "avatar_url": "https://example.com/ari.png"
+    }
+  ]
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `personas` | array | 페르소나 목록 |
+| `error` | string | 오류 발생 시에만 포함 |
+
+---
+
+### 10. 페르소나 질문 스텝 목록 스냅샷
+
+**Topic:** `orchestration/persona-question/list`
+> Retained. 서버 시작 시 자동 발행. 페르소나 선택 UI 초기화 시 구독 권장.
+
+**Payload**
+
+```json
+[
+  {
+    "id": 1,
+    "title": "어떤 업무를 주로 담당하시나요?",
+    "description": "가장 가까운 역할을 선택해주세요",
+    "input_type": "single_select",
+    "required": true,
+    "display_order": 1,
+    "is_active": true,
+    "options": [
+      {
+        "id": 10,
+        "value": "기획",
+        "display_order": 1,
+        "is_active": true,
+        "next_step_id": 2,
+        "result_persona_id": null
+      },
+      {
+        "id": 11,
+        "value": "운영",
+        "display_order": 2,
+        "is_active": true,
+        "next_step_id": null,
+        "result_persona_id": 2
+      }
+    ]
+  }
+]
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `input_type` | string | `single_select` (객관식) 또는 `text` (주관식) |
+| `options[].next_step_id` | integer\|null | 이 보기 선택 시 이동할 다음 스텝 ID. null이면 `result_persona_id` 확인 |
+| `options[].result_persona_id` | integer\|null | 이 보기 선택 시 최종 결정되는 페르소나 ID |
+
+> `next_step_id`와 `result_persona_id`는 동시에 설정 불가.
+
+---
+
+### 11. 프로필 전체 목록 스냅샷
+
+**Topic:** `orchestration/profiles/list`
+> Retained. 서버 시작 시 자동 발행.
+
+**Payload**
+
+```json
+{
+  "profiles": [
+    {
+      "id": 1,
+      "name": "홍길동",
+      "is_active": 1
+    }
+  ]
 }
 ```
 
@@ -89,12 +536,36 @@
 
 | 항목 | 내용 |
 |------|------|
-| QoS | <!-- 작성 필요 --> |
-| Retain | <!-- 작성 필요 --> |
-| 기타 | |
+| QoS | 모든 토픽 QoS 1 |
+| Retained | `orchestration/persona/list`, `orchestration/profiles/list`, `orchestration/persona-question/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me` |
+| 세션 종료 시 | `orchestration/{sessionId}/me`에 빈 페이로드로 retained 삭제 |
+| MQTT 브로커 | 기본 `tcp://127.0.0.1:1883` |
+| 구독 패턴 | `orchestration/#` |
 
 ---
 
 ## 비고
 
-<!-- 추가 사항이 있으면 작성해주세요 -->
+### Deprecated 토픽
+
+FE 기존 연동 호환을 위해 아래 토픽을 함께 구독하고 있습니다. **신규 연동은 kebab-case 토픽을 사용하세요.**
+
+| Deprecated | 신규 |
+|---|---|
+| `orchestration/{id}/createPersona` | `orchestration/{id}/create-persona` |
+| `orchestration/{id}/createPersona/response` | `orchestration/{id}/create-persona/response` |
+
+### 세션 흐름 요약
+
+```
+1. 구독: orchestration/persona/list         → 페르소나 목록 수신 (retained)
+2. 구독: orchestration/profiles/list        → 프로필 목록 수신 (retained)
+3. 구독: orchestration/persona-question/list → 질문 스텝 수신 (retained)
+4. 발행: orchestration/{deviceId}/create-persona → 페르소나 생성 요청
+5. 수신: orchestration/{deviceId}/create-persona/response → session_id 발급
+6. 구독: orchestration/{sessionId}/dashboard → 장소·태스크 목록 수신 (retained)
+7. 구독: orchestration/{sessionId}/me        → 페르소나 카드 수신 (retained)
+8. 발행: orchestration/{sessionId}/task/complete → 태스크 완료
+9. 수신: orchestration/{sessionId}/task/report  → 전체 완료 시 리포트 수신
+10. 발행: orchestration/{sessionId}/signout     → 세션 종료
+```
