@@ -8,13 +8,7 @@
 
 - [개요](#개요)
 - [REQUEST](#request)
-  - [Topic](#topic)
-  - [Payload](#payload)
-  - [예시](#예시)
 - [RESPONSE](#response)
-  - [Topic](#topic-1)
-  - [Payload](#payload-1)
-  - [예시](#예시-1)
 - [QoS / 기타 설정](#qos--기타-설정)
 - [비고](#비고)
 
@@ -39,13 +33,9 @@
 
 ## REQUEST
 
-### Topic
+### Topic: <!-- 토픽명 작성 필요 -->
 
-```
-<!-- 작성 필요: REQUEST MQTT 토픽명 -->
-```
-
-### Payload
+#### Payload
 
 ```json
 {
@@ -58,9 +48,8 @@
 |------|------|------|------|
 | `session_id` | string | Y | 오케스트레이션 서버에서 발급하는 세션 식별자 |
 | | | | |
-| | | | |
 
-### 예시
+#### 예시
 
 ```json
 {
@@ -72,13 +61,9 @@
 
 ## RESPONSE
 
-### Topic
+### Topic: <!-- 토픽명 작성 필요 -->
 
-```
-<!-- 작성 필요: RESPONSE MQTT 토픽명 -->
-```
-
-### Payload
+#### Payload
 
 ```json
 {
@@ -89,9 +74,8 @@
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
 | | | | |
-| | | | |
 
-### 예시
+#### 예시
 
 ```json
 {
