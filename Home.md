@@ -10,6 +10,8 @@
 | 2 | **[OSS 통합](OSS_INTEGRATION)** | 추상 설계를 Frigate / Mosquitto / Home Assistant / LangGraph / MCP로 매핑 |
 | 3 | **[서비스](SERVICES)** | 서비스별 책임, 의존성, ACL, 폴백 자동화, OpenTelemetry 전파, 코드 스켈레톤 |
 | 4 | **[MQTT 스키마](MQTT_SCHEMA)** | 모든 토픽·페이로드·QoS·retain 플래그의 단일 소스 |
+| 4-1 | **[로봇제어](MQTT_SCHEMA/ROBOT_CONTROL)** | 로봇 제어 토픽 스펙 |
+| 4-2 | **[OC_SERVER](MQTT_SCHEMA/OC_SERVER)** | 오케스트레이션 토픽 스펙 |
 | 5 | **[배포](DEPLOYMENT)** | cloud-build / local-run 모델, ghcr.io 태깅, 시크릿 로테이션, 백업·복구, 하드웨어 사이징 |
 | 6 | **[개발](DEVELOPMENT)** | 향후 개발 환경 — mock 어댑터, 페이즈 게이트, 코드 품질 기준 |
 | 7 | **[운영](OPERATIONS)** | 비기술 운영자용 일일 런오브쇼 — 폴백 / e-stop 동작 |
