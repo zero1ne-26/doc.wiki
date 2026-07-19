@@ -62,25 +62,61 @@
 | `timestamp` | string | Y | 명령 생성 시간 |
 | | | | |
 
-#### 예시
+#### REQUEST 
 
+# ### Topic: 드론 배송
 ```json
 {
-  "session_id": "abc123"
+  "session_id":"SESSION001",
+  "scenario_id":"SCN001",
+  "command":"MOVE",
+  "target":"DRONE",
+  "payload":{
+      "from":"P1",
+      "to":"P2"
+  }
 }
 ```
 
+# ### Topic: 스마트팩토리 공정 시작
+```json
+{
+  "session_id":"SESSION001",
+  "scenario_id":"SCN007",
+  "command":"START_FACTORY",
+  "target":"FACTORY"
+}
+```
+
+# ### Topic: Neural AI Tree LED
+```json
+{
+  "session_id":"SESSION001",
+  "scenario_id":"SCN003",
+  "command":"LED_ON",
+  "target":"NEURAL_TREE",
+  "payload":{
+      "color":"BLUE"
+  }
+}
+```
 ---
 
 ## RESPONSE
 
-### Topic: <!-- 토픽명 작성 필요 -->
+### Topic: physicalai/hub/response
 
 #### Payload
 
 ```json
 {
-  // 작성 필요
+  "session_id":"SESSION001",
+  "scenario_id":"SCN001",
+  "command":"MOVE",
+  "target":"DRONE",
+  "result":"SUCCESS",
+  "message":"Drone dispatched",
+  "timestamp":"2026-07-19T15:30:05+09:00"
 }
 ```
 
@@ -102,9 +138,13 @@
 
 | 항목 | 내용 |
 |------|------|
-| QoS | <!-- 작성 필요 --> |
-| Retain | <!-- 작성 필요 --> |
-| 기타 | |
+| QoS | 1 (At least Once) |
+| Retain | False |
+| Keep Alive | 60초 |
+| Payload | UTF-8 JSON |
+| Maximum messgae size | 256KB 이하 |
+| 재전송 | QOS1 기본 재전송 사용 |
+
 
 ---
 
