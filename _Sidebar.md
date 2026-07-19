@@ -7,6 +7,7 @@
    - [오케스트레이션 서버](MQTT_SCHEMA-ORCHESTRATION_SERVER)
    - [Future Car](MQTT_SCHEMA-FUTURE_CAR)
    - [Hub](MQTT_SCHEMA-HUB)
+   - [Vision](MQTT_SCHEMA-VISION)
 5. [배포](DEPLOYMENT)
    - [오케스트레이션 서버 k8s 배포](ORCHESTRATION_K8S_DEPLOYMENT)
 6. [개발](DEVELOPMENT)
