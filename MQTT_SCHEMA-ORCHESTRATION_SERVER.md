@@ -540,7 +540,7 @@
 
 AI 채팅 요청(`orchestration/{sessionId}/ai/request`)에서 `type=voice`를 사용할 때, 음성 파일을 먼저 REST API로 업로드한 뒤 반환된 `file_key`를 MQTT 페이로드에 포함합니다.
 
-**Endpoint:** `POST /voice/upload`
+**Endpoint:** `POST /api/voice/upload`
 
 **Request**
 
