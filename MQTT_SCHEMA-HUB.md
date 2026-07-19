@@ -64,7 +64,7 @@
 
 #### REQUEST 
 
-# ### Topic: 드론 배송
+### Topic: physicalai/hub/request
 ```json
 {
   "session_id":"SESSION001",
@@ -78,7 +78,7 @@
 }
 ```
 
-# ### Topic: 스마트팩토리 공정 시작
+### Topic: physicalai/hub/request
 ```json
 {
   "session_id":"SESSION001",
@@ -88,7 +88,7 @@
 }
 ```
 
-# ### Topic: Neural AI Tree LED
+### Topic: physicalai/hub/request
 ```json
 {
   "session_id":"SESSION001",
