@@ -19,34 +19,47 @@
 | 항목 | 내용 |
 |------|------|
 | 제공값 | `session_id` (오케스트레이션 서버에서 발급) |
-| 작성 주체 | Hub 팀 |
-| 최종 수정일 | |
+| 작성 주체 | Hub 팀 | 신승훈 책임 |
+| 최종 수정일 | 2026-07-19 |
 
 ### 토픽 목록
 
 | 구분 | Topic | 방향 | 설명 |
 |------|-------|------|------|
-| REQUEST | <!-- 작성 필요 --> | 서버 → Hub | Hub 제어 명령 전송 |
-| RESPONSE | <!-- 작성 필요 --> | Hub → 서버 | Hub 상태 및 처리 결과 수신 |
-
+| REQUEST | physicalai/hub/request | 서버 → Hub | Hub 제어 명령 전송 |
+| RESPONSE | physicalai/hub/response | Hub → 서버 | Hub 상태 및 처리 결과 수신 |
+| STATUS | physicalai/hub/status | Hub → 서버 | Hub 실시간 상태 |
+| RESPONSE | physicalai/hub/event | Hub → 서버 | 시나리오 완료 및 이벤트 알림 |
 ---
 
 ## REQUEST
 
-### Topic: <!-- 토픽명 작성 필요 -->
+### Topic: physicalai/hub/request
 
 #### Payload
 
 ```json
 {
-  "session_id": "string",  // 오케스트레이션 서버 발급값
-  // 추가 필드 작성 필요
+  "session_id": "SESSION-20260719-0001",
+  "scenario_id": "SCN-001",
+  "command": "START_SCENARIO",
+  "target": "DRONE",
+  "payload": {
+    "from": "P1",
+    "to": "P2"
+  },
+  "timestamp": "2026-07-19T15:30:00+09:00"
 }
 ```
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| `session_id` | string | Y | 오케스트레이션 서버에서 발급하는 세션 식별자 |
+| `session_id` | string | Y | 오케스트레이션 서버 세션 ID |
+| `scenario_id` | string | Y | 실행할 시나리오 ID |
+| `command` | string | Y | Hub 제어 명령 |
+| `target` | string | Y | 제어 대상 |
+| `payload` | Object | N | 대상별 추가 데이터 |
+| `timestamp` | string | Y | 명령 생성 시간 |
 | | | | |
 
 #### 예시
