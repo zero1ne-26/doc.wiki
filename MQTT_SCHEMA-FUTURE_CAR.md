@@ -10,14 +10,14 @@
 
 - [개요](#개요)
 - [토픽 목록](#토픽-목록)
-- [REQUEST (`future-vehicle/request`)](#request-future-vehiclerequest)
+- [REQUEST (`future-car/request`)](#request-future-carrequest)
   - [1. plan (서버 → 미래차)](#1-plan-서버--미래차)
   - [2. enter](#2-enter)
   - [3. start](#3-start)
   - [4. context_action](#4-context_action)
   - [5. advance](#5-advance)
   - [6. exit](#6-exit)
-- [RESPONSE (`future-vehicle/response`)](#response-future-vehicleresponse)
+- [RESPONSE (`future-car/response`)](#response-future-carresponse)
   - [1. state](#1-state)
   - [2. reaction](#2-reaction)
 - [시퀀스 예시](#시퀀스-예시)
@@ -34,7 +34,7 @@
 | 페이로드 | 평문 JSON, `snake_case`, `sessionId`는 **토픽 경로**에 (페이로드에는 생략) |
 | 분기 방식 | 서비스별 **request/response 2토픽 + `type` 필드** |
 | 제공값 | `session_id` — 페르소나 생성(=로그인) 시 오케스트레이션 서버가 발급하는 `users.id` (TSID 20자) |
-| 미래차 구독 | `orchestration/+/future-vehicle/request` (와일드카드 — `session_id`는 토픽에서 추출) |
+| 미래차 구독 | `orchestration/+/future-car/request` (와일드카드 — `session_id`는 토픽에서 추출) |
 | MQTT 단일 접속 주체 | 미래차 **FastAPI 서버**(`paho-mqtt`). 브라우저(client 모니터)는 MQTT 미접속 → 서버가 WebSocket(`/ws/futurecar/{session_id}`)으로 중계 |
 | 작성 주체 | Future Car 팀 |
 | 최종 수정일 | 2026-07-19 |
@@ -45,14 +45,14 @@
 
 | 구분 | Topic | 방향 | QoS | Retained | 설명 |
 |------|-------|------|-----|----------|------|
-| REQUEST | `orchestration/{sessionId}/future-vehicle/request` | 서버·태블릿 → 미래차 | 1 | - | `type`: `plan` · `enter` · `start` · `context_action` · `advance` · `exit` |
-| RESPONSE | `orchestration/{sessionId}/future-vehicle/response` | 미래차 → 태블릿·(서버) | 1 | `state`는 retain 권장 | `type`: `state` · `reaction` |
+| REQUEST | `orchestration/{sessionId}/future-car/request` | 서버·태블릿 → 미래차 | 1 | - | `type`: `plan` · `enter` · `start` · `context_action` · `advance` · `exit` |
+| RESPONSE | `orchestration/{sessionId}/future-car/response` | 미래차 → 태블릿·(서버) | 1 | `state`는 retain 권장 | `type`: `state` · `reaction` |
 
 > `orchestration/#` 하위라 현 브로커 ACL(미래차 계정 `future-car` = `homeassistant`/`fe-viewer`와 동일, `orchestration/#` readwrite)로 **그대로 통과 — ACL 변경 불필요**.
 
 ---
 
-## REQUEST (`future-vehicle/request`)
+## REQUEST (`future-car/request`)
 
 `type` 필드로 분기한다. 서버가 발행하는 `plan` 1종과, 태블릿(또는 CCTV/서버)이 발행하는 조작 트리거 5종으로 구성된다.
 
@@ -202,7 +202,7 @@ step4 도착 후 **하차**할 때 발행한다. → 미래차 구간 종료.
 
 ---
 
-## RESPONSE (`future-vehicle/response`)
+## RESPONSE (`future-car/response`)
 
 > ⚠️ Notion 정본에는 RESPONSE 페이로드가 비어 있습니다. 아래는 **Future Car 구현 기준 초안**(상태머신 + 인카 LLM 연출)이며, 오케스트레이터·태블릿 팀과 합의 후 확정합니다.
 
@@ -276,7 +276,7 @@ step4 도착 후 **하차**할 때 발행한다. → 미래차 구간 종료.
 | 항목 | 내용 |
 |------|------|
 | QoS | 1 (모든 토픽) |
-| Retain | `future-vehicle/response`의 `state` 권장 (신규 구독자 즉시 최신 상태 획득) |
+| Retain | `future-car/response`의 `state` 권장 (신규 구독자 즉시 최신 상태 획득) |
 | 페이로드 | 평문 JSON · `snake_case` · `sessionId`는 토픽 경로 |
 | 연결 옵션 | `CleanSession=false`, AutoReconnect, ResumeSubs |
 | 미래차 계정 | user `future-car` (ACL = `homeassistant`/`fe-viewer` 동급) |
@@ -285,9 +285,9 @@ step4 도착 후 **하차**할 때 발행한다. → 미래차 구간 종료.
 
 ## 비고 · 합의 필요 항목
 
-- ⬜ **명칭 정합** — 본 문서(정본, Notion 기준)는 토픽 `future-vehicle` / 하차 타입 `exit`. Future Car 내부 통합문서는 `futurecar` / `disembark`를 사용 중 → **양측 통일 필요**.
-- ⬜ **`enter` 발행 주체** — 태블릿 버튼 vs CCTV `vision/zone/enter(zone=vehicle)` vs 서버 중 확정 필요. (현재 어느 레포에도 배선 없음)
-- ⬜ **`session_id` 전달** — 미래차는 `orchestration/+/future-vehicle/request` 와일드카드 구독으로 토픽에서 추출. `plan` 페이로드에 `session_id` 포함 여부 확인 필요.
+- ⬜ **명칭 정합** — 본 문서(정본, Notion 기준)는 토픽 `future-car` / 하차 타입 `exit`. Future Car 내부 통합문서는 `futurecar` / `disembark`를 사용 중 → **양측 통일 필요**.
+- ⬜ **`enter` 발행 주체** — 태블릿 버튼 vs CCTV `vision/zone/enter(zone=car)` vs 서버 중 확정 필요. (현재 어느 레포에도 배선 없음)
+- ⬜ **`session_id` 전달** — 미래차는 `orchestration/+/future-car/request` 와일드카드 구독으로 토픽에서 추출. `plan` 페이로드에 `session_id` 포함 여부 확인 필요.
 - ⬜ **`exit`(하차) 이후** 다음 공간 전환 신호의 주체/토픽 확정 필요.
-- ⬜ **RESPONSE 스키마 확정** — 위 `state`/`reaction`은 Future Car 구현 초안. 오케스트레이터·태블릿 합의 후 AsyncAPI(`Orchestration MQTT API`)에 `future-vehicle` 채널로 반영.
-- ℹ️ **ACL** — `vehicle/#` 토픽은 브로커 ACL에 존재하지 않음. `orchestration/{sessionId}/future-vehicle/*`는 `orchestration/#` 하위라 현 ACL로 통과.
+- ⬜ **RESPONSE 스키마 확정** — 위 `state`/`reaction`은 Future Car 구현 초안. 오케스트레이터·태블릿 합의 후 AsyncAPI(`Orchestration MQTT API`)에 `future-car` 채널로 반영.
+- ℹ️ **ACL** — `car/#` 토픽은 브로커 ACL에 존재하지 않음. `orchestration/{sessionId}/future-car/*`는 `orchestration/#` 하위라 현 ACL로 통과.
