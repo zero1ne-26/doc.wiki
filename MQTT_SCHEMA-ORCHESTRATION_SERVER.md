@@ -18,14 +18,15 @@
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
    3. [AI 채팅 응답](#3-ai-채팅-응답)
-   4. [대시보드 (장소·태스크 목록)](#4-대시보드-장소태스크-목록)
-   5. [페르소나 카드 표시](#5-페르소나-카드-표시)
-   6. [이벤트 팝업](#6-이벤트-팝업)
-   7. [태스크 완료 리포트](#7-태스크-완료-리포트)
-   8. [페르소나 전체 목록 스냅샷](#8-페르소나-전체-목록-스냅샷)
-   9. [페르소나 조회 응답](#9-페르소나-조회-응답)
-   10. [페르소나 질문 스텝 목록 스냅샷](#10-페르소나-질문-스텝-목록-스냅샷)
-   11. [프로필 전체 목록 스냅샷](#11-프로필-전체-목록-스냅샷)
+   4. [AI 답변 제안](#4-ai-답변-제안-suggestions)
+   5. [대시보드 (장소·태스크 목록)](#5-대시보드-장소태스크-목록)
+   6. [페르소나 카드 표시](#6-페르소나-카드-표시)
+   7. [이벤트 팝업](#7-이벤트-팝업)
+   8. [태스크 완료 리포트](#8-태스크-완료-리포트)
+   9. [페르소나 전체 목록 스냅샷](#9-페르소나-전체-목록-스냅샷)
+   10. [페르소나 조회 응답](#10-페르소나-조회-응답)
+   11. [페르소나 질문 스텝 목록 스냅샷](#11-페르소나-질문-스텝-목록-스냅샷)
+   12. [프로필 전체 목록 스냅샷](#12-프로필-전체-목록-스냅샷)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
 6. [QoS / 기타 설정](#qos--기타-설정)
@@ -66,6 +67,7 @@
 | `orchestration/{deviceInternalId}/createPersona/response` | S→C | 1 | X | ⚠️ Deprecated |
 | `orchestration/{sessionId}/signout/response` | S→C | 1 | X | 세션 종료 응답 |
 | `orchestration/{sessionId}/ai/response` | S→C | 1 | X | AI 채팅 응답 |
+| `orchestration/{sessionId}/ai/suggestions` | S→C | 1 | X | AI 답변 제안 2개 (ai/response 직후 자동 발행) |
 | `orchestration/{sessionId}/dashboard` | S→C | 1 | O | 장소·태스크 목록 (페르소나 생성 시 자동 발행, 사용자 페르소나 기준 필터링) |
 | `orchestration/{sessionId}/me` | S→C | 1 | O | 페르소나 카드 표시 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
@@ -259,7 +261,28 @@
 
 ---
 
-### 4. 대시보드 (장소·태스크 목록)
+### 4. AI 답변 제안 (suggestions)
+
+**Topic:** `orchestration/{sessionId}/ai/suggestions`
+> `ai/response` 발행 직후 서버가 자동 발행. AI의 마지막 답변에 대해 사용자가 이어서 할 만한 답변 제안 2개를 LLM이 생성한다. 생성/파싱 실패 시 발행하지 않으며, `ai/response` 흐름에는 영향을 주지 않는다.
+
+**Payload**
+
+```json
+{
+  "context_id": "01JZABC123",
+  "suggestions": ["응, 좋아", "다시 설명해줄래?"]
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `context_id` | string | 대응하는 `ai/response`와 동일한 context_id |
+| `suggestions` | string[] | 사용자가 이어서 할 만한 답변 제안 (항상 2개) |
+
+---
+
+### 5. 대시보드 (장소·태스크 목록)
 
 **Topic:** `orchestration/{sessionId}/dashboard`
 > Retained. 페르소나 생성 완료 시 서버가 자동 발행.
@@ -317,7 +340,7 @@
 
 ---
 
-### 5. 페르소나 카드 표시
+### 6. 페르소나 카드 표시
 
 **Topic:** `orchestration/{sessionId}/me`
 > Retained. 페르소나 생성 완료 시 자동 발행. 세션 종료 시 빈 페이로드로 retained 삭제.
@@ -338,7 +361,7 @@
 
 ---
 
-### 6. 이벤트 팝업
+### 7. 이벤트 팝업
 
 **Topic:** `orchestration/{sessionId}/event`
 > 어드민이 `POST /admin/events/:id/publish`로 발행.
@@ -380,7 +403,7 @@
 
 ---
 
-### 7. 태스크 완료 리포트
+### 8. 태스크 완료 리포트
 
 **Topic:** `orchestration/{sessionId}/task/report`
 > 전체 태스크 완료 시 서버가 자동 발행 (LLM 요약 포함).
@@ -418,7 +441,7 @@
 
 ---
 
-### 8. 페르소나 전체 목록 스냅샷
+### 9. 페르소나 전체 목록 스냅샷
 
 **Topic:** `orchestration/persona/list`
 > Retained. 서버 시작 시 자동 발행. 구독 즉시 최신 목록 수신.
@@ -440,7 +463,7 @@
 
 ---
 
-### 9. 페르소나 조회 응답
+### 10. 페르소나 조회 응답
 
 **Topic:** `orchestration/persona/response`
 > `orchestration/persona/query` 요청에 대한 응답.
@@ -469,7 +492,7 @@
 
 ---
 
-### 10. 페르소나 질문 스텝 목록 스냅샷
+### 11. 페르소나 질문 스텝 목록 스냅샷
 
 **Topic:** `orchestration/persona-question/list`
 > Retained. 서버 시작 시 자동 발행. 페르소나 선택 UI 초기화 시 구독 권장.
@@ -518,7 +541,7 @@
 
 ---
 
-### 11. 프로필 전체 목록 스냅샷
+### 12. 프로필 전체 목록 스냅샷
 
 **Topic:** `orchestration/profiles/list`
 > Retained. 서버 시작 시 자동 발행.
