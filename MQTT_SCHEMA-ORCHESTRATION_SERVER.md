@@ -41,7 +41,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-07-18 |
+| 최종 수정일 | 2026-07-19 |
 
 ---
 
@@ -66,7 +66,7 @@
 | `orchestration/{deviceInternalId}/createPersona/response` | S→C | 1 | X | ⚠️ Deprecated |
 | `orchestration/{sessionId}/signout/response` | S→C | 1 | X | 세션 종료 응답 |
 | `orchestration/{sessionId}/ai/response` | S→C | 1 | X | AI 채팅 응답 |
-| `orchestration/{sessionId}/dashboard` | S→C | 1 | O | 장소·태스크 목록 (페르소나 생성 시 자동 발행) |
+| `orchestration/{sessionId}/dashboard` | S→C | 1 | O | 장소·태스크 목록 (페르소나 생성 시 자동 발행, 사용자 페르소나 기준 필터링) |
 | `orchestration/{sessionId}/me` | S→C | 1 | O | 페르소나 카드 표시 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
 | `orchestration/{sessionId}/task/report` | S→C | 1 | X | 전체 태스크 완료 시 자동 발행되는 리포트 |
@@ -263,6 +263,7 @@
 
 **Topic:** `orchestration/{sessionId}/dashboard`
 > Retained. 페르소나 생성 완료 시 서버가 자동 발행.
+> 태스크는 사용자 페르소나 기준으로 필터링되어 발행된다. `persona_id`가 없는(공통) 태스크와 사용자 페르소나 전용 태스크만 포함된다.
 
 **Payload**
 
@@ -309,6 +310,10 @@
 | `locations[].tasks[].attach_url` | string | 자료 링크 URL (없으면 빈 문자열) |
 | `locations[].tasks[].status` | string | `pending` 또는 `completed` |
 | `locations[].tasks[].completed_at` | string\|null | 완료 시각 (ISO 8601, 미완료 시 null) |
+
+> 태스크 원본(`tasks`) 테이블에는 `persona_id`(integer, nullable, `NULL = 공통(전체 페르소나)`) 컬럼이 있다.
+> 이 값은 필터링에만 쓰이며 위 payload 자체에는 포함되지 않는다 — `persona_id`가 `NULL`이거나
+> 사용자의 `persona_id`와 일치하는 태스크만 `tasks` 배열에 실려 발행된다.
 
 ---
 
