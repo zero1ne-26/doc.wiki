@@ -75,13 +75,52 @@
       "summary": "야근 잦은 개발자"
     },
     "stops": [
-      { "step": 1, "kind": "waypoint",    "place": "회사",   "contexts": [
-        { "context_id": "c1", "kind": "meeting_doc", "title": "오전 회의록", "payload": {} } ] },
-      { "step": 2, "kind": "charging",    "place": "충전소", "fixed": true, "contexts": [] },
-      { "step": 3, "kind": "waypoint",    "place": "마트",   "contexts": [
-        { "context_id": "c3", "kind": "grocery", "title": "장보기 목록", "payload": {} } ] },
-      { "step": 4, "kind": "destination", "place": "집",     "contexts": [
-        { "context_id": "c4", "kind": "schedule", "title": "내일 일정", "payload": {} } ] }
+      {
+        "step": 1,
+        "kind": "waypoint",
+        "place": "회사",
+        "contexts": [
+          {
+            "context_id": "c1",
+            "kind": "meeting_doc",
+            "title": "오전 회의록",
+            "payload": {}
+          }
+        ]
+      },
+      {
+        "step": 2,
+        "kind": "charging",
+        "place": "충전소",
+        "fixed": true,
+        "contexts": []
+      },
+      {
+        "step": 3,
+        "kind": "waypoint",
+        "place": "마트",
+        "contexts": [
+          {
+            "context_id": "c3",
+            "kind": "grocery",
+            "title": "장보기 목록",
+            "payload": {}
+          }
+        ]
+      },
+      {
+        "step": 4,
+        "kind": "destination",
+        "place": "집",
+        "contexts": [
+          {
+            "context_id": "c4",
+            "kind": "schedule",
+            "title": "내일 일정",
+            "payload": {}
+          }
+        ]
+      }
     ]
   }
 }
