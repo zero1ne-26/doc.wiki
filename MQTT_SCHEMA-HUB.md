@@ -122,18 +122,29 @@
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
+| `session_id` | string | Y | 세션 ID |
+| `scenario_id` | string | Y | 시나리오 ID |
+| `command` | string | Y | 수행 명령 |
+| `target` | string | Y | 대상 장치 |
+| `result` | string | Y | SUCCESS/FAIL |
+| `message` | String | N | 결과 메시지 |
+| `timestamp` | string | Y | 처리 완료 시간 |
 | | | | |
 
 #### 예시
 
 ```json
 {
-  // 작성 필요
+  "session_id":"SESSION001",
+  "scenario_id":"SCN007",
+  "command":"START_FACTORY",
+  "target":"FACTORY",
+  "result":"SUCCESS",
+  "message":"Factory production started"
 }
 ```
 
 ---
-
 ## QoS / 기타 설정
 
 | 항목 | 내용 |
