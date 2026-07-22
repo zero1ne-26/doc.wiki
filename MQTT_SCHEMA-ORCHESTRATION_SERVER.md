@@ -30,6 +30,7 @@
    12. [프로필 전체 목록 스냅샷](#12-프로필-전체-목록-스냅샷)
    13. [스토어 상품 목록 스냅샷](#13-스토어-상품-목록-스냅샷)
    14. [포인트 잔액 업데이트](#14-포인트-잔액-업데이트)
+   15. [보유 상품 목록](#15-보유-상품-목록)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
 6. [QoS / 기타 설정](#qos--기타-설정)
@@ -75,6 +76,7 @@
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
 | `orchestration/{sessionId}/task/report` | S→C | 1 | X | 전체 태스크 완료 시 자동 발행되는 리포트 |
 | `orchestration/{sessionId}/point` | S→C | 1 | X | 포인트 잔액 실시간 업데이트 (구매 완료 등) |
+| `orchestration/{sessionId}/store/owned` | S→C | 1 | O | 보유 상품 ID 목록 (로그인 시 + 구매 후 자동 발행) |
 | `orchestration/persona/list` | S→C | 1 | O | 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) |
 | `orchestration/persona/response` | S→C | 1 | X | 페르소나 조회 요청 응답 |
 | `orchestration/persona-question/list` | S→C | 1 | O | 페르소나 질문 스텝 목록 (서버 시작 시 발행) |
@@ -662,6 +664,28 @@
 
 ---
 
+### 15. 보유 상품 목록
+
+**Topic:** `orchestration/{sessionId}/store/owned`
+> Retained. 로그인(페르소나 생성) 시 + 구매 완료 후 서버가 자동 발행.
+> 구독 즉시 현재 보유 상품 목록 수신.
+
+**Payload**
+
+```json
+{
+  "product_ids": [1, 3, 5]
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `product_ids` | integer[] | 사용자가 구매한 상품 ID 목록 (중복 제거). 구매 내역 없으면 빈 배열 |
+
+> 태블릿에서 `store/list`의 `products[].id`와 비교하여 이미 보유한 상품 여부를 판단한다.
+
+---
+
 ## 관련 REST API
 
 ### 1. 음성 파일 업로드
@@ -720,7 +744,7 @@ Content-Type: multipart/form-data
 | 항목 | 내용 |
 |------|------|
 | QoS | 모든 토픽 QoS 1 |
-| Retained | `orchestration/persona/list`, `orchestration/profiles/list`, `orchestration/persona-question/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me` |
+| Retained | `orchestration/persona/list`, `orchestration/profiles/list`, `orchestration/persona-question/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned` |
 | 세션 종료 시 | `orchestration/{sessionId}/me`에 빈 페이로드로 retained 삭제 |
 | MQTT 브로커 | 기본 `tcp://127.0.0.1:1883` |
 | 구독 패턴 | `orchestration/#` |
@@ -736,6 +760,8 @@ Content-Type: multipart/form-data
 2. 구독: orchestration/profiles/list         → 프로필 목록 수신 (retained)
 3. 구독: orchestration/persona-question/list → 질문 스텝 수신 (retained)
 4. 구독: orchestration/store/list            → 스토어 상품 목록 수신 (retained)
+   ...페르소나 생성 후...
+7.5. 구독: orchestration/{sessionId}/store/owned → 보유 상품 목록 수신 (retained)
 5. 발행: orchestration/{deviceId}/create-persona → 페르소나 생성 요청
 6. 수신: orchestration/{deviceId}/create-persona/response → session_id 발급
 7. 구독: orchestration/{sessionId}/dashboard → 장소·태스크 목록 수신 (retained)
@@ -743,6 +769,7 @@ Content-Type: multipart/form-data
 9. 발행: orchestration/{sessionId}/task/complete → 태스크 완료
 10. 수신: orchestration/{sessionId}/task/report  → 전체 완료 시 리포트 수신
 11. 발행: orchestration/{sessionId}/store/purchase → 스토어 상품 구매 요청
-12. 수신: orchestration/{sessionId}/point → 구매 결과 수신
-13. 발행: orchestration/{sessionId}/signout  → 세션 종료
+12. 수신: orchestration/{sessionId}/point → 구매 결과 (포인트 잔액 갱신)
+13. 수신: orchestration/{sessionId}/store/owned → 보유 상품 목록 갱신 (retained)
+14. 발행: orchestration/{sessionId}/signout  → 세션 종료
 ```
