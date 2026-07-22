@@ -14,6 +14,7 @@
    3. [AI 채팅 요청](#3-ai-채팅-요청)
    4. [태스크 완료 요청](#4-태스크-완료-요청)
    5. [페르소나 목록 조회 요청](#5-페르소나-목록-조회-요청)
+   6. [스토어 상품 구매 요청](#6-스토어-상품-구매-요청)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -27,6 +28,8 @@
    10. [페르소나 조회 응답](#10-페르소나-조회-응답)
    11. [페르소나 질문 스텝 목록 스냅샷](#11-페르소나-질문-스텝-목록-스냅샷)
    12. [프로필 전체 목록 스냅샷](#12-프로필-전체-목록-스냅샷)
+   13. [스토어 상품 목록 스냅샷](#13-스토어-상품-목록-스냅샷)
+   14. [스토어 구매 응답](#14-스토어-구매-응답)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
 6. [QoS / 기타 설정](#qos--기타-설정)
@@ -42,7 +45,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-07-19 |
+| 최종 수정일 | 2026-07-22 |
 
 ---
 
@@ -53,10 +56,10 @@
 | Topic | 방향 | QoS | Retained | 설명 |
 |-------|------|-----|----------|------|
 | `orchestration/{deviceInternalId}/create-persona` | C→S | 1 | - | 페르소나 생성 요청 |
-| `orchestration/{deviceInternalId}/createPersona` | C→S | 1 | - | ⚠️ Deprecated — 위 토픽 사용 |
 | `orchestration/{sessionId}/signout` | C→S | 1 | - | 세션 종료 요청 |
 | `orchestration/{sessionId}/ai/request` | C→S | 1 | - | AI 채팅 요청 |
 | `orchestration/{sessionId}/task/complete` | C→S | 1 | - | 태스크 완료 요청 |
+| `orchestration/{sessionId}/store/purchase` | C→S | 1 | - | 스토어 상품 구매 요청 |
 | `orchestration/persona/query` | C→S | 1 | - | 페르소나 목록 조회 요청 |
 
 ### SERVER → CLIENT
@@ -64,18 +67,19 @@
 | Topic | 방향 | QoS | Retained | 설명 |
 |-------|------|-----|----------|------|
 | `orchestration/{deviceInternalId}/create-persona/response` | S→C | 1 | X | 페르소나 생성 응답 |
-| `orchestration/{deviceInternalId}/createPersona/response` | S→C | 1 | X | ⚠️ Deprecated |
 | `orchestration/{sessionId}/signout/response` | S→C | 1 | X | 세션 종료 응답 |
 | `orchestration/{sessionId}/ai/response` | S→C | 1 | X | AI 채팅 응답 |
 | `orchestration/{sessionId}/ai/suggestions` | S→C | 1 | X | AI 답변 제안 2개 (ai/response 직후 자동 발행) |
-| `orchestration/{sessionId}/dashboard` | S→C | 1 | O | 장소·태스크 목록 (페르소나 생성 시 자동 발행, 사용자 페르소나 기준 필터링) |
+| `orchestration/{sessionId}/dashboard` | S→C | 1 | O | 장소·태스크 목록 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/me` | S→C | 1 | O | 페르소나 카드 표시 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
 | `orchestration/{sessionId}/task/report` | S→C | 1 | X | 전체 태스크 완료 시 자동 발행되는 리포트 |
+| `orchestration/{sessionId}/store/purchase/response` | S→C | 1 | X | 스토어 구매 결과 응답 |
 | `orchestration/persona/list` | S→C | 1 | O | 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) |
 | `orchestration/persona/response` | S→C | 1 | X | 페르소나 조회 요청 응답 |
 | `orchestration/persona-question/list` | S→C | 1 | O | 페르소나 질문 스텝 목록 (서버 시작 시 발행) |
 | `orchestration/profiles/list` | S→C | 1 | O | 프로필 전체 목록 (서버 시작 시 발행) |
+| `orchestration/store/list` | S→C | 1 | O | 스토어 상품 목록 스냅샷 (서버 시작 시 + 상품 변경 시 발행) |
 
 ---
 
@@ -168,6 +172,27 @@
 **Payload:** 없음 (빈 페이로드로 발행)
 
 > 응답은 `orchestration/persona/response`로 수신. 단, 서버 시작 시 `orchestration/persona/list`에 retained으로 발행되므로 구독만으로 최신 목록 수신 가능.
+
+---
+
+### 6. 스토어 상품 구매 요청
+
+**Topic:** `orchestration/{sessionId}/store/purchase`
+
+**Payload**
+
+```json
+{
+  "product_ids": [1, 3, 5]
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `product_ids` | integer[] | Y | 구매할 상품 ID 목록. 한 번에 묶어서 원자적으로 처리 |
+
+> 선택된 상품들의 포인트 합계를 `users.point_balance`에서 원자적으로 차감한다.
+> 잔액 부족 시 전체 취소 (부분 구매 없음).
 
 ---
 
@@ -562,6 +587,80 @@
 
 ---
 
+### 13. 스토어 상품 목록 스냅샷
+
+**Topic:** `orchestration/store/list`
+> Retained. 서버 시작 시 + 상품/카테고리 변경 시 자동 발행.
+
+**Payload**
+
+```json
+{
+  "categories": [
+    { "id": 1, "name": "안심 동행", "display_order": 1 },
+    { "id": 2, "name": "건강", "display_order": 2 }
+  ],
+  "products": [
+    {
+      "id": "7485678844997762569",
+      "title": "안심 귀갓길 동행",
+      "description": "1일권",
+      "image_url": "https://example.com/product1.png",
+      "point_price": 5000,
+      "display_order": 1,
+      "category_ids": [1]
+    }
+  ]
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `categories` | array | 활성 카테고리 목록 |
+| `categories[].id` | integer | 카테고리 ID |
+| `categories[].name` | string | 카테고리 이름 |
+| `categories[].display_order` | integer | 표시 순서 |
+| `products` | array | 활성 상품 목록 (`is_active = 1`) |
+| `products[].id` | **string** | 상품 ID (TSID — JS Number 정밀도 초과로 string 직렬화) |
+| `products[].title` | string | 상품 제목 |
+| `products[].description` | string | 상품 설명 |
+| `products[].image_url` | string | 이미지 URL |
+| `products[].point_price` | integer | 포인트 금액 |
+| `products[].display_order` | integer | 표시 순서 |
+| `products[].category_ids` | integer[] | 소속 카테고리 ID 목록 |
+
+---
+
+### 14. 스토어 구매 응답
+
+**Topic:** `orchestration/{sessionId}/store/purchase/response`
+
+**성공 Payload**
+
+```json
+{
+  "ok": true,
+  "point_balance": 12000
+}
+```
+
+**실패 Payload**
+
+```json
+{
+  "ok": false,
+  "error": "포인트가 부족합니다"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `ok` | boolean | 구매 성공 여부 |
+| `point_balance` | integer | 구매 후 잔여 포인트 (성공 시에만 포함) |
+| `error` | string | 오류 메시지 (실패 시에만 포함) |
+
+---
+
 ## 관련 REST API
 
 ### 1. 음성 파일 업로드
@@ -620,7 +719,7 @@ Content-Type: multipart/form-data
 | 항목 | 내용 |
 |------|------|
 | QoS | 모든 토픽 QoS 1 |
-| Retained | `orchestration/persona/list`, `orchestration/profiles/list`, `orchestration/persona-question/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me` |
+| Retained | `orchestration/persona/list`, `orchestration/profiles/list`, `orchestration/persona-question/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me` |
 | 세션 종료 시 | `orchestration/{sessionId}/me`에 빈 페이로드로 retained 삭제 |
 | MQTT 브로커 | 기본 `tcp://127.0.0.1:1883` |
 | 구독 패턴 | `orchestration/#` |
@@ -629,26 +728,20 @@ Content-Type: multipart/form-data
 
 ## 비고
 
-### Deprecated 토픽
-
-FE 기존 연동 호환을 위해 아래 토픽을 함께 구독하고 있습니다. **신규 연동은 kebab-case 토픽을 사용하세요.**
-
-| Deprecated | 신규 |
-|---|---|
-| `orchestration/{id}/createPersona` | `orchestration/{id}/create-persona` |
-| `orchestration/{id}/createPersona/response` | `orchestration/{id}/create-persona/response` |
-
 ### 세션 흐름 요약
 
 ```
-1. 구독: orchestration/persona/list         → 페르소나 목록 수신 (retained)
-2. 구독: orchestration/profiles/list        → 프로필 목록 수신 (retained)
+1. 구독: orchestration/persona/list          → 페르소나 목록 수신 (retained)
+2. 구독: orchestration/profiles/list         → 프로필 목록 수신 (retained)
 3. 구독: orchestration/persona-question/list → 질문 스텝 수신 (retained)
-4. 발행: orchestration/{deviceId}/create-persona → 페르소나 생성 요청
-5. 수신: orchestration/{deviceId}/create-persona/response → session_id 발급
-6. 구독: orchestration/{sessionId}/dashboard → 장소·태스크 목록 수신 (retained)
-7. 구독: orchestration/{sessionId}/me        → 페르소나 카드 수신 (retained)
-8. 발행: orchestration/{sessionId}/task/complete → 태스크 완료
-9. 수신: orchestration/{sessionId}/task/report  → 전체 완료 시 리포트 수신
-10. 발행: orchestration/{sessionId}/signout     → 세션 종료
+4. 구독: orchestration/store/list            → 스토어 상품 목록 수신 (retained)
+5. 발행: orchestration/{deviceId}/create-persona → 페르소나 생성 요청
+6. 수신: orchestration/{deviceId}/create-persona/response → session_id 발급
+7. 구독: orchestration/{sessionId}/dashboard → 장소·태스크 목록 수신 (retained)
+8. 구독: orchestration/{sessionId}/me        → 페르소나 카드 수신 (retained)
+9. 발행: orchestration/{sessionId}/task/complete → 태스크 완료
+10. 수신: orchestration/{sessionId}/task/report  → 전체 완료 시 리포트 수신
+11. 발행: orchestration/{sessionId}/store/purchase → 스토어 상품 구매 요청
+12. 수신: orchestration/{sessionId}/store/purchase/response → 구매 결과 수신
+13. 발행: orchestration/{sessionId}/signout  → 세션 종료
 ```
