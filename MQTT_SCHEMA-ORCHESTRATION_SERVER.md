@@ -29,7 +29,7 @@
    11. [페르소나 질문 스텝 목록 스냅샷](#11-페르소나-질문-스텝-목록-스냅샷)
    12. [프로필 전체 목록 스냅샷](#12-프로필-전체-목록-스냅샷)
    13. [스토어 상품 목록 스냅샷](#13-스토어-상품-목록-스냅샷)
-   14. [스토어 구매 응답](#14-스토어-구매-응답)
+   14. [포인트 잔액 업데이트](#14-포인트-잔액-업데이트)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
 6. [QoS / 기타 설정](#qos--기타-설정)
@@ -74,7 +74,7 @@
 | `orchestration/{sessionId}/me` | S→C | 1 | O | 페르소나 카드 표시 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
 | `orchestration/{sessionId}/task/report` | S→C | 1 | X | 전체 태스크 완료 시 자동 발행되는 리포트 |
-| `orchestration/{sessionId}/store/purchase/response` | S→C | 1 | X | 스토어 구매 결과 응답 |
+| `orchestration/{sessionId}/point` | S→C | 1 | X | 포인트 잔액 실시간 업데이트 (구매 완료 등) |
 | `orchestration/persona/list` | S→C | 1 | O | 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) |
 | `orchestration/persona/response` | S→C | 1 | X | 페르소나 조회 요청 응답 |
 | `orchestration/persona-question/list` | S→C | 1 | O | 페르소나 질문 스텝 목록 (서버 시작 시 발행) |
@@ -631,9 +631,10 @@
 
 ---
 
-### 14. 스토어 구매 응답
+### 14. 포인트 잔액 업데이트
 
-**Topic:** `orchestration/{sessionId}/store/purchase/response`
+**Topic:** `orchestration/{sessionId}/point`
+> 스토어 구매 완료 후 발행. 향후 포인트가 변동되는 모든 이벤트(태스크 완료 지급 등)에서도 이 토픽으로 통합 발행.
 
 **성공 Payload**
 
@@ -742,6 +743,6 @@ Content-Type: multipart/form-data
 9. 발행: orchestration/{sessionId}/task/complete → 태스크 완료
 10. 수신: orchestration/{sessionId}/task/report  → 전체 완료 시 리포트 수신
 11. 발행: orchestration/{sessionId}/store/purchase → 스토어 상품 구매 요청
-12. 수신: orchestration/{sessionId}/store/purchase/response → 구매 결과 수신
+12. 수신: orchestration/{sessionId}/point → 구매 결과 수신
 13. 발행: orchestration/{sessionId}/signout  → 세션 종료
 ```
