@@ -758,20 +758,38 @@ Content-Type: multipart/form-data
 ### 세션 흐름 요약
 
 ```
-1. 구독: orchestration/persona/list          → 페르소나 목록 수신 (retained)
-2. 구독: orchestration/profiles/list         → 프로필 목록 수신 (retained)
-3. 구독: orchestration/persona-question/list → 질문 스텝 수신 (retained)
-4. 구독: orchestration/store/list            → 스토어 상품 목록 수신 (retained)
-   ...페르소나 생성 후...
-7.5. 구독: orchestration/{sessionId}/store/owned → 보유 상품 목록 수신 (retained)
-5. 발행: orchestration/{deviceId}/create-persona → 페르소나 생성 요청
-6. 수신: orchestration/{deviceId}/create-persona/response → session_id 발급
-7. 구독: orchestration/{sessionId}/dashboard → 장소·태스크 목록 수신 (retained)
-8. 구독: orchestration/{sessionId}/me        → 페르소나 카드 수신 (retained)
-9. 발행: orchestration/{sessionId}/task/complete → 태스크 완료
-10. 수신: orchestration/{sessionId}/task/report  → 전체 완료 시 리포트 수신
-11. 발행: orchestration/{sessionId}/store/purchase → 스토어 상품 구매 요청
-12. 수신: orchestration/{sessionId}/point → 구매 결과 (포인트 잔액 갱신)
-13. 수신: orchestration/{sessionId}/store/owned → 보유 상품 목록 갱신 (retained)
-14. 발행: orchestration/{sessionId}/signout  → 세션 종료
+── 세션 시작 전 (앱 기동 시 1회) ──────────────────────────────────────────
+1. 구독: orchestration/persona/list   → 페르소나 목록 수신 (retained)
+2. 구독: orchestration/profiles/list  → 프로필 목록 수신 (retained)
+3. 구독: orchestration/store/list     → 스토어 상품 목록 수신 (retained)
+
+── 페르소나 생성 (로그인) ──────────────────────────────────────────────────
+4. 발행: orchestration/{deviceId}/create-persona
+         → 선택한 profile_id + persona_id 포함
+5. 수신: orchestration/{deviceId}/create-persona/response
+         → session_id 발급 (이후 모든 세션 토픽에 사용)
+
+── 로그인 직후 (retained 구독 — 즉시 수신) ────────────────────────────────
+6. 구독: orchestration/{sessionId}/dashboard   → 장소·태스크 목록 (retained)
+7. 구독: orchestration/{sessionId}/me          → 페르소나 카드 (retained)
+8. 구독: orchestration/{sessionId}/store/owned → 보유 상품 목록 (retained)
+
+── 세션 중 (반복) ──────────────────────────────────────────────────────────
+9.  발행: orchestration/{sessionId}/ai/request
+          → type=text or voice 로 AI 질문
+10. 수신: orchestration/{sessionId}/ai/response       → AI 응답
+11. 수신: orchestration/{sessionId}/ai/suggestions    → 후속 질문 제안 2개 (자동)
+
+12. 발행: orchestration/{sessionId}/task/complete     → 태스크 완료 요청
+    (태스크가 남아 있는 동안 9~12 반복)
+
+13. 발행: orchestration/{sessionId}/store/purchase    → 스토어 상품 구매
+14. 수신: orchestration/{sessionId}/point             → 구매 후 포인트 잔액 갱신
+15. 수신: orchestration/{sessionId}/store/owned       → 보유 상품 목록 갱신 (retained)
+
+── 세션 종료 ───────────────────────────────────────────────────────────────
+16. 수신: orchestration/{sessionId}/task/report
+          → 모든 태스크 완료 시 서버가 자동 발행 (AI 요약 포함)
+17. 발행: orchestration/{sessionId}/signout           → 세션 종료 요청
+18. 수신: orchestration/{sessionId}/signout/response  → 종료 확인
 ```
