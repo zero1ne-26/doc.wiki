@@ -46,7 +46,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-07-22 |
+| 최종 수정일 | 2026-07-23 |
 
 ---
 
@@ -96,15 +96,15 @@
 
 ```json
 {
-  "profile_id": 1,
-  "persona_id": 2
+  "profile_id": "019670ab-aaaa-7bbb-c001-dd1122334455",
+  "persona_id": "019670ab-bbbb-7ccc-d002-ee2233445566"
 }
 ```
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| `profile_id` | integer | Y | 선택된 프로필 ID (`orchestration/profiles/list`에서 수신) |
-| `persona_id` | integer | Y | 선택된 페르소나 ID (`orchestration/persona/list`에서 수신) |
+| `profile_id` | string | Y | 선택된 프로필 ID — UUID v7 (`orchestration/profiles/list`에서 수신) |
+| `persona_id` | string | Y | 선택된 페르소나 ID — UUID v7 (`orchestration/persona/list`에서 수신) |
 
 ---
 
@@ -125,7 +125,7 @@
 
 ```json
 {
-  "context_id": "01JZABC123",
+  "context_id": "019670ab-1234-7def-a001-bc2345678901",
   "type": "text",
   "text": "오늘 일정이 어떻게 돼?"
 }
@@ -133,7 +133,7 @@
 
 ```json
 {
-  "context_id": "01JZABC456",
+  "context_id": "019670ab-5678-7abc-b002-cd3456789012",
   "type": "voice",
   "file_key": "recordings/session123/audio.webm"
 }
@@ -141,7 +141,7 @@
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| `context_id` | string | N | 메시지 고유 ID. 비어 있으면 서버가 TSID로 자동 생성 |
+| `context_id` | string | N | 메시지 고유 ID. 비어 있으면 서버가 UUID v7으로 자동 생성 |
 | `type` | string | N | `text` 또는 `voice`. 생략 시 `file_key`/`audio` 존재 여부로 자동 판별 |
 | `text` | string | Y(text) | 텍스트 메시지 (`type=text`일 때 필수) |
 | `file_key` | string | Y(voice) | 음성 파일 키 — `voice-recordings` 버킷 (`type=voice`일 때) |
@@ -157,13 +157,13 @@
 
 ```json
 {
-  "task_id": 3
+  "task_id": "019670ab-1111-7111-a111-111111111111"
 }
 ```
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| `task_id` | integer | Y | 완료 처리할 태스크 ID |
+| `task_id` | string | Y | 완료 처리할 태스크 ID (UUID v7) |
 
 ---
 
@@ -185,13 +185,16 @@
 
 ```json
 {
-  "product_ids": [1, 3, 5]
+  "product_ids": [
+    "019670ab-p001-7001-a001-pp1100110011",
+    "019670ab-p003-7003-c003-pp3300330033"
+  ]
 }
 ```
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| `product_ids` | integer[] | Y | 구매할 상품 ID 목록. 한 번에 묶어서 원자적으로 처리 |
+| `product_ids` | string[] | Y | 구매할 상품 ID 목록 (UUID v7). 한 번에 묶어서 원자적으로 처리 |
 
 > 선택된 상품들의 포인트 합계를 `users.point_balance`에서 원자적으로 차감한다.
 > 잔액 부족 시 전체 취소 (부분 구매 없음).
@@ -208,10 +211,10 @@
 
 ```json
 {
-  "session_id": "01JZABC123XYZ456789A",
-  "build_session_id": 42,
+  "session_id": "01966e3d-4bcd-7aec-8f61-2e8f2f1e5a3b",
+  "build_session_id": "019670ab-cccc-7ddd-e003-ff3344556677",
   "persona": {
-    "id": 2,
+    "id": "019670ab-bbbb-7ccc-d002-ee2233445566",
     "name": "Ari",
     "title": "New Journey Planner",
     "summary": "한 줄 요약",
@@ -225,17 +228,17 @@
 
 ```json
 {
-  "build_session_id": 42,
+  "build_session_id": "019670ab-cccc-7ddd-e003-ff3344556677",
   "error": "persona not found"
 }
 ```
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
-| `session_id` | string | 발급된 세션 ID (TSID 20자). 이후 모든 요청 토픽에 사용 |
-| `build_session_id` | integer | 빌드 세션 ID |
+| `session_id` | string | 발급된 세션 ID (UUID v7). 이후 모든 요청 토픽에 사용 |
+| `build_session_id` | string | 빌드 세션 ID (UUID v7) |
 | `persona` | object | 결정된 페르소나. 실패 시 생략 |
-| `persona.id` | integer | 페르소나 ID |
+| `persona.id` | string | 페르소나 ID (UUID v7) |
 | `persona.name` | string | 페르소나 이름 |
 | `persona.title` | string | 직책 |
 | `persona.summary` | string | 한 줄 요약 |
@@ -253,7 +256,7 @@
 
 ```json
 {
-  "session_id": "01JZABC123XYZ456789A",
+  "session_id": "01966e3d-4bcd-7aec-8f61-2e8f2f1e5a3b",
   "status": "ended"
 }
 ```
@@ -273,7 +276,7 @@
 
 ```json
 {
-  "context_id": "01JZABC123",
+  "context_id": "019670ab-1234-7def-a001-bc2345678901",
   "transcript": "오늘 일정이 어떻게 돼?",
   "message": "오늘은 오전에 A 미팅, 오후에 B 보고가 예정되어 있어요."
 }
@@ -297,7 +300,7 @@
 
 ```json
 {
-  "context_id": "01JZABC123",
+  "context_id": "019670ab-1234-7def-a001-bc2345678901",
   "suggestions": ["응, 좋아", "다시 설명해줄래?"]
 }
 ```
@@ -330,7 +333,7 @@
       "tasks": [
         {
           "id": 10,
-          "location_id": 1,
+          "location_id": "019670ab-0001-7001-c001-000100010001",
           "title": "방문증 수령",
           "description": "1층 안내 데스크에서 방문증을 수령하세요",
           "scheduled_time": "09:30",
@@ -397,13 +400,13 @@
 
 ```json
 {
-  "event_id": 5,
+  "event_id": "019670ab-0005-7005-d005-000500050005",
   "title": "점심 메뉴를 선택하세요",
   "type": "choice",
   "image_url": "https://example.com/lunch.png",
   "options": [
-    { "id": 1, "label": "한식" },
-    { "id": 2, "label": "양식" }
+    { "id": "019670ab-0011-7011-f011-001100110011", "label": "한식" },
+    { "id": "019670ab-0022-7022-a022-002200220022", "label": "양식" }
   ]
 }
 ```
@@ -412,7 +415,7 @@
 
 ```json
 {
-  "event_id": 6,
+  "event_id": "019670ab-0006-7006-e006-000600060006",
   "title": "오후 일정을 확인하셨나요?",
   "type": "confirm"
 }
@@ -439,12 +442,12 @@
 
 ```json
 {
-  "session_id": "01JZABC123XYZ456789A",
+  "session_id": "01966e3d-4bcd-7aec-8f61-2e8f2f1e5a3b",
   "completed_count": 5,
   "total_count": 5,
   "timeline": [
     {
-      "task_id": 10,
+      "task_id": "019670ab-1010-7abc-b010-101010101010",
       "title": "방문증 수령",
       "scheduled_time": "09:30",
       "completed_at": "2026-07-18T09:28:00Z",
@@ -551,7 +554,7 @@
         "display_order": 2,
         "is_active": true,
         "next_step_id": null,
-        "result_persona_id": 2
+        "result_persona_id": "019670ab-bbbb-7ccc-d002-ee2233445566"
       }
     ]
   }
@@ -623,7 +626,7 @@
 | `categories[].name` | string | 카테고리 이름 |
 | `categories[].display_order` | integer | 표시 순서 |
 | `products` | array | 활성 상품 목록 (`is_active = 1`) |
-| `products[].id` | **string** | 상품 ID (TSID — JS Number 정밀도 초과로 string 직렬화) |
+| `products[].id` | **string** | 상품 ID UUID v7 string |
 | `products[].title` | string | 상품 제목 |
 | `products[].description` | string | 상품 설명 |
 | `products[].image_url` | string | 이미지 URL |
@@ -709,7 +712,7 @@ Content-Type: multipart/form-data
 
 ```json
 {
-  "file_key": "voice/01JZABC123XYZ456789A/2026-07-18/a1b2c3d4.webm",
+  "file_key": "voice/01966e3d-4bcd-7aec-8f61-2e8f2f1e5a3b/2026-07-18/019670ab-9abc-7def-c003-de4567890123.webm",
   "size": 48200
 }
 ```
