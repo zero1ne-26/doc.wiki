@@ -851,3 +851,96 @@ Content-Type: multipart/form-data
 17. 발행: orchestration/{sessionId}/signout           → 세션 종료 요청
 18. 수신: orchestration/{sessionId}/signout/response  → 종료 확인
 ```
+
+---
+
+## 미래차 (Future Vehicle) 토픽
+
+> ⚠️ **TODO: 발행 시점 향후 논의 필요**
+>
+> 현재 구현은 페르소나 생성 완료 시 플랜을 발행하도록 임시 처리되어 있으나,
+> **실제 발행 시점은 아직 확정되지 않았습니다.** 미래차 공간 진입 시점, CCTV 감지 시점 등
+> 다양한 트리거 후보가 있으며, 관련 팀 협의 후 확정 예정입니다.
+
+### 서버 → 미래차
+
+| Topic | 방향 | QoS | 설명 |
+|-------|------|-----|------|
+| `orchestration/{sessionId}/future-vehicle/request` | S→미래차 | 1 | plan 타입 데이터 발행 |
+
+**plan 타입 Payload**
+
+```json
+{
+  "type": "plan",
+  "plan": {
+    "persona": {
+      "id": "019670ab-bbbb-7ccc-d002-ee2233445566",
+      "name": "지호",
+      "summary": "야근 잦은 개발자"
+    },
+    "stops": [
+      {
+        "step": 1,
+        "kind": "waypoint",
+        "place": "회사",
+        "contexts": [
+          { "context_id": "c1", "kind": "meeting_doc", "title": "오전 회의록", "payload": {} }
+        ]
+      },
+      { "step": 2, "kind": "charging", "place": "충전소", "fixed": true, "contexts": [] },
+      {
+        "step": 3,
+        "kind": "waypoint",
+        "place": "마트",
+        "contexts": [
+          { "context_id": "c3", "kind": "grocery", "title": "장보기 목록", "payload": {} }
+        ]
+      },
+      {
+        "step": 4,
+        "kind": "destination",
+        "place": "집",
+        "contexts": [
+          { "context_id": "c4", "kind": "schedule", "title": "내일 일정", "payload": {} }
+        ]
+      }
+    ]
+  }
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `type` | string | 항상 `"plan"` |
+| `plan.persona.id` | string | 페르소나 UUID v7 |
+| `plan.stops[].step` | integer | 경유 순서 (1부터) |
+| `plan.stops[].kind` | string | `waypoint` \| `charging` \| `destination` |
+| `plan.stops[].fixed` | boolean | true이면 순서 고정 (충전소 등) |
+| `plan.stops[].contexts[].context_id` | string | 컨텍스트 참조 ID (c1, c2...) |
+| `plan.stops[].contexts[].kind` | string | `meeting_doc` \| `grocery` \| `schedule` \| ... |
+
+### 클라이언트 → 미래차
+
+동일 토픽 `orchestration/{sessionId}/future-vehicle/request`에 `type` 필드로 구분:
+
+| type | 발행 주체 | 설명 | 예시 payload |
+|------|----------|------|-------------|
+| `enter` | tablet / oc-server | 미래차 공간 진입 | `{ "type": "enter" }` |
+| `start` | tablet | 주행 시작 (step 1로 이동) | `{ "type": "start" }` |
+| `advance` | tablet | 다음 step으로 이동 | `{ "type": "advance" }` |
+| `context_action` | tablet | 컨텍스트 액션 실행 | `{ "type": "context_action", "context_id": "c1", "action_kind": "open_meeting_doc" }` |
+| `exit` | tablet | 하차 (step 4 도착 후) | `{ "type": "exit" }` |
+
+### 미래차 → 서버/클라이언트
+
+| Topic | 방향 | QoS | 설명 |
+|-------|------|-----|------|
+| `orchestration/{sessionId}/future-vehicle/response` | 미래차→S/C | 1 | 미래차 상태 응답 (포맷 미확정) |
+
+### TODO 목록
+
+- [ ] **플랜 발행 시점 확정** — 현재 임시로 페르소나 생성 시 발행 중. 실제 시점(차량 공간 진입, CCTV 감지 등) 협의 필요
+- [ ] **`enter` 발행 주체 확정** — tablet / oc-server / CCTV 중 어디서 발행할지 미결
+- [ ] **`future-vehicle/response` 페이로드 포맷 확정** — 미래차 팀과 응답 스펙 협의 필요
+- [ ] **플랜 없을 때 동작 정의** — 해당 페르소나에 연결된 플랜이 없을 때 서버 동작 정책 확정
