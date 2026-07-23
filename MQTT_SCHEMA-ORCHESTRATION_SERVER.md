@@ -12,6 +12,7 @@
    1. [페르소나 생성 요청](#1-페르소나-생성-요청)
    2. [세션 종료 요청](#2-세션-종료-요청)
    3. [AI 채팅 요청](#3-ai-채팅-요청)
+   4. [FE 내부 요약 요청](#4-fe-내부-요약-요청)
    4. [태스크 완료 요청](#4-태스크-완료-요청)
    5. [페르소나 목록 조회 요청](#5-페르소나-목록-조회-요청)
    6. [스토어 상품 구매 요청](#6-스토어-상품-구매-요청)
@@ -20,6 +21,7 @@
    2. [세션 종료 응답](#2-세션-종료-응답)
    3. [AI 채팅 응답](#3-ai-채팅-응답)
    4. [AI 답변 제안](#4-ai-답변-제안-suggestions)
+   5. [FE 내부 요약 응답](#5-fe-내부-요약-응답)
    5. [대시보드 (장소·태스크 목록)](#5-대시보드-장소태스크-목록)
    6. [페르소나 카드 표시](#6-페르소나-카드-표시)
    7. [이벤트 팝업](#7-이벤트-팝업)
@@ -59,6 +61,7 @@
 | `orchestration/{deviceInternalId}/create-persona` | C→S | 1 | - | 페르소나 생성 요청 |
 | `orchestration/{sessionId}/signout` | C→S | 1 | - | 세션 종료 요청 |
 | `orchestration/{sessionId}/ai/request` | C→S | 1 | - | AI 채팅 요청 |
+| `orchestration/{sessionId}/ai/summarize` | C→S | 1 | - | FE 내부 요약 요청 |
 | `orchestration/{sessionId}/task/complete` | C→S | 1 | - | 태스크 완료 요청 |
 | `orchestration/{sessionId}/store/purchase` | C→S | 1 | - | 스토어 상품 구매 요청 |
 | `orchestration/persona/query` | C→S | 1 | - | 페르소나 목록 조회 요청 |
@@ -71,6 +74,7 @@
 | `orchestration/{sessionId}/signout/response` | S→C | 1 | X | 세션 종료 응답 |
 | `orchestration/{sessionId}/ai/response` | S→C | 1 | X | AI 채팅 응답 |
 | `orchestration/{sessionId}/ai/suggestions` | S→C | 1 | X | AI 답변 제안 2개 (ai/response 직후 자동 발행) |
+| `orchestration/{sessionId}/ai/summary` | S→C | 1 | X | FE 내부 요약 응답 (ai/summarize 요청에 대한 결과) |
 | `orchestration/{sessionId}/dashboard` | S→C | 1 | O | 장소·태스크 목록 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/me` | S→C | 1 | O | 페르소나 카드 표시 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
@@ -149,7 +153,30 @@
 
 ---
 
-### 4. 태스크 완료 요청
+### 4. FE 내부 요약 요청
+
+**Topic:** `orchestration/{sessionId}/ai/summarize`
+> 대화 흐름과 무관하게 FE가 특정 텍스트를 요약할 때 사용. AI 채팅(`ai/request`)과 독립적으로 동작한다.
+
+**Payload**
+
+```json
+{
+  "context_id": "019670ab-1234-7def-a001-bc2345678901",
+  "context": "요약할 원문 텍스트 내용...",
+  "prompt": "핵심만 2문장으로 요약해줘."
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `context_id` | string | N | 요청 고유 ID (UUID v7). 비어 있으면 서버가 자동 생성 |
+| `context` | string | Y | 요약할 원문 텍스트 |
+| `prompt` | string | N | 요약 방식 지정. 비어 있으면 기본 요약 프롬프트 사용 |
+
+---
+
+### 5. 태스크 완료 요청
 
 **Topic:** `orchestration/{sessionId}/task/complete`
 
@@ -311,7 +338,38 @@
 
 ---
 
-### 5. 대시보드 (장소·태스크 목록)
+### 5. FE 내부 요약 응답
+
+**Topic:** `orchestration/{sessionId}/ai/summary`
+> `ai/summarize` 요청에 대한 LLM 요약 결과. 요청과 동일한 `context_id`로 매핑한다.
+
+**성공 Payload**
+
+```json
+{
+  "context_id": "019670ab-1234-7def-a001-bc2345678901",
+  "summary": "요약된 결과 텍스트입니다."
+}
+```
+
+**실패 Payload**
+
+```json
+{
+  "context_id": "019670ab-1234-7def-a001-bc2345678901",
+  "error": "AI processing failed"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `context_id` | string | 요청과 동일한 context_id |
+| `summary` | string | 요약 결과 텍스트 (성공 시) |
+| `error` | string | 오류 메시지 (실패 시에만) |
+
+---
+
+### 6. 대시보드 (장소·태스크 목록)
 
 **Topic:** `orchestration/{sessionId}/dashboard`
 > Retained. 페르소나 생성 완료 시 서버가 자동 발행.
