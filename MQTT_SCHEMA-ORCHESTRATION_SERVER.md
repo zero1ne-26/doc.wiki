@@ -212,7 +212,7 @@
 ```json
 {
   "session_id": "01966e3d-4bcd-7aec-8f61-2e8f2f1e5a3b",
-  "build_session_id": "019670ab-cccc-7ddd-e003-ff3344556677",
+  
   "persona": {
     "id": "019670ab-bbbb-7ccc-d002-ee2233445566",
     "name": "Ari",
@@ -228,7 +228,7 @@
 
 ```json
 {
-  "build_session_id": "019670ab-cccc-7ddd-e003-ff3344556677",
+  
   "error": "persona not found"
 }
 ```
@@ -236,7 +236,6 @@
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `session_id` | string | 발급된 세션 ID (UUID v7). 이후 모든 요청 토픽에 사용 |
-| `build_session_id` | string | 빌드 세션 ID (UUID v7) |
 | `persona` | object | 결정된 페르소나. 실패 시 생략 |
 | `persona.id` | string | 페르소나 ID (UUID v7) |
 | `persona.name` | string | 페르소나 이름 |
