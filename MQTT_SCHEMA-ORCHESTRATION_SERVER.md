@@ -752,7 +752,7 @@
 
 **Topic:** `orchestration/devices/list`
 > Retained. 서버 시작 시 + 디바이스 생성·수정·삭제 시 자동 발행.
-> 구독 즉시 현재 전체 디바이스 목록 수신.
+> 구독 즉시 현재 목록 수신. **활성(`is_active=true`) 디바이스만 포함.**
 
 **Payload**
 
@@ -762,10 +762,10 @@
     {
       "id": "019670ab-aaaa-7bbb-c001-dd1122334455",
       "location_id": "019670ab-bbbb-7ccc-d002-ee2233445566",
-      "type": "robot",
       "name": "안내 로봇 1호",
-      "description": "로비 안내 전담 로봇",
-      "is_active": true
+      "image_url": "https://example.com/robot.png",
+      "icon_url": "https://example.com/robot-icon.png",
+      "description": "로비 안내 전담 로봇"
     }
   ]
 }
@@ -775,10 +775,10 @@
 |------|------|------|
 | `devices[].id` | string | 디바이스 UUID v7 |
 | `devices[].location_id` | string \| null | 배치된 장소 ID (`null` = 미배치) |
-| `devices[].type` | string | `"robot"` \| `"device"` |
 | `devices[].name` | string | 디바이스명 |
+| `devices[].image_url` | string | 메인 이미지 URL (빈 문자열이면 없음) |
+| `devices[].icon_url` | string | 아이콘 이미지 URL — 탭 선택용 소형 이미지 (빈 문자열이면 없음) |
 | `devices[].description` | string | 설명 |
-| `devices[].is_active` | boolean | 활성 여부 |
 
 ---
 
