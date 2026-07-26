@@ -33,6 +33,7 @@
    13. [스토어 상품 목록 스냅샷](#13-스토어-상품-목록-스냅샷)
    14. [포인트 잔액 업데이트](#14-포인트-잔액-업데이트)
    15. [보유 상품 목록](#15-보유-상품-목록)
+   16. [디바이스 전체 목록 스냅샷](#16-디바이스-전체-목록-스냅샷)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
 6. [QoS / 기타 설정](#qos--기타-설정)
@@ -86,6 +87,7 @@
 | `orchestration/persona-question/list` | S→C | 1 | O | 페르소나 질문 스텝 목록 (서버 시작 시 발행) |
 | `orchestration/profiles/list` | S→C | 1 | O | 프로필 전체 목록 (서버 시작 시 발행) |
 | `orchestration/store/list` | S→C | 1 | O | 스토어 상품 목록 스냅샷 (서버 시작 시 + 상품 변경 시 발행) |
+| `orchestration/devices/list` | S→C | 1 | O | 디바이스 전체 목록 스냅샷 (서버 시작 시 + 변경 시 발행) |
 
 ---
 
@@ -743,6 +745,40 @@
 | `product_ids` | integer[] | 사용자가 구매한 상품 ID 목록 (중복 제거). 구매 내역 없으면 빈 배열 |
 
 > 태블릿에서 `store/list`의 `products[].id`와 비교하여 이미 보유한 상품 여부를 판단한다.
+
+---
+
+### 16. 디바이스 전체 목록 스냅샷
+
+**Topic:** `orchestration/devices/list`
+> Retained. 서버 시작 시 + 디바이스 생성·수정·삭제 시 자동 발행.
+> 구독 즉시 현재 전체 디바이스 목록 수신.
+
+**Payload**
+
+```json
+{
+  "devices": [
+    {
+      "id": "019670ab-aaaa-7bbb-c001-dd1122334455",
+      "location_id": "019670ab-bbbb-7ccc-d002-ee2233445566",
+      "type": "robot",
+      "name": "안내 로봇 1호",
+      "description": "로비 안내 전담 로봇",
+      "is_active": true
+    }
+  ]
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `devices[].id` | string | 디바이스 UUID v7 |
+| `devices[].location_id` | string \| null | 배치된 장소 ID (`null` = 미배치) |
+| `devices[].type` | string | `"robot"` \| `"device"` |
+| `devices[].name` | string | 디바이스명 |
+| `devices[].description` | string | 설명 |
+| `devices[].is_active` | boolean | 활성 여부 |
 
 ---
 
