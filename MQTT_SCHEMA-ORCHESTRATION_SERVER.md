@@ -691,7 +691,7 @@
 | `products[].image_url` | string | 이미지 URL |
 | `products[].point_price` | integer | 포인트 금액 |
 | `products[].display_order` | integer | 표시 순서 |
-| `products[].category_ids` | integer[] | 소속 카테고리 ID 목록 |
+| `products[].category_ids` | string[] | 소속 카테고리 ID 목록 (UUID v7) |
 
 ---
 
@@ -736,13 +736,16 @@
 
 ```json
 {
-  "product_ids": [1, 3, 5]
+  "product_ids": [
+    "019670ab-aaaa-7bbb-c001-dd1122334455",
+    "019670ab-bbbb-7ccc-d002-ee2233445566"
+  ]
 }
 ```
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
-| `product_ids` | integer[] | 사용자가 구매한 상품 ID 목록 (중복 제거). 구매 내역 없으면 빈 배열 |
+| `product_ids` | string[] | 사용자가 구매한 상품 ID 목록 — UUID v7 (중복 제거). 구매 내역 없으면 빈 배열 |
 
 > 태블릿에서 `store/list`의 `products[].id`와 비교하여 이미 보유한 상품 여부를 판단한다.
 
