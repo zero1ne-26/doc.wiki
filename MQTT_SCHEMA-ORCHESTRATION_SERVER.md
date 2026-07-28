@@ -737,25 +737,28 @@
 ### 13. 스토어 상품 목록 스냅샷
 
 **Topic:** `orchestration/store/list`
-> Retained. 서버 시작 시 + 상품/카테고리 변경 시 자동 발행.
+> Retained. 서버 시작 시 + 상품/디바이스 변경 시 자동 발행.
 
 **Payload**
 
 ```json
 {
-  "categories": [
-    { "id": 1, "name": "안심 동행", "display_order": 1 },
-    { "id": 2, "name": "건강", "display_order": 2 }
-  ],
   "products": [
     {
-      "id": "7485678844997762569",
+      "id": "019670ab-aaaa-7bbb-c001-dd1122334455",
       "title": "안심 귀갓길 동행",
       "description": "1일권",
       "image_url": "https://example.com/product1.png",
       "point_price": 5000,
       "display_order": 1,
-      "category_ids": [1]
+      "devices": [
+        {
+          "id": "019670ab-dddd-7eee-f003-ff4455667788",
+          "name": "안내 로봇 1호",
+          "image_url": "https://example.com/robot.png",
+          "icon_url": "https://example.com/robot-icon.png"
+        }
+      ]
     }
   ]
 }
@@ -763,18 +766,18 @@
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
-| `categories` | array | 활성 카테고리 목록 |
-| `categories[].id` | integer | 카테고리 ID |
-| `categories[].name` | string | 카테고리 이름 |
-| `categories[].display_order` | integer | 표시 순서 |
 | `products` | array | 활성 상품 목록 (`is_active = 1`) |
-| `products[].id` | **string** | 상품 ID UUID v7 string |
+| `products[].id` | string | 상품 ID (UUID v7) |
 | `products[].title` | string | 상품 제목 |
 | `products[].description` | string | 상품 설명 |
 | `products[].image_url` | string | 이미지 URL |
-| `products[].point_price` | integer | 포인트 금액 |
+| `products[].point_price` | integer | 포인트 금액 (0 = 무료) |
 | `products[].display_order` | integer | 표시 순서 |
-| `products[].category_ids` | string[] | 소속 카테고리 ID 목록 (UUID v7) |
+| `products[].devices` | array | 매핑된 로봇/디바이스 목록 |
+| `products[].devices[].id` | string | 디바이스 ID (UUID v7) |
+| `products[].devices[].name` | string | 디바이스명 |
+| `products[].devices[].image_url` | string | 메인 이미지 URL |
+| `products[].devices[].icon_url` | string | 아이콘 이미지 URL |
 
 ---
 
