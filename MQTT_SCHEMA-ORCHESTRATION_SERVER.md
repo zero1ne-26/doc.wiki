@@ -13,9 +13,10 @@
    2. [세션 종료 요청](#2-세션-종료-요청)
    3. [AI 채팅 요청](#3-ai-채팅-요청)
    4. [FE 내부 요약 요청](#4-fe-내부-요약-요청)
-   4. [태스크 완료 요청](#4-태스크-완료-요청)
-   5. [페르소나 목록 조회 요청](#5-페르소나-목록-조회-요청)
-   6. [스토어 상품 구매 요청](#6-스토어-상품-구매-요청)
+   5. [태스크 시작 요청](#5-태스크-시작-요청)
+   6. [태스크 완료 요청](#6-태스크-완료-요청)
+   7. [페르소나 목록 조회 요청](#7-페르소나-목록-조회-요청)
+   8. [스토어 상품 구매 요청](#8-스토어-상품-구매-요청)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -112,6 +113,17 @@
 | `profile_id` | string | Y | 선택된 프로필 ID — UUID v7 (`orchestration/profiles/list`에서 수신) |
 | `persona_id` | string | Y | 선택된 페르소나 ID — UUID v7 (`orchestration/persona/list`에서 수신) |
 
+**서버 발행 토픽 (처리 완료 후 순서대로)**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{deviceInternalId}/create-persona/response` | X | 성공/실패 응답 (session_id 포함) |
+| `orchestration/{sessionId}/point` | X | 초기 포인트 1,000pt 지급 |
+| `orchestration/{sessionId}/me` | O | 페르소나 카드 (아바타 이미지 등) |
+| `orchestration/{sessionId}/dashboard` | O | 장소·태스크 목록 (pending 상태로 초기화) |
+| `orchestration/{sessionId}/store/owned` | O | 보유 상품 목록 (초기 빈 배열) |
+| `orchestration/{sessionId}/future-car/request` | X | 미래차 플랜 (`type: "plan"`) — 활성 플랜이 있을 때만 |
+
 ---
 
 ### 2. 세션 종료 요청
@@ -120,6 +132,12 @@
 > `{sessionId}` = `create-persona/response`의 `session_id` 값
 
 **Payload:** 없음 (빈 페이로드)
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{sessionId}/signout/response` | X | 종료 확인 응답 |
 
 ---
 
@@ -155,6 +173,15 @@
 
 ---
 
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{sessionId}/ai/response` | X | AI 답변 |
+| `orchestration/{sessionId}/ai/suggestions` | X | 이어서 할 만한 답변 제안 2개 (ai/response 직후 자동 발행) |
+
+---
+
 ### 4. FE 내부 요약 요청
 
 **Topic:** `orchestration/{sessionId}/ai/summarize`
@@ -176,9 +203,42 @@
 | `context` | string | Y | 요약할 원문 텍스트 |
 | `prompt` | string | N | 요약 방식 지정. 비어 있으면 기본 요약 프롬프트 사용 |
 
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{sessionId}/ai/summary` | X | 요약 결과 텍스트 |
+
 ---
 
-### 5. 태스크 완료 요청
+### 5. 태스크 시작 요청
+
+**Topic:** `orchestration/{sessionId}/task/start`
+
+**Payload**
+
+```json
+{
+  "task_id": "019670ab-1111-7111-a111-111111111111"
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `task_id` | string | Y | 시작 처리할 태스크 ID (UUID v7) |
+
+> `pending → in_progress` 상태로 전환. `started_at` 기록.
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{sessionId}/task/start/response` | X | `{ "ok": true, "task_id": "...", "status": "in_progress" }` |
+| `orchestration/{sessionId}/dashboard` | O | 태스크 상태 반영된 장소·태스크 목록 갱신 |
+
+---
+
+### 6. 태스크 완료 요청
 
 **Topic:** `orchestration/{sessionId}/task/complete`
 
@@ -194,9 +254,18 @@
 |------|------|------|------|
 | `task_id` | string | Y | 완료 처리할 태스크 ID (UUID v7) |
 
+> `pending` 또는 `in_progress → completed` 상태로 전환. `completed_at` 기록.
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 조건 | 설명 |
+|------|----------|------|------|
+| `orchestration/{sessionId}/point` | X | 항상 | 포인트 잔액 업데이트 (+100pt) |
+| `orchestration/{sessionId}/task/report` | X | 전체 태스크 완료 시에만 | LLM 생성 하루 요약 리포트 |
+
 ---
 
-### 5. 페르소나 목록 조회 요청
+### 7. 페르소나 목록 조회 요청
 
 **Topic:** `orchestration/persona/query`
 
@@ -204,9 +273,15 @@
 
 > 응답은 `orchestration/persona/response`로 수신. 단, 서버 시작 시 `orchestration/persona/list`에 retained으로 발행되므로 구독만으로 최신 목록 수신 가능.
 
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/persona/response` | X | 페르소나 전체 목록 |
+
 ---
 
-### 6. 스토어 상품 구매 요청
+### 8. 스토어 상품 구매 요청
 
 **Topic:** `orchestration/{sessionId}/store/purchase`
 
@@ -227,6 +302,13 @@
 
 > 선택된 상품들의 포인트 합계를 `users.point_balance`에서 원자적으로 차감한다.
 > 잔액 부족 시 전체 취소 (부분 구매 없음).
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{sessionId}/point` | X | 차감 후 남은 포인트 잔액 |
+| `orchestration/{sessionId}/store/owned` | O | 구매 후 갱신된 보유 상품 ID 목록 |
 
 ---
 
