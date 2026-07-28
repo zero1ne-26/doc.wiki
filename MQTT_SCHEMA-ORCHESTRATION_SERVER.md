@@ -260,7 +260,8 @@
 
 | 토픽 | Retained | 조건 | 설명 |
 |------|----------|------|------|
-| `orchestration/{sessionId}/point` | X | 항상 | 포인트 잔액 업데이트 (+100pt) |
+| `orchestration/{sessionId}/dashboard` | O | 항상 | 완료 상태 반영된 장소·태스크 목록 갱신 |
+| `orchestration/{sessionId}/point` | X | 항상 | 포인트 잔액 업데이트 (+task_complete_point pt) |
 | `orchestration/{sessionId}/task/report` | X | 전체 태스크 완료 시에만 | LLM 생성 하루 요약 리포트 |
 
 ---
