@@ -475,23 +475,30 @@
 {
   "locations": [
     {
-      "id": 1,
+      "id": "019670ab-0001-7001-c001-000100010001",
       "name": "본사 로비",
       "icon": "🏢",
-      "dashboard_message": "첫 번째 방문지입니다",
       "visit_order": 1,
       "display_order": 1,
       "tasks": [
         {
-          "id": 10,
+          "id": "019670ab-0010-7010-c010-001000100010",
           "location_id": "019670ab-0001-7001-c001-000100010001",
+          "icon": "📋",
           "title": "방문증 수령",
           "description": "1층 안내 데스크에서 방문증을 수령하세요",
           "scheduled_time": "09:30",
           "attach_url": "https://example.com/guide",
+          "estimated_duration_min": 10,
           "display_order": 1,
           "status": "pending",
-          "completed_at": null
+          "completed_at": null,
+          "device": {
+            "id": "019670ab-dddd-7eee-f003-ff4455667788",
+            "name": "안내 로봇 1호",
+            "image_url": "https://example.com/robot.png",
+            "icon_url": "https://example.com/robot-icon.png"
+          }
         }
       ]
     }
@@ -502,18 +509,27 @@
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `locations` | array | 활성 장소 목록 (visit_order 오름차순) |
-| `locations[].id` | integer | 장소 ID |
+| `locations[].id` | string | 장소 ID (UUID v7) |
 | `locations[].name` | string | 장소명 |
 | `locations[].icon` | string | 장소 아이콘 |
-| `locations[].dashboard_message` | string | 대시보드 표시 문구 |
 | `locations[].visit_order` | integer | 사용자별 랜덤 방문 순서 |
-| `locations[].tasks[].id` | integer | 태스크 ID |
+| `locations[].display_order` | integer | visit_order와 동일 (구 페이로드 호환) |
+| `locations[].tasks[].id` | string | 태스크 ID (UUID v7) |
+| `locations[].tasks[].location_id` | string | 장소 ID (UUID v7) |
+| `locations[].tasks[].icon` | string | 태스크 아이콘 (이모지, 빈 문자열이면 없음) |
 | `locations[].tasks[].title` | string | 태스크 제목 |
 | `locations[].tasks[].description` | string | 태스크 설명 |
 | `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열) |
 | `locations[].tasks[].attach_url` | string | 자료 링크 URL (없으면 빈 문자열) |
-| `locations[].tasks[].status` | string | `pending` 또는 `completed` |
-| `locations[].tasks[].completed_at` | string\|null | 완료 시각 (ISO 8601, 미완료 시 null) |
+| `locations[].tasks[].estimated_duration_min` | integer | 예상 소요 시간 (분, 0이면 미설정) |
+| `locations[].tasks[].display_order` | integer | 표시 순서 |
+| `locations[].tasks[].status` | string | `pending` \| `in_progress` \| `completed` |
+| `locations[].tasks[].completed_at` | string\|null | 완료 시각 (ISO 8601, 미완료 시 생략) |
+| `locations[].tasks[].device` | object\|null | 매핑된 디바이스 정보 (없으면 필드 생략) |
+| `locations[].tasks[].device.id` | string | 디바이스 ID (UUID v7) |
+| `locations[].tasks[].device.name` | string | 디바이스명 |
+| `locations[].tasks[].device.image_url` | string | 메인 이미지 URL |
+| `locations[].tasks[].device.icon_url` | string | 아이콘 이미지 URL |
 
 > 태스크 원본(`tasks`) 테이블에는 `persona_id`(integer, nullable, `NULL = 공통(전체 페르소나)`) 컬럼이 있다.
 > 이 값은 필터링에만 쓰이며 위 payload 자체에는 포함되지 않는다 — `persona_id`가 `NULL`이거나
