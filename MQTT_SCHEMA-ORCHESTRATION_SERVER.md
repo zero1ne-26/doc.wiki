@@ -324,8 +324,8 @@
 
 ```json
 {
+  "ok": true,
   "session_id": "01966e3d-4bcd-7aec-8f61-2e8f2f1e5a3b",
-  
   "persona": {
     "id": "019670ab-bbbb-7ccc-d002-ee2233445566",
     "name": "Ari",
@@ -341,13 +341,14 @@
 
 ```json
 {
-  
+  "ok": false,
   "error": "persona not found"
 }
 ```
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
+| `ok` | boolean | 성공 여부 (`true` / `false`) |
 | `session_id` | string | 발급된 세션 ID (UUID v7). 이후 모든 요청 토픽에 사용 |
 | `persona` | object | 결정된 페르소나. 실패 시 생략 |
 | `persona.id` | string | 페르소나 ID (UUID v7) |
@@ -368,6 +369,7 @@
 
 ```json
 {
+  "ok": true,
   "session_id": "01966e3d-4bcd-7aec-8f61-2e8f2f1e5a3b",
   "status": "ended"
 }
@@ -375,6 +377,7 @@
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
+| `ok` | boolean | 항상 `true` |
 | `session_id` | string | 종료된 세션 ID |
 | `status` | string | 항상 `"ended"` |
 
@@ -388,6 +391,7 @@
 
 ```json
 {
+  "ok": true,
   "context_id": "019670ab-1234-7def-a001-bc2345678901",
   "transcript": "오늘 일정이 어떻게 돼?",
   "message": "오늘은 오전에 A 미팅, 오후에 B 보고가 예정되어 있어요."
@@ -396,6 +400,7 @@
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
+| `ok` | boolean | 성공 여부 |
 | `context_id` | string | 요청과 동일한 context_id |
 | `transcript` | string | 음성 전사 텍스트 (`type=voice`일 때). 텍스트 요청이면 입력값 그대로 |
 | `message` | string | AI 응답 텍스트 |
@@ -433,6 +438,7 @@
 
 ```json
 {
+  "ok": true,
   "context_id": "019670ab-1234-7def-a001-bc2345678901",
   "summary": "요약된 결과 텍스트입니다."
 }
@@ -442,6 +448,7 @@
 
 ```json
 {
+  "ok": false,
   "context_id": "019670ab-1234-7def-a001-bc2345678901",
   "error": "AI processing failed"
 }
@@ -449,6 +456,7 @@
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
+| `ok` | boolean | 성공 여부 |
 | `context_id` | string | 요청과 동일한 context_id |
 | `summary` | string | 요약 결과 텍스트 (성공 시) |
 | `error` | string | 오류 메시지 (실패 시에만) |
