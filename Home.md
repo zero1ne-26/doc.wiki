@@ -1,36 +1,42 @@
-# 제로원이그나이트 2026 — 설계 문서
 
-자율 로봇 인터랙션 시스템의 설계·기술 검토 문서 모음입니다. 아래 순서로 읽으면 전체 구조를 빠르게 파악할 수 있습니다.
 
-## 설계 문서 (읽는 순서)
-
-| # | 문서 | 내용 |
-|---|---|---|
-| 1 | **[시스템 설계](SYSTEM_DESIGN)** | 추상 아키텍처 — 도메인, 컴포넌트, 데이터 모델, 시퀀스, 안전, 캘리브레이션 |
-| 2 | **[OSS 통합](OSS_INTEGRATION)** | 추상 설계를 Frigate / Mosquitto / Home Assistant / LangGraph / MCP로 매핑 |
-| 3 | **[서비스](SERVICES)** | 서비스별 책임, 의존성, ACL, 폴백 자동화, OpenTelemetry 전파, 코드 스켈레톤 |
-| 4 | **[MQTT 스키마](MQTT_SCHEMA)** | 모든 토픽·페이로드·QoS·retain 플래그의 단일 소스 |
-| 4-1 | **[로봇제어](MQTT_SCHEMA/ROBOT_CONTROL)** | 로봇 제어 토픽 스펙 |
-| 4-2 | **[OC_SERVER](MQTT_SCHEMA/OC_SERVER)** | 오케스트레이션 토픽 스펙 |
-| 4-3 | **[Vision](MQTT_SCHEMA-VISION)** | Vision 인식 토픽 스펙 |
-| 5 | **[배포](DEPLOYMENT)** | cloud-build / local-run 모델, ghcr.io 태깅, 시크릿 로테이션, 백업·복구, 하드웨어 사이징 |
-| 6 | **[개발](DEVELOPMENT)** | 향후 개발 환경 — mock 어댑터, 페이즈 게이트, 코드 품질 기준 |
-| 7 | **[운영](OPERATIONS)** | 비기술 운영자용 일일 런오브쇼 — 폴백 / e-stop 동작 |
-
-## 기획
-
-- **[데이터 목록 정의](PLANNING)** — 시스템이 다루는 데이터를 팀별로 명시하는 문서
-
-## 논의 / 검토 자료
-
-> 아래 문서는 **논의용 자료**이며 현재 설계 결정에 반영된 내용이 아닙니다.
-
-- **[Google ADK 검토 (프레임워크·모델 비교)](ADK_REVIEW)**
-- **[페르소나 + 상황 카드 모델 (2차 시나리오 구동 방식)](PERSONA_SCENARIO_MODEL)**
-- **[Mac Studio 로컬 LLM + Claude Opus 하이브리드 라우팅 전략](LOCAL_LLM_HYBRID_ROUTING)**
-- **[개발 일정·할 일 점검표 (단계별 진행 점검)](DEV_PLAN)**
-- **[로봇 Adapter 개발 온보딩 (HA·MQTT 계정 등록, 토픽 적용, 테스트 송수신, 상태 확인)](ROBOT_ADAPTER_ONBOARDING)**
-
-## 팀
-
-- **[전체 구성도](organization-chart)** — 역할별 팀 구성
+[02-Step-Flow.md](https://github.com/user-attachments/files/30455681/02-Step-Flow.md)
+[03-Task-Execution.md](https://github.com/user-attachments/files/30455683/03-Task-Execution.md)
+[04-Event-Flow.md](https://github.com/user-attachments/files/30455684/04-Event-Flow.md)
+[05-Mart-Drone-Delivery.md](https://github.com/user-attachments/files/30455686/05-Mart-Drone-Delivery.md)
+[06-Hub-Logic.md](https://github.com/user-attachments/files/30455688/06-Hub-Logic.md)
+[07-System-Roles.md](https://github.com/user-attachments/files/30455689/07-System-Roles.md)
+[08-Memory-Epilogue.md](https://github.com/user-attachments/files/30455690/08-Memory-Epilogue.md)
+[09-Workbook-Index.md](https://github.com/user-attachments/files/30455691/09-Workbook-Index.md)
+[10-Workbook-All-Data.md](https://github.com/user-attachments/files/30455692/10-Workbook-All-Data.md)
+[11-Global-Rules.md](https://github.com/user-attachments/files/30455694/11-Global-Rules.md)
+[12-Events.md](https://github.com/user-attachments/files/30455695/12-Events.md)
+[13-Tasks-Home.md](https://github.com/user-attachments/files/30455696/13-Tasks-Home.md)
+[14-Tasks-Park.md](https://github.com/user-attachments/files/30455697/14-Tasks-Park.md)
+[15-Tasks-Mart.md](https://github.com/user-attachments/files/30455700/15-Tasks-Mart.md)
+[16-Tasks-Vehicle.md](https://github.com/user-attachments/files/30455701/16-Tasks-Vehicle.md)
+[17-Tasks-Epilogue.md](https://github.com/user-attachments/files/30455703/17-Tasks-Epilogue.md)
+[18-Subscriptions.md](https://github.com/user-attachments/files/30455704/18-Subscriptions.md)
+[19-Popups.md](https://github.com/user-attachments/files/30455706/19-Popups.md)
+[20-Step-Routes-Substeps.md](https://github.com/user-attachments/files/30455707/20-Step-Routes-Substeps.md)
+[21-UI-Inputs.md](https://github.com/user-attachments/files/30455708/21-UI-Inputs.md)
+[22-Memory-Transfer.md](https://github.com/user-attachments/files/30455711/22-Memory-Transfer.md)
+[23-BE-Schema.md](https://github.com/user-attachments/files/30455712/23-BE-Schema.md)
+[24-Actors.md](https://github.com/user-attachments/files/30455714/24-Actors.md)
+[25-Task-Relations.md](https://github.com/user-attachments/files/30455716/25-Task-Relations.md)
+[26-LLM-IO.md](https://github.com/user-attachments/files/30455717/26-LLM-IO.md)
+[27-Memory-Rules.md](https://github.com/user-attachments/files/30455719/27-Memory-Rules.md)
+[28-Vehicle-Substeps.md](https://github.com/user-attachments/files/30455721/28-Vehicle-Substeps.md)
+[29-Enums.md](https://github.com/user-attachments/files/30455722/29-Enums.md)
+[30-Hub-AI.md](https://github.com/user-attachments/files/30455725/30-Hub-AI.md)
+[31-Hub-Factory.md](https://github.com/user-attachments/files/30455727/31-Hub-Factory.md)
+[32-Hub-Energy.md](https://github.com/user-attachments/files/30455729/32-Hub-Energy.md)
+[33-Hub-UAM.md](https://github.com/user-attachments/files/30455730/33-Hub-UAM.md)
+[34-Hub-Vehicle.md](https://github.com/user-attachments/files/30455733/34-Hub-Vehicle.md)
+[35-Hub-Rules.md](https://github.com/user-attachments/files/30455735/35-Hub-Rules.md)
+[Home.md](https://github.com/user-attachments/files/30455737/Home.md)
+[MANIFEST.json](https://github.com/user-attachments/files/30455738/MANIFEST.json)
+[UPLOAD-GUIDE.md](https://github.com/user-attachments/files/30455740/UPLOAD-GUIDE.md)
+[_Footer.md](https://github.com/user-attachments/files/30455742/_Footer.md)
+[_Sidebar.md](https://github.com/user-attachments/files/30455743/_Sidebar.md)
+[01-Overview.md](https://github.com/user-attachments/files/30455747/01-Overview.md)
