@@ -51,7 +51,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-07-28 |
+| 최종 수정일 | 2026-07-29 |
 
 ---
 
@@ -479,7 +479,6 @@
       "name": "본사 로비",
       "icon": "🏢",
       "visit_order": 1,
-      "display_order": 1,
       "tasks": [
         {
           "id": "019670ab-0010-7010-c010-001000100010",
@@ -513,7 +512,6 @@
 | `locations[].name` | string | 장소명 |
 | `locations[].icon` | string | 장소 아이콘 |
 | `locations[].visit_order` | integer | 사용자별 랜덤 방문 순서 |
-| `locations[].display_order` | integer | visit_order와 동일 (구 페이로드 호환) |
 | `locations[].tasks[].id` | string | 태스크 ID (UUID v7) |
 | `locations[].tasks[].location_id` | string | 장소 ID (UUID v7) |
 | `locations[].tasks[].icon` | string | 태스크 아이콘 (이모지, 빈 문자열이면 없음) |
