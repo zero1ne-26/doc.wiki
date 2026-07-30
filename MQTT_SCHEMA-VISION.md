@@ -10,6 +10,7 @@
 - REQUEST
 - RESPONSE
 - 좌표계
+- Zone 정의
 - QoS / 기타 설정
 - 비고
 
@@ -77,7 +78,8 @@ Spot도 동일 세션의 `session_id`로 묶여서 `vision/position/spot`으로 
   "session_id": "abc123",
   "timestamp": 1690000000.123,
   "x": 100.0,
-  "y": 100.0
+  "y": 100.0,
+  "zone_id": "home"
 }
 ```
 
@@ -87,6 +89,7 @@ Spot도 동일 세션의 `session_id`로 묶여서 `vision/position/spot`으로 
 | `timestamp` | number | Y | Unix epoch 초 (소수점 포함) |
 | `x` | number | Y | 월드 좌표 X (cm) |
 | `y` | number | Y | 월드 좌표 Y (cm) |
+| `zone_id` | string | Y | 현재 위치한 zone |
 
 #### **서버가 알아둬야 하는 부분**
 
@@ -100,10 +103,11 @@ Spot의 위치를 발행합니다.
 
 ```json
 {
-  "session_id": "abc123,
+  "session_id": "abc123",
   "timestamp": 1690000000.123,
   "x": 100.0,
-  "y": 100.0
+  "y": 100.0,
+  "zone_id": "home"
 }
 ```
 
@@ -113,12 +117,29 @@ Spot의 위치를 발행합니다.
 | `timestamp` | number | Y | Unix epoch 초 (소수점 포함) |
 | `x` | number | Y | 월드 좌표 X (cm)|
 | `y` | number | Y | 월드 좌표 Y (cm)|
+| `zone_id` | string | Y | 현재 위치한 zone|
 
 
 ## **좌표계**
 
 - 단위는 cm이며, 카메라 여러 대가 공통으로 캘리브레이션된 하나의 월드 좌표계(바닥면 기준)를 공유합니다. 천장에 달린 카메라 2대에 대해 카메라 구분 없이 하나의 좌표계로 통일되어 나갑니다.
 - `x`, `y` — 바닥 기준 좌표입니다.
+
+---
+
+## **Zone 정의**
+
+전시장 내 5개 구역 정의
+
+| zone_id | 장소 |
+| --- | --- |
+| `vehicle` | 차량 |
+| `park` | 공원 |
+| `home` | 집 |
+| `mart` | 마트 |
+| `cafe` | 카페 |
+
+- "어느 zone에도 속하지 않음"을 표현할 값을 넣을지...
 
 ---
 
