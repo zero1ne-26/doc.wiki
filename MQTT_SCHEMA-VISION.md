@@ -20,7 +20,6 @@
 
 | **항목** | **내용** |
 | --- | --- |
-| 제공값 | `session_id` (방문객이 특정 장소에서 페르소나를 시작할 때 백엔드가 발급, Vision에 전달) |
 | 작성 주체 | Vision 팀 |
 | 최종 수정일 | 2026-07-30 |
 
@@ -40,8 +39,6 @@
 ### **Topic:** `vision/session/start`
 
 방문객이 시작 장소에서 페르소나를 시작하면, 백엔드가 `session_id`를 Vision에 보내줍니다. 
-
-Spot도 동일 세션의 `session_id`로 묶여서 `vision/position/spot`으로 보내집니다.
 
 #### **Payload**
 
