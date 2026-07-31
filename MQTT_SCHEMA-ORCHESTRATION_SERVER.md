@@ -51,7 +51,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-07-29 |
+| 최종 수정일 | 2026-07-31 |
 
 ---
 
@@ -1018,51 +1018,67 @@ Content-Type: multipart/form-data
 ### 세션 흐름 요약
 
 ```
-── 세션 시작 전 (앱 기동 시 1회) ──────────────────────────────────────────
-1. 구독: orchestration/persona/list   → 페르소나 목록 수신 (retained)
-2. 구독: orchestration/profiles/list  → 프로필 목록 수신 (retained)
-3. 구독: orchestration/store/list     → 스토어 상품 목록 수신 (retained)
+── 앱 기동 시 1회 (retained 구독) ─────────────────────────────────────────
+1. 구독: orchestration/persona/list        → 페르소나 목록 (retained)
+2. 구독: orchestration/profiles/list       → 프로필 목록 (retained)
+3. 구독: orchestration/store/list          → 스토어 상품 목록 (retained)
+4. 구독: orchestration/devices/list        → 활성 디바이스 목록 (retained)
 
 ── 페르소나 생성 (로그인) ──────────────────────────────────────────────────
-4. 발행: orchestration/{deviceId}/create-persona
-         → 선택한 profile_id + persona_id 포함
-5. 수신: orchestration/{deviceId}/create-persona/response
-         → session_id 발급 (이후 모든 세션 토픽에 사용)
+5. 발행: orchestration/{deviceId}/create-persona
+         → { profile_id, persona_id }
+6. 수신: orchestration/{deviceId}/create-persona/response
+         → { ok, session_id, persona } — session_id를 이후 모든 세션 토픽에 사용
 
-── 로그인 직후 (retained 구독 — 즉시 수신) ────────────────────────────────
-6. 구독: orchestration/{sessionId}/dashboard   → 장소·태스크 목록 (retained)
-7. 구독: orchestration/{sessionId}/me          → 페르소나 카드 (retained)
-8. 구독: orchestration/{sessionId}/store/owned → 보유 상품 목록 (retained)
+── 로그인 직후 서버가 자동 발행 ────────────────────────────────────────────
+7.  수신: orchestration/{sessionId}/point
+          → 초기 포인트 지급 (app_settings: initial_point_balance, 기본 1,000pt)
+8.  수신: orchestration/{sessionId}/me
+          → 페르소나 카드 (retained)
+9.  수신: orchestration/{sessionId}/dashboard
+          → 장소·태스크 목록 (retained)
+          ※ LLM이 장소당 N개 선택 (app_settings: tasks_per_location, 기본 3개)
+          ※ 사용자의 persona, profile 이력, users.description 기반 분석
+10. 수신: orchestration/{sessionId}/store/owned
+          → 보유 상품 목록 (retained, 초기 빈 배열)
+11. 수신: orchestration/{sessionId}/future-car/request
+          → 미래차 플랜 (type: "plan") — 활성 플랜 존재 시에만
 
 ── 세션 중 (반복) ──────────────────────────────────────────────────────────
-9.  발행: orchestration/{sessionId}/ai/request
-          → type=text or voice 로 AI 질문
-10. 수신: orchestration/{sessionId}/ai/response       → AI 응답
-11. 수신: orchestration/{sessionId}/ai/suggestions    → 후속 질문 제안 2개 (자동)
+12. 발행: orchestration/{sessionId}/task/start
+    수신: orchestration/{sessionId}/task/start/response → { ok, status: "in_progress" }
+    수신: orchestration/{sessionId}/dashboard           → 상태 갱신 (retained)
 
-12. 발행: orchestration/{sessionId}/task/complete     → 태스크 완료 요청
-    (태스크가 남아 있는 동안 9~12 반복)
+13. 발행: orchestration/{sessionId}/task/complete
+    수신: orchestration/{sessionId}/dashboard  → 완료 상태 반영 (retained)
+    수신: orchestration/{sessionId}/point      → +포인트 (app_settings: task_complete_point, 기본 100pt)
 
-13. 발행: orchestration/{sessionId}/store/purchase    → 스토어 상품 구매
-14. 수신: orchestration/{sessionId}/point             → 구매 후 포인트 잔액 갱신
-15. 수신: orchestration/{sessionId}/store/owned       → 보유 상품 목록 갱신 (retained)
+14. 발행: orchestration/{sessionId}/ai/request  → type=text or voice
+    수신: orchestration/{sessionId}/ai/response       → AI 응답
+    수신: orchestration/{sessionId}/ai/suggestions    → 후속 제안 2개 (자동)
+
+15. 발행: orchestration/{sessionId}/store/purchase
+    수신: orchestration/{sessionId}/point        → 차감 후 잔액
+    수신: orchestration/{sessionId}/store/owned  → 보유 목록 갱신 (retained)
 
 ── 세션 종료 ───────────────────────────────────────────────────────────────
 16. 수신: orchestration/{sessionId}/task/report
-          → 모든 태스크 완료 시 서버가 자동 발행 (AI 요약 포함)
-17. 발행: orchestration/{sessionId}/signout           → 세션 종료 요청
-18. 수신: orchestration/{sessionId}/signout/response  → 종료 확인
+          → 전체 태스크 완료 시 서버 자동 발행 (LLM 하루 요약 포함)
+17. 발행: orchestration/{sessionId}/signout
+    수신: orchestration/{sessionId}/signout/response → { ok, status: "ended" }
+```
+
+**태스크 상태 전이**
+```
+pending → in_progress → completed
+           (task/start)  (task/complete)
 ```
 
 ---
 
 ## 미래차 (Future Vehicle) 토픽
 
-> ⚠️ **TODO: 발행 시점 향후 논의 필요**
->
-> 현재 구현은 페르소나 생성 완료 시 플랜을 발행하도록 임시 처리되어 있으나,
-> **실제 발행 시점은 아직 확정되지 않았습니다.** 미래차 공간 진입 시점, CCTV 감지 시점 등
-> 다양한 트리거 후보가 있으며, 관련 팀 협의 후 확정 예정입니다.
+> **발행 시점:** 페르소나 생성(로그인) 완료 시 서버가 자동 발행. 어드민이 사용자 상세 페이지에서 수동 발행도 가능 (`POST /admin/future-car/publish`).
 
 ### 서버 → 미래차
 
