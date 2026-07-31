@@ -467,7 +467,14 @@
 
 **Topic:** `orchestration/{sessionId}/dashboard`
 > Retained. 페르소나 생성 완료 시 서버가 자동 발행.
-> 태스크는 사용자 페르소나 기준으로 필터링되어 발행된다. `persona_id`가 없는(공통) 태스크와 사용자 페르소나 전용 태스크만 포함된다.
+> 태스크는 전체가 아니라 **LLM이 선택한 장소당 N개만** 포함된다 (N = 어드민 앱 설정 `tasks_per_location`, 기본값 3).
+>
+> **LLM 선택 기준:**
+> - 페르소나 이름·summary
+> - `users.description` — CCTV 등 외부 시스템이 기록한 사용자 관찰 정보
+> - 동일 profile + persona 페어의 이전 세션 태스크 완료 이력 (미완료 태스크 우선)
+>
+> LLM 실패 시 미완료 우선 → `display_order` 순 rule-based로 fallback.
 
 **Payload**
 
