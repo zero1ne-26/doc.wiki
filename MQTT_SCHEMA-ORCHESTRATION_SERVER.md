@@ -82,7 +82,7 @@
 | `orchestration/{sessionId}/me` | S→C | 1 | O | 페르소나 카드 표시 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
 | `orchestration/{sessionId}/task/report` | S→C | 1 | X | 전체 태스크 완료 시 자동 발행되는 리포트 |
-| `orchestration/{sessionId}/point` | S→C | 1 | X | 포인트 잔액 실시간 업데이트 (구매 완료 등) |
+| `orchestration/{sessionId}/point` | S→C | 1 | O | 포인트 잔액 실시간 업데이트 (구매 완료 등) |
 | `orchestration/{sessionId}/store/owned` | S→C | 1 | O | 보유 상품 ID 목록 (로그인 시 + 구매 후 자동 발행) |
 | `orchestration/persona/list` | S→C | 1 | O | 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) |
 | `orchestration/persona/response` | S→C | 1 | X | 페르소나 조회 요청 응답 |
@@ -119,7 +119,7 @@
 | 토픽 | Retained | 설명 |
 |------|----------|------|
 | `orchestration/{deviceInternalId}/create-persona/response` | X | 성공/실패 응답 (session_id 포함) |
-| `orchestration/{sessionId}/point` | X | 초기 포인트 1,000pt 지급 |
+| `orchestration/{sessionId}/point` | O | 초기 포인트 1,000pt 지급 |
 | `orchestration/{sessionId}/me` | O | 페르소나 카드 (아바타 이미지 등) |
 | `orchestration/{sessionId}/dashboard` | O | 장소·태스크 목록 (pending 상태로 초기화) |
 | `orchestration/{sessionId}/store/owned` | O | 보유 상품 목록 (초기 빈 배열) |
@@ -263,7 +263,7 @@
 | 토픽 | Retained | 조건 | 설명 |
 |------|----------|------|------|
 | `orchestration/{sessionId}/dashboard` | O | 항상 | 완료 상태 반영된 장소·태스크 목록 갱신 |
-| `orchestration/{sessionId}/point` | X | 항상 | 포인트 잔액 업데이트 (+task_complete_point pt) |
+| `orchestration/{sessionId}/point` | O | 항상 | 포인트 잔액 업데이트 (+task_complete_point pt) |
 | `orchestration/{sessionId}/task/report` | X | 전체 태스크 완료 시에만 | LLM 생성 하루 요약 리포트 |
 
 ---
@@ -310,7 +310,7 @@
 
 | 토픽 | Retained | 설명 |
 |------|----------|------|
-| `orchestration/{sessionId}/point` | X | 차감 후 남은 포인트 잔액 |
+| `orchestration/{sessionId}/point` | O | 차감 후 남은 포인트 잔액 |
 | `orchestration/{sessionId}/store/owned` | O | 구매 후 갱신된 보유 상품 ID 목록 |
 
 ---
@@ -813,7 +813,7 @@
 ### 14. 포인트 잔액 업데이트
 
 **Topic:** `orchestration/{sessionId}/point`
-> 스토어 구매 완료 후 발행. 향후 포인트가 변동되는 모든 이벤트(태스크 완료 지급 등)에서도 이 토픽으로 통합 발행.
+> Retained. 스토어 구매 완료 후 발행. 향후 포인트가 변동되는 모든 이벤트(태스크 완료 지급 등)에서도 이 토픽으로 통합 발행.
 
 **성공 Payload**
 
@@ -1005,7 +1005,7 @@ Content-Type: multipart/form-data
 | 항목 | 내용 |
 |------|------|
 | QoS | 모든 토픽 QoS 1 |
-| Retained | `orchestration/persona/list`, `orchestration/profiles/list`, `orchestration/persona-question/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned` |
+| Retained | `orchestration/persona/list`, `orchestration/profiles/list`, `orchestration/persona-question/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned`, `orchestration/{sessionId}/point` |
 | 세션 종료 시 | `orchestration/{sessionId}/me`에 빈 페이로드로 retained 삭제 |
 | MQTT 브로커 | 기본 `tcp://127.0.0.1:1883` |
 | 구독 패턴 | `orchestration/#` |
