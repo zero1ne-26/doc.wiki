@@ -4,19 +4,19 @@
 
 ```mermaid
 architecture-beta
-    group infra(cloud)[OC 인프라]
+    group infra(cloud)[Infra]
 
-    service mqtt(server)[Mosquitto MQTT 브로커] in infra
-    service oc(server)[OC-SERVER Orchestrator] in infra
+    service mqtt(server)[MQTT] in infra
+    service oc(server)[OC-SERVER] in infra
     service db(database)[DB] in infra
-    service ha(server)[Home Assistant] in infra
-    service frigate(server)[Frigate CCTV] in infra
+    service ha(server)[HomeAssistant] in infra
+    service frigate(server)[Frigate] in infra
 
-    group edge(internet)[현장 디바이스]
+    group edge(internet)[Edge]
 
-    service tablet(server)[태블릿] in edge
+    service tablet(server)[Tablet] in edge
     service spot(server)[SPOT] in edge
-    service arm(server)[로봇팔] in edge
+    service arm(server)[RobotArm] in edge
 
     tablet:R -- L:mqtt
     mqtt:R -- L:oc
