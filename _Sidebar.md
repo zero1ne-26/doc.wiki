@@ -23,5 +23,8 @@
 - [개발 일정·할 일 점검표 (단계별 진행 점검)](DEV_PLAN)
 - [로봇 Adapter 개발 온보딩 (HA·MQTT 계정 등록, 토픽 적용, 테스트 송수신, 상태 확인)](ROBOT_ADAPTER_ONBOARDING)
 
+### 시퀀스 다이어그램
+- [SPOT · 로봇팔 연동 흐름](sequence)
+
 ### 팀
 - [전체 구성도](organization-chart)
