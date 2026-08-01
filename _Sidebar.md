@@ -1,5 +1,6 @@
 ### 설계 문서
-1. [시스템 설계](SYSTEM_DESIGN)
+1. [시스템 아키텍처](ARCHITECTURE)
+2. [시스템 설계](SYSTEM_DESIGN)
 2. [OSS 통합](OSS_INTEGRATION)
 3. [서비스](SERVICES)
 4. [MQTT 스키마](MQTT_SCHEMA)
