@@ -491,7 +491,6 @@
         {
           "id": "019670ab-0010-7010-c010-001000100010",
           "location_id": "019670ab-0001-7001-c001-000100010001",
-          "icon": "📋",
           "title": "방문증 수령",
           "description": "1층 안내 데스크에서 방문증을 수령하세요",
           "scheduled_time": "09:30",
@@ -522,7 +521,6 @@
 | `locations[].visit_order` | integer | 사용자별 랜덤 방문 순서 |
 | `locations[].tasks[].id` | string | 태스크 ID (UUID v7) |
 | `locations[].tasks[].location_id` | string | 장소 ID (UUID v7) |
-| `locations[].tasks[].icon` | string | 태스크 아이콘 (이모지, 빈 문자열이면 없음) |
 | `locations[].tasks[].title` | string | 태스크 제목 |
 | `locations[].tasks[].description` | string | 태스크 설명 |
 | `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열) |
