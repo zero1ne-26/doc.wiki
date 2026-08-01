@@ -120,8 +120,9 @@
 |------|----------|------|
 | `orchestration/{deviceInternalId}/create-persona/response` | X | 성공/실패 응답 (session_id 포함) |
 | `orchestration/{sessionId}/point` | O | 초기 포인트 1,000pt 지급 |
+| `orchestration/{sessionId}/event` | X | 활성 이벤트가 있을 때만 — 장소별 태스크 선택 전에 LLM이 세션에 어울리는 이벤트 1개를 자동 선택해 팝업 발행 |
 | `orchestration/{sessionId}/me` | O | 페르소나 카드 (아바타 이미지 등) |
-| `orchestration/{sessionId}/dashboard` | O | 장소·태스크 목록 (pending 상태로 초기화) |
+| `orchestration/{sessionId}/dashboard` | O | 장소·태스크 목록 (pending 상태로 초기화) — 선택된 이벤트의 설명이 태스크 선택 LLM 컨텍스트로 반영됨 |
 | `orchestration/{sessionId}/store/owned` | O | 보유 상품 목록 (초기 빈 배열) |
 | `orchestration/{sessionId}/future-car/request` | X | 미래차 플랜 (`type: "plan"`) — 활성 플랜이 있을 때만 |
 
@@ -474,6 +475,10 @@
 > - 페르소나 이름·summary
 > - `users.description` — CCTV 등 외부 시스템이 기록한 사용자 관찰 정보
 > - 동일 profile + persona 페어의 이전 세션 태스크 완료 이력 (미완료 태스크 우선)
+> - **세션 생성 시 먼저 선택된 이벤트의 `description`** — 장소별 태스크 선택보다
+>   앞서 [이벤트 팝업](#7-이벤트-팝업)에서 이벤트 1개를 자동 선택하고, 그
+>   description을 태스크 선택 프롬프트의 `{{event_note}}`로 전달해 이벤트와
+>   연관된 태스크가 뽑히도록 한다.
 >
 > LLM 실패 시 미완료 우선 → `display_order` 순 rule-based로 fallback.
 
@@ -565,42 +570,61 @@
 ### 7. 이벤트 팝업
 
 **Topic:** `orchestration/{sessionId}/event`
-> 어드민이 `POST /admin/events/:id/publish`로 발행.
+> 어드민이 `POST /admin/events/:id/publish`로 수동 발행하거나, 세션 생성(`create-persona`) 시
+> 서버가 LLM으로 이벤트 1개를 자동 선택해 발행한다 (돌발/일반 구분 없이 활성 이벤트 전체가 후보).
 
-**Payload (choice 타입)**
+**Payload (choice 타입, 디바이스 매핑 있음)**
 
 ```json
 {
   "event_id": "019670ab-0005-7005-d005-000500050005",
   "title": "점심 메뉴를 선택하세요",
   "type": "choice",
+  "category": "normal",
   "image_url": "https://example.com/lunch.png",
   "options": [
     { "id": "019670ab-0011-7011-f011-001100110011", "label": "한식" },
     { "id": "019670ab-0022-7022-a022-002200220022", "label": "양식" }
-  ]
+  ],
+  "device": {
+    "id": "019670ab-dddd-7eee-f003-ff4455667788",
+    "name": "안내 로봇 1호",
+    "image_url": "https://example.com/robot.png",
+    "icon_url": "https://example.com/robot-icon.png"
+  }
 }
 ```
 
-**Payload (confirm 타입)**
+**Payload (confirm 타입, 돌발 이벤트)**
 
 ```json
 {
   "event_id": "019670ab-0006-7006-e006-000600060006",
   "title": "오후 일정을 확인하셨나요?",
-  "type": "confirm"
+  "type": "confirm",
+  "category": "sudden"
 }
 ```
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
-| `event_id` | integer | 이벤트 ID |
+| `event_id` | string | 이벤트 ID (UUID v7) |
 | `title` | string | 팝업 제목 |
 | `type` | string | `choice` (선택지 포함) 또는 `confirm` (확인 버튼만) |
+| `category` | string | `sudden` (돌발) 또는 `normal` (일반) |
 | `image_url` | string | 이미지 URL (선택 사항) |
 | `options` | array | 선택지 목록 (`choice` 타입만 포함) |
-| `options[].id` | integer | 선택지 ID |
+| `options[].id` | string | 선택지 ID |
 | `options[].label` | string | 선택지 라벨 |
+| `device` | object\|null | 매핑된 로봇/디바이스 정보 (없으면 필드 생략) |
+| `device.id` | string | 디바이스 ID |
+| `device.name` | string | 디바이스명 |
+| `device.image_url` | string | 메인 이미지 URL |
+| `device.icon_url` | string | 아이콘 이미지 URL |
+
+어드민 백오피스에서 관리하는 필드 중 `description`(LLM 참고용 상세 설명)은
+세션 생성 시 자동 이벤트 선택과 이후 태스크 선택 LLM 프롬프트({{event_note}})의
+컨텍스트로만 쓰이며, 이 팝업 payload에는 포함되지 않는다.
 
 ---
 
@@ -1032,38 +1056,43 @@ Content-Type: multipart/form-data
 ── 로그인 직후 서버가 자동 발행 ────────────────────────────────────────────
 7.  수신: orchestration/{sessionId}/point
           → 초기 포인트 지급 (app_settings: initial_point_balance, 기본 1,000pt)
-8.  수신: orchestration/{sessionId}/me
+8.  수신: orchestration/{sessionId}/event
+          → 활성 이벤트가 있을 때만 — LLM이 세션에 어울리는 이벤트 1개를 자동
+            선택해 팝업 발행 (app_settings: event_selection_prompt).
+            돌발/일반 구분 없이 활성 이벤트 전체가 후보이며, 선택된 이벤트의
+            description은 아래 dashboard 태스크 선택 시 {{event_note}} 컨텍스트로 사용됨
+9.  수신: orchestration/{sessionId}/me
           → 페르소나 카드 (retained)
-9.  수신: orchestration/{sessionId}/dashboard
+10. 수신: orchestration/{sessionId}/dashboard
           → 장소·태스크 목록 (retained)
           ※ LLM이 장소당 N개 선택 (app_settings: tasks_per_location, 기본 3개)
-          ※ 사용자의 persona, profile 이력, users.description 기반 분석
-10. 수신: orchestration/{sessionId}/store/owned
+          ※ 사용자의 persona, profile 이력, users.description, 8단계에서 선택된 이벤트 description 기반 분석
+11. 수신: orchestration/{sessionId}/store/owned
           → 보유 상품 목록 (retained, 초기 빈 배열)
-11. 수신: orchestration/{sessionId}/future-car/request
+12. 수신: orchestration/{sessionId}/future-car/request
           → 미래차 플랜 (type: "plan") — 활성 플랜 존재 시에만
 
 ── 세션 중 (반복) ──────────────────────────────────────────────────────────
-12. 발행: orchestration/{sessionId}/task/start
+13. 발행: orchestration/{sessionId}/task/start
     수신: orchestration/{sessionId}/task/start/response → { ok, status: "in_progress" }
     수신: orchestration/{sessionId}/dashboard           → 상태 갱신 (retained)
 
-13. 발행: orchestration/{sessionId}/task/complete
+14. 발행: orchestration/{sessionId}/task/complete
     수신: orchestration/{sessionId}/dashboard  → 완료 상태 반영 (retained)
     수신: orchestration/{sessionId}/point      → +포인트 (app_settings: task_complete_point, 기본 100pt)
 
-14. 발행: orchestration/{sessionId}/ai/request  → type=text or voice
+15. 발행: orchestration/{sessionId}/ai/request  → type=text or voice
     수신: orchestration/{sessionId}/ai/response       → AI 응답
     수신: orchestration/{sessionId}/ai/suggestions    → 후속 제안 2개 (자동)
 
-15. 발행: orchestration/{sessionId}/store/purchase
+16. 발행: orchestration/{sessionId}/store/purchase
     수신: orchestration/{sessionId}/point        → 차감 후 잔액
     수신: orchestration/{sessionId}/store/owned  → 보유 목록 갱신 (retained)
 
 ── 세션 종료 ───────────────────────────────────────────────────────────────
-16. 수신: orchestration/{sessionId}/task/report
+17. 수신: orchestration/{sessionId}/task/report
           → 전체 태스크 완료 시 서버 자동 발행 (LLM 하루 요약 포함)
-17. 발행: orchestration/{sessionId}/signout
+18. 발행: orchestration/{sessionId}/signout
     수신: orchestration/{sessionId}/signout/response → { ok, status: "ended" }
 ```
 
