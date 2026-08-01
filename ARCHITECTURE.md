@@ -7,7 +7,7 @@ architecture-beta
     group infra(cloud)[Infra]
 
     service mqtt(server)[MQTT] in infra
-    service oc(server)[OC-SERVER] in infra
+    service oc(server)[OCSERVER] in infra
     service db(database)[DB] in infra
     service ha(server)[HomeAssistant] in infra
     service frigate(server)[Frigate] in infra
