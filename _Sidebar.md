@@ -1,9 +1,9 @@
 ### 설계 문서
 1. [시스템 아키텍처](ARCHITECTURE)
 2. [시스템 설계](SYSTEM_DESIGN)
-2. [OSS 통합](OSS_INTEGRATION)
-3. [서비스](SERVICES)
-4. [MQTT 스키마](MQTT_SCHEMA)
+3. [OSS 통합](OSS_INTEGRATION)
+4. [서비스](SERVICES)
+5. [MQTT 스키마](MQTT_SCHEMA)
    - [SPOT 제어](MQTT_SCHEMA-SPOT)
    - [반려로봇 제어](MQTT_SCHEMA-COMPANION_ROBOT)
    - [로봇팔](MQTT_SCHEMA-ROBOT_ARM)
@@ -11,10 +11,10 @@
    - [Future Car](MQTT_SCHEMA-FUTURE_CAR)
    - [Hub](MQTT_SCHEMA-HUB)
    - [Vision](MQTT_SCHEMA-VISION)
-5. [배포](DEPLOYMENT)
+6. [배포](DEPLOYMENT)
    - [오케스트레이션 서버 k8s 배포](ORCHESTRATION_K8S_DEPLOYMENT)
-6. [개발](DEVELOPMENT)
-7. [운영](OPERATIONS)
+7. [개발](DEVELOPMENT)
+8. [운영](OPERATIONS)
 
 ### 기획
 - [데이터 목록 정의](PLANNING)
@@ -25,6 +25,7 @@
 - [Mac Studio 로컬 LLM + Claude Opus 하이브리드 라우팅 전략](LOCAL_LLM_HYBRID_ROUTING)
 - [개발 일정·할 일 점검표 (단계별 진행 점검)](DEV_PLAN)
 - [로봇 Adapter 개발 온보딩 (HA·MQTT 계정 등록, 토픽 적용, 테스트 송수신, 상태 확인)](ROBOT_ADAPTER_ONBOARDING)
+- [LG ThinQ 가전 연동 (HA 통합 · REST 데이터 취득 · 제어)](LG_THINQ_INTEGRATION)
 
 ### 시퀀스 다이어그램
 - [SPOT · 로봇팔 연동 흐름](sequence)
