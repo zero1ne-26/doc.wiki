@@ -509,6 +509,13 @@
             "name": "안내 로봇 1호",
             "image_url": "https://example.com/robot.png",
             "icon_url": "https://example.com/robot-icon.png"
+          },
+          "required_product": {
+            "id": "019670ab-9999-7888-b777-666655554444",
+            "title": "프리미엄 안내 패키지",
+            "image_url": "https://example.com/product.png",
+            "point_price": 500,
+            "owned": false
           }
         }
       ]
@@ -539,6 +546,17 @@
 | `locations[].tasks[].device.name` | string | 디바이스명 |
 | `locations[].tasks[].device.image_url` | string | 메인 이미지 URL |
 | `locations[].tasks[].device.icon_url` | string | 아이콘 이미지 URL |
+| `locations[].tasks[].required_product` | object\|null | 프리미엄 버전에 필요한 상품 (없으면 필드 생략 = 항상 기본 버전) |
+| `locations[].tasks[].required_product.id` | string | 상품 ID (UUID v7, `store_products.id`) |
+| `locations[].tasks[].required_product.title` | string | 상품명 |
+| `locations[].tasks[].required_product.image_url` | string | 상품 이미지 URL |
+| `locations[].tasks[].required_product.point_price` | integer | 포인트 가격 |
+| `locations[].tasks[].required_product.owned` | boolean | 이 세션이 해당 상품을 보유(구매)했는지 — true면 프리미엄, false면 기본 버전으로 표시할지는 클라이언트가 결정 |
+
+> 상품 지정과 프리미엄/기본 콘텐츠 분기는 백오피스 태스크 관리에서 설정한다.
+> 서버는 태스크 콘텐츠(title/description/attach_url 등)를 이중화하지 않고
+> `required_product.owned` 플래그만 내려주며, 실제 프리미엄/기본 UX 차이는
+> 클라이언트가 이 플래그를 보고 렌더링한다.
 
 > 태스크 원본(`tasks`) 테이블에는 `persona_id`(integer, nullable, `NULL = 공통(전체 페르소나)`) 컬럼이 있다.
 > 이 값은 필터링에만 쓰이며 위 payload 자체에는 포함되지 않는다 — `persona_id`가 `NULL`이거나
