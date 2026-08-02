@@ -23,18 +23,18 @@
    3. [AI 채팅 응답](#3-ai-채팅-응답)
    4. [AI 답변 제안](#4-ai-답변-제안-suggestions)
    5. [FE 내부 요약 응답](#5-fe-내부-요약-응답)
-   5. [대시보드 (장소·태스크 목록)](#5-대시보드-장소태스크-목록)
-   6. [페르소나 카드 표시](#6-페르소나-카드-표시)
-   7. [이벤트 팝업](#7-이벤트-팝업)
-   8. [태스크 완료 리포트](#8-태스크-완료-리포트)
-   9. [페르소나 전체 목록 스냅샷](#9-페르소나-전체-목록-스냅샷)
-   10. [페르소나 조회 응답](#10-페르소나-조회-응답)
-   11. [페르소나 질문 스텝 목록 스냅샷](#11-페르소나-질문-스텝-목록-스냅샷)
-   12. [프로필 전체 목록 스냅샷](#12-프로필-전체-목록-스냅샷)
-   13. [스토어 상품 목록 스냅샷](#13-스토어-상품-목록-스냅샷)
-   14. [포인트 잔액 업데이트](#14-포인트-잔액-업데이트)
-   15. [보유 상품 목록](#15-보유-상품-목록)
-   16. [디바이스 전체 목록 스냅샷](#16-디바이스-전체-목록-스냅샷)
+   6. [대시보드 장소·태스크 목록](#6-대시보드-장소태스크-목록)
+   7. [페르소나 카드 표시](#7-페르소나-카드-표시)
+   8. [이벤트 팝업](#8-이벤트-팝업)
+   9. [태스크 완료 리포트](#9-태스크-완료-리포트)
+   10. [페르소나 전체 목록 스냅샷](#10-페르소나-전체-목록-스냅샷)
+   11. [페르소나 조회 응답](#11-페르소나-조회-응답)
+   12. [페르소나 질문 스텝 목록 스냅샷](#12-페르소나-질문-스텝-목록-스냅샷)
+   13. [프로필 전체 목록 스냅샷](#13-프로필-전체-목록-스냅샷)
+   14. [스토어 상품 목록 스냅샷](#14-스토어-상품-목록-스냅샷)
+   15. [포인트 잔액 업데이트](#15-포인트-잔액-업데이트)
+   16. [보유 상품 목록](#16-보유-상품-목록)
+   17. [디바이스 전체 목록 스냅샷](#17-디바이스-전체-목록-스냅샷)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -465,7 +465,7 @@
 
 ---
 
-### 6. 대시보드 (장소·태스크 목록)
+### 6. 대시보드 장소·태스크 목록
 
 **Topic:** `orchestration/{sessionId}/dashboard`
 > Retained. 페르소나 생성 완료 시 서버가 자동 발행.
@@ -476,7 +476,7 @@
 > - `users.description` — CCTV 등 외부 시스템이 기록한 사용자 관찰 정보
 > - 동일 profile + persona 페어의 이전 세션 태스크 완료 이력 (미완료 태스크 우선)
 > - **세션 생성 시 먼저 선택된 이벤트의 `description`** — 장소별 태스크 선택보다
->   앞서 [이벤트 팝업](#7-이벤트-팝업)에서 이벤트 1개를 자동 선택하고, 그
+>   앞서 [이벤트 팝업](#8-이벤트-팝업)에서 이벤트 1개를 자동 선택하고, 그
 >   description을 태스크 선택 프롬프트의 `{{event_note}}`로 전달해 이벤트와
 >   연관된 태스크가 뽑히도록 한다.
 >
@@ -510,13 +510,20 @@
             "image_url": "https://example.com/robot.png",
             "icon_url": "https://example.com/robot-icon.png"
           },
-          "required_product": {
-            "id": "019670ab-9999-7888-b777-666655554444",
-            "title": "프리미엄 안내 패키지",
-            "image_url": "https://example.com/product.png",
-            "point_price": 500,
-            "owned": false
-          }
+          "options": [
+            { "id": "019670ab-aaaa-7bbb-c001-000100010001", "label": "기본으로 진행" },
+            {
+              "id": "019670ab-aaaa-7bbb-c002-000100010002",
+              "label": "프리미엄 안내 패키지로 진행",
+              "required_product": {
+                "id": "019670ab-9999-7888-b777-666655554444",
+                "title": "프리미엄 안내 패키지",
+                "image_url": "https://example.com/product.png",
+                "point_price": 500,
+                "owned": false
+              }
+            }
+          ]
         }
       ]
     }
@@ -546,17 +553,21 @@
 | `locations[].tasks[].device.name` | string | 디바이스명 |
 | `locations[].tasks[].device.image_url` | string | 메인 이미지 URL |
 | `locations[].tasks[].device.icon_url` | string | 아이콘 이미지 URL |
-| `locations[].tasks[].required_product` | object\|null | 프리미엄 버전에 필요한 상품 (없으면 필드 생략 = 항상 기본 버전) |
-| `locations[].tasks[].required_product.id` | string | 상품 ID (UUID v7, `store_products.id`) |
-| `locations[].tasks[].required_product.title` | string | 상품명 |
-| `locations[].tasks[].required_product.image_url` | string | 상품 이미지 URL |
-| `locations[].tasks[].required_product.point_price` | integer | 포인트 가격 |
-| `locations[].tasks[].required_product.owned` | boolean | 이 세션이 해당 상품을 보유(구매)했는지 — true면 프리미엄, false면 기본 버전으로 표시할지는 클라이언트가 결정 |
+| `locations[].tasks[].options` | array | 선택지 목록 (없으면 필드 생략 = 선택지 없는 일반 태스크) |
+| `locations[].tasks[].options[].id` | string | 선택지 ID (UUID v7) |
+| `locations[].tasks[].options[].label` | string | 선택지 문구 |
+| `locations[].tasks[].options[].required_product` | object\|null | 이 선택지를 프리미엄으로 쓰기 위해 필요한 상품 (없으면 필드 생략 = 기본/무료 선택지) |
+| `locations[].tasks[].options[].required_product.id` | string | 상품 ID (UUID v7, `store_products.id`) |
+| `locations[].tasks[].options[].required_product.title` | string | 상품명 |
+| `locations[].tasks[].options[].required_product.image_url` | string | 상품 이미지 URL |
+| `locations[].tasks[].options[].required_product.point_price` | integer | 포인트 가격 |
+| `locations[].tasks[].options[].required_product.owned` | boolean | 이 세션이 해당 상품을 보유(구매)했는지 |
 
-> 상품 지정과 프리미엄/기본 콘텐츠 분기는 백오피스 태스크 관리에서 설정한다.
-> 서버는 태스크 콘텐츠(title/description/attach_url 등)를 이중화하지 않고
-> `required_product.owned` 플래그만 내려주며, 실제 프리미엄/기본 UX 차이는
-> 클라이언트가 이 플래그를 보고 렌더링한다.
+> 태스크는 여러 개의 선택지를 가질 수 있고(없을 수도 있음), 각 선택지마다
+> 문구(label)와 선택적으로 필요한 상품을 백오피스 태스크 상세 화면에서 지정한다.
+> 서버는 태스크 콘텐츠(title/description/attach_url 등) 자체는 이중화하지 않고
+> 선택지별 `required_product.owned` 플래그만 내려주며, 실제 기본/프리미엄 선택지를
+> 어떻게 다르게 보여줄지는 클라이언트가 이 플래그를 보고 렌더링한다.
 
 > 태스크 원본(`tasks`) 테이블에는 `persona_id`(integer, nullable, `NULL = 공통(전체 페르소나)`) 컬럼이 있다.
 > 이 값은 필터링에만 쓰이며 위 payload 자체에는 포함되지 않는다 — `persona_id`가 `NULL`이거나
@@ -564,7 +575,7 @@
 
 ---
 
-### 6. 페르소나 카드 표시
+### 7. 페르소나 카드 표시
 
 **Topic:** `orchestration/{sessionId}/me`
 > Retained. 페르소나 생성 완료 시 자동 발행. 세션 종료 시 빈 페이로드로 retained 삭제.
@@ -585,13 +596,13 @@
 
 ---
 
-### 7. 이벤트 팝업
+### 8. 이벤트 팝업
 
 **Topic:** `orchestration/{sessionId}/event`
 > 어드민이 `POST /admin/events/:id/publish`로 수동 발행하거나, 세션 생성(`create-persona`) 시
 > 서버가 LLM으로 이벤트 1개를 자동 선택해 발행한다 (돌발/일반 구분 없이 활성 이벤트 전체가 후보).
 
-**Payload (choice 타입, 디바이스 매핑 있음)**
+**Payload (choice 타입, 선택지별 프리미엄 상품 + 디바이스 매핑 있음)**
 
 ```json
 {
@@ -602,7 +613,17 @@
   "image_url": "https://example.com/lunch.png",
   "options": [
     { "id": "019670ab-0011-7011-f011-001100110011", "label": "한식" },
-    { "id": "019670ab-0022-7022-a022-002200220022", "label": "양식" }
+    {
+      "id": "019670ab-0022-7022-a022-002200220022",
+      "label": "프리미엄 오마카세",
+      "required_product": {
+        "id": "019670ab-9999-7888-b777-666655554444",
+        "title": "프리미엄 식사 패키지",
+        "image_url": "https://example.com/product.png",
+        "point_price": 800,
+        "owned": false
+      }
+    }
   ],
   "device": {
     "id": "019670ab-dddd-7eee-f003-ff4455667788",
@@ -631,9 +652,15 @@
 | `type` | string | `choice` (선택지 포함) 또는 `confirm` (확인 버튼만) |
 | `category` | string | `sudden` (돌발) 또는 `normal` (일반) |
 | `image_url` | string | 이미지 URL (선택 사항) |
-| `options` | array | 선택지 목록 (`choice` 타입만 포함) |
+| `options` | array | 선택지 목록 (`choice` 타입만 포함, 없을 수도 있음) |
 | `options[].id` | string | 선택지 ID |
 | `options[].label` | string | 선택지 라벨 |
+| `options[].required_product` | object\|null | 이 선택지를 프리미엄으로 쓰기 위해 필요한 상품 (없으면 필드 생략 = 기본/무료 선택지) |
+| `options[].required_product.id` | string | 상품 ID (UUID v7, `store_products.id`) |
+| `options[].required_product.title` | string | 상품명 |
+| `options[].required_product.image_url` | string | 상품 이미지 URL |
+| `options[].required_product.point_price` | integer | 포인트 가격 |
+| `options[].required_product.owned` | boolean | 이 세션이 해당 상품을 보유(구매)했는지 |
 | `device` | object\|null | 매핑된 로봇/디바이스 정보 (없으면 필드 생략) |
 | `device.id` | string | 디바이스 ID |
 | `device.name` | string | 디바이스명 |
@@ -646,7 +673,7 @@
 
 ---
 
-### 8. 태스크 완료 리포트
+### 9. 태스크 완료 리포트
 
 **Topic:** `orchestration/{sessionId}/task/report`
 > 전체 태스크 완료 시 서버가 자동 발행 (LLM 요약 포함).
@@ -684,7 +711,7 @@
 
 ---
 
-### 9. 페르소나 전체 목록 스냅샷
+### 10. 페르소나 전체 목록 스냅샷
 
 **Topic:** `orchestration/persona/list`
 > Retained. 서버 시작 시 자동 발행. 구독 즉시 최신 목록 수신.
@@ -706,7 +733,7 @@
 
 ---
 
-### 10. 페르소나 조회 응답
+### 11. 페르소나 조회 응답
 
 **Topic:** `orchestration/persona/response`
 > `orchestration/persona/query` 요청에 대한 응답.
@@ -735,7 +762,7 @@
 
 ---
 
-### 11. 페르소나 질문 스텝 목록 스냅샷
+### 12. 페르소나 질문 스텝 목록 스냅샷
 
 **Topic:** `orchestration/persona-question/list`
 > Retained. 서버 시작 시 자동 발행. 페르소나 선택 UI 초기화 시 구독 권장.
@@ -784,7 +811,7 @@
 
 ---
 
-### 12. 프로필 전체 목록 스냅샷
+### 13. 프로필 전체 목록 스냅샷
 
 **Topic:** `orchestration/profiles/list`
 > Retained. 서버 시작 시 자동 발행.
@@ -805,7 +832,7 @@
 
 ---
 
-### 13. 스토어 상품 목록 스냅샷
+### 14. 스토어 상품 목록 스냅샷
 
 **Topic:** `orchestration/store/list`
 > Retained. 서버 시작 시 + 상품/디바이스 변경 시 자동 발행.
@@ -852,7 +879,7 @@
 
 ---
 
-### 14. 포인트 잔액 업데이트
+### 15. 포인트 잔액 업데이트
 
 **Topic:** `orchestration/{sessionId}/point`
 > Retained. 스토어 구매 완료 후 발행. 향후 포인트가 변동되는 모든 이벤트(태스크 완료 지급 등)에서도 이 토픽으로 통합 발행.
@@ -883,7 +910,7 @@
 
 ---
 
-### 15. 보유 상품 목록
+### 16. 보유 상품 목록
 
 **Topic:** `orchestration/{sessionId}/store/owned`
 > Retained. 로그인(페르소나 생성) 시 + 구매 완료 후 서버가 자동 발행.
@@ -908,7 +935,7 @@
 
 ---
 
-### 16. 디바이스 전체 목록 스냅샷
+### 17. 디바이스 전체 목록 스냅샷
 
 **Topic:** `orchestration/devices/list`
 > Retained. 서버 시작 시 + 디바이스 생성·수정·삭제 시 자동 발행.
