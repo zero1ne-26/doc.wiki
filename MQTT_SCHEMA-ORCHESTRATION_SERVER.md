@@ -35,6 +35,7 @@
    15. [포인트 잔액 업데이트](#15-포인트-잔액-업데이트)
    16. [보유 상품 목록](#16-보유-상품-목록)
    17. [디바이스 전체 목록 스냅샷](#17-디바이스-전체-목록-스냅샷)
+   18. [현재 위치 (Vision 연동)](#18-현재-위치-vision-연동)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -980,6 +981,43 @@
 
 ---
 
+### 18. 현재 위치 (Vision 연동)
+
+**Topic:** `orchestration/{sessionId}/position`
+> Retained. Vision(카메라 트래킹) 서비스가 발행하는 `vision/position/person`을
+> 서버가 수신해, 좌표에 담긴 `zone_id`를 백오피스에서 매핑해 둔 장소(`locations.zone_id`)로
+> 재가공한 뒤 세션 전용 토픽으로 재발행한다. 자세한 내용은
+> [Vision 연동 토픽](#vision-연동-토픽) 섹션 참고.
+
+**Payload**
+
+```json
+{
+  "timestamp": "2026-08-03T13:36:23.123Z",
+  "x": 100.0,
+  "y": 100.0,
+  "zone_id": "home",
+  "location": {
+    "id": "019670ab-0001-7001-c001-000100010001",
+    "name": "집",
+    "icon": "home"
+  }
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `timestamp` | string | UTC ISO8601 (예: `2026-08-03T13:36:23.123Z`) — Vision이 보낸 Unix epoch 초를 변환 |
+| `x` | number | 월드 좌표 X (cm) |
+| `y` | number | 월드 좌표 Y (cm) |
+| `zone_id` | string | Vision zone_id (`vehicle`/`park`/`home`/`mart`/`cafe`) |
+| `location` | object \| 생략 | `zone_id`에 매핑된 장소 — 매핑된 장소가 없으면 필드 자체가 생략됨 |
+| `location.id` | string | 장소 ID (UUID v7) |
+| `location.name` | string | 장소명 |
+| `location.icon` | string | 장소 아이콘 |
+
+---
+
 ## 관련 REST API
 
 ### 1. 음성 파일 업로드
@@ -1245,6 +1283,7 @@ pending → in_progress → completed
 - [ ] **플랜 발행 시점 확정** — 현재 임시로 페르소나 생성 시 발행 중. 실제 시점(차량 공간 진입, CCTV 감지 등) 협의 필요
 - [ ] **`enter` 발행 주체 확정** — tablet / oc-server / CCTV 중 어디서 발행할지 미결
 - [ ] **`future-vehicle/response` 페이로드 포맷 확정** — 미래차 팀과 응답 스펙 협의 필요
+- [ ] **플랜 없을 때 동작 정의** — 해당 페르소나에 연결된 플랜이 없을 때 서버 동작 정책 확정
 
 ---
 
@@ -1307,6 +1346,10 @@ pending → in_progress → completed
 재발행한다. 매핑된 장소가 없으면(zone_id가 어느 장소에도 지정되지 않음)
 `location` 필드는 생략된다.
 
+> 여러 장소가 같은 `zone_id`를 공유할 수 있다 (예: "집-아침"/"집-저녁" 모두
+> `zone_id="home"`). 이 경우 활성(`is_active=1`) 장소 중 `display_order`가
+> 가장 앞선 하나가 매핑 결과로 내려간다.
+
 | Topic | 방향 | QoS | Retained | 설명 |
 |-------|------|-----|----------|------|
 | `orchestration/{sessionId}/position` | S→C | 1 | O | 현재 위치 (zone_id + 매핑된 장소) |
@@ -1315,7 +1358,7 @@ pending → in_progress → completed
 
 ```json
 {
-  "timestamp": 1690000000.123,
+  "timestamp": "2026-08-03T13:36:23.123Z",
   "x": 100.0,
   "y": 100.0,
   "zone_id": "home",
@@ -1331,7 +1374,7 @@ pending → in_progress → completed
 
 ```json
 {
-  "timestamp": 1690000000.123,
+  "timestamp": "2026-08-03T13:36:23.123Z",
   "x": 100.0,
   "y": 100.0,
   "zone_id": "cafe"
@@ -1340,7 +1383,7 @@ pending → in_progress → completed
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
-| `timestamp` | number | Unix epoch 초 (소수점 포함) |
+| `timestamp` | string | UTC ISO8601 (예: `2026-08-03T13:36:23.123Z`) — Vision이 보낸 Unix epoch 초를 변환 |
 | `x` | number | 월드 좌표 X (cm) |
 | `y` | number | 월드 좌표 Y (cm) |
 | `zone_id` | string | Vision zone_id |
@@ -1356,8 +1399,8 @@ pending → in_progress → completed
 ### TODO 목록
 
 - [x] ~~zone_id ↔ locations 매핑 확정~~ — 백오피스 장소 관리에서 `zone_id`를
-  직접 지정하는 방식으로 해결 (`locations.zone_id`, 장소당 최대 1개 zone,
-  미지정 zone/장소 허용)
+  직접 지정하는 방식으로 해결 (`locations.zone_id`, 미지정 zone/장소 허용,
+  여러 장소가 같은 zone_id 공유 가능 — 매핑 시 활성 장소 중 display_order가
+  가장 앞선 하나로 결정)
 - [ ] **`vision/position/spot`(로봇) 구독·활용 방안 확정** — 사람 위치와 동일하게
   재발행할지, 다른 용도로 쓸지 미결
-- [ ] **플랜 없을 때 동작 정의** — 해당 페르소나에 연결된 플랜이 없을 때 서버 동작 정책 확정
