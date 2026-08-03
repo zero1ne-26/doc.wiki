@@ -40,6 +40,8 @@
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
 6. [QoS / 기타 설정](#qos--기타-설정)
 7. [비고](#비고)
+8. [미래차 (Future Vehicle) 토픽](#미래차-future-vehicle-토픽)
+9. [Vision 연동 토픽](#vision-연동-토픽)
 
 ---
 
@@ -119,6 +121,7 @@
 | 토픽 | Retained | 설명 |
 |------|----------|------|
 | `orchestration/{deviceInternalId}/create-persona/response` | X | 성공/실패 응답 (session_id 포함) |
+| `vision/session/start` | X | 성공 시에만 — Vision(카메라 트래킹) 서비스에 세션 시작 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 0 |
 | `orchestration/{sessionId}/point` | O | 초기 포인트 1,000pt 지급 |
 | `orchestration/{sessionId}/event` | X | 활성 이벤트가 있을 때만 — 장소별 태스크 선택 전에 LLM이 세션에 어울리는 이벤트 1개를 자동 선택해 팝업 발행 |
 | `orchestration/{sessionId}/me` | O | 페르소나 카드 (아바타 이미지 등) |
@@ -1236,4 +1239,42 @@ pending → in_progress → completed
 - [ ] **플랜 발행 시점 확정** — 현재 임시로 페르소나 생성 시 발행 중. 실제 시점(차량 공간 진입, CCTV 감지 등) 협의 필요
 - [ ] **`enter` 발행 주체 확정** — tablet / oc-server / CCTV 중 어디서 발행할지 미결
 - [ ] **`future-vehicle/response` 페이로드 포맷 확정** — 미래차 팀과 응답 스펙 협의 필요
+
+---
+
+## Vision 연동 토픽
+
+> Vision 팀(카메라 트래킹 서비스)과의 연동. 전체 스키마는 별도 문서
+> [`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고 — 여기서는
+> 오케스트레이션 서버가 실제로 발행/구독하는 부분만 다룬다.
+
+### 서버 → Vision
+
+| Topic | 방향 | QoS | Retained | 설명 |
+|-------|------|-----|----------|------|
+| `vision/session/start` | S→Vision | 0 | X | 페르소나 생성(로그인) 성공 시, `create-persona/response` 발행과 함께 자동 발행 |
+
+**Payload**
+
+```json
+{
+  "session_id": "019670ab-bbbb-7ccc-d002-ee2233445566"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `session_id` | string | 오케스트레이션 서버가 발급한 세션 ID (`create-persona/response`의 `session_id`와 동일) |
+
+### Vision → 서버 (미구현)
+
+`vision/position/person`, `vision/position/spot` — Vision이 발행하는 실시간 좌표 토픽.
+현재 오케스트레이션 서버는 이 두 토픽을 **구독하지 않는다** (미구현).
+
+### TODO 목록
+
+- [ ] **`vision/position/person` / `vision/position/spot` 구독 여부·활용 방안 확정** — 세션의 실시간
+  위치(zone_id)를 어디에 반영할지(예: 사용자 상태, 대시보드 등) 미결
+- [ ] **zone_id ↔ locations 매핑 확정** — Vision의 5개 zone(`vehicle`/`park`/`home`/`mart`/`cafe`)과
+  기존 `locations`(집/차량/공원/마트/에필로그) 간 이름은 4개만 대응되고 `cafe`는 대응되는 장소가 없음
 - [ ] **플랜 없을 때 동작 정의** — 해당 페르소나에 연결된 플랜이 없을 때 서버 동작 정책 확정
