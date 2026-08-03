@@ -542,7 +542,7 @@
 | `locations[].tasks[].id` | string | 태스크 ID (UUID v7) |
 | `locations[].tasks[].location_id` | string | 장소 ID (UUID v7) |
 | `locations[].tasks[].title` | string | 태스크 제목 |
-| `locations[].tasks[].type` | string | `basic`(기본) \| `detailed`(상세) |
+| `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음 |
 | `locations[].tasks[].description` | string | 태스크 설명 |
 | `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열) |
 | `locations[].tasks[].attach_url` | string | 자료 링크 URL (없으면 빈 문자열) |
