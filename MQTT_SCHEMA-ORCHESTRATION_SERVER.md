@@ -364,6 +364,12 @@
 | `persona.avatar_url` | string | 아바타 이미지 URL |
 | `error` | string | 에러 메시지. 성공 시 생략 |
 
+**서버 발행 토픽**
+
+| 토픽 | Retained | 조건 | 설명 |
+|------|----------|------|------|
+| `vision/session/start` | X | 성공(`ok: true`) 시에만 | 이 응답과 함께 Vision(카메라 트래킹) 서비스에 세션 시작을 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 0 |
+
 ---
 
 ### 2. 세션 종료 응답
