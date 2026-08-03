@@ -1272,15 +1272,92 @@ pending → in_progress → completed
 |------|------|------|
 | `session_id` | string | 오케스트레이션 서버가 발급한 세션 ID (`create-persona/response`의 `session_id`와 동일) |
 
-### Vision → 서버 (미구현)
+### Vision → 서버
 
-`vision/position/person`, `vision/position/spot` — Vision이 발행하는 실시간 좌표 토픽.
-현재 오케스트레이션 서버는 이 두 토픽을 **구독하지 않는다** (미구현).
+| Topic | 방향 | QoS | 설명 |
+|-------|------|-----|------|
+| `vision/position/person` | Vision→S | 0 | 방문객(세션 주체)의 실시간 좌표 |
+
+**Payload** (Vision 발행)
+
+```json
+{
+  "session_id": "abc123",
+  "timestamp": 1690000000.123,
+  "x": 100.0,
+  "y": 100.0,
+  "zone_id": "home"
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `session_id` | string | Y | 세션 ID |
+| `timestamp` | number | Y | Unix epoch 초 (소수점 포함) |
+| `x` | number | Y | 월드 좌표 X (cm) |
+| `y` | number | Y | 월드 좌표 Y (cm) |
+| `zone_id` | string | Y | 현재 위치한 zone (`vehicle`/`park`/`home`/`mart`/`cafe`) |
+
+`vision/position/spot`(로봇 "Spot" 위치)은 아직 미구현.
+
+### 서버 → 클라이언트 (zone_id 매핑 재발행)
+
+`vision/position/person` 수신 시, `zone_id`를 어드민이 백오피스 장소 관리
+(`locations.zone_id`)에서 매핑해 둔 `location`으로 변환해 세션 전용 토픽으로
+재발행한다. 매핑된 장소가 없으면(zone_id가 어느 장소에도 지정되지 않음)
+`location` 필드는 생략된다.
+
+| Topic | 방향 | QoS | Retained | 설명 |
+|-------|------|-----|----------|------|
+| `orchestration/{sessionId}/position` | S→C | 1 | O | 현재 위치 (zone_id + 매핑된 장소) |
+
+**Payload**
+
+```json
+{
+  "timestamp": 1690000000.123,
+  "x": 100.0,
+  "y": 100.0,
+  "zone_id": "home",
+  "location": {
+    "id": "019670ab-0001-7001-c001-000100010001",
+    "name": "집",
+    "icon": "home"
+  }
+}
+```
+
+`zone_id`가 매핑된 장소가 없을 때는 `location` 필드가 생략된다:
+
+```json
+{
+  "timestamp": 1690000000.123,
+  "x": 100.0,
+  "y": 100.0,
+  "zone_id": "cafe"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `timestamp` | number | Unix epoch 초 (소수점 포함) |
+| `x` | number | 월드 좌표 X (cm) |
+| `y` | number | 월드 좌표 Y (cm) |
+| `zone_id` | string | Vision zone_id |
+| `location` | object\|생략 | `zone_id`에 매핑된 장소 (매핑 없으면 필드 생략) |
+| `location.id` | string | 장소 ID (UUID v7) |
+| `location.name` | string | 장소명 |
+| `location.icon` | string | 장소 아이콘 |
+
+> **백오피스 테스트 발행:** 사용자 상세(`/task-completions/{sessionUuid}`)의
+> "위치 테스트" 탭에서 zone/x/y를 임의로 지정해 `POST /admin/users/:id/position/test`로
+> 이 재발행 로직을 그대로 태울 수 있다 (Vision 실제 발행 없이 테스트용).
 
 ### TODO 목록
 
-- [ ] **`vision/position/person` / `vision/position/spot` 구독 여부·활용 방안 확정** — 세션의 실시간
-  위치(zone_id)를 어디에 반영할지(예: 사용자 상태, 대시보드 등) 미결
-- [ ] **zone_id ↔ locations 매핑 확정** — Vision의 5개 zone(`vehicle`/`park`/`home`/`mart`/`cafe`)과
-  기존 `locations`(집/차량/공원/마트/에필로그) 간 이름은 4개만 대응되고 `cafe`는 대응되는 장소가 없음
+- [x] ~~zone_id ↔ locations 매핑 확정~~ — 백오피스 장소 관리에서 `zone_id`를
+  직접 지정하는 방식으로 해결 (`locations.zone_id`, 장소당 최대 1개 zone,
+  미지정 zone/장소 허용)
+- [ ] **`vision/position/spot`(로봇) 구독·활용 방안 확정** — 사람 위치와 동일하게
+  재발행할지, 다른 용도로 쓸지 미결
 - [ ] **플랜 없을 때 동작 정의** — 해당 페르소나에 연결된 플랜이 없을 때 서버 동작 정책 확정
