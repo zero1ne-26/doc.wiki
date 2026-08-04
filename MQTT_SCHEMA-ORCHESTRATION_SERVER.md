@@ -996,7 +996,6 @@
   "timestamp": "2026-08-03T13:36:23.123Z",
   "x": 100.0,
   "y": 100.0,
-  "zone_id": "home",
   "location": {
     "id": "019670ab-0001-7001-c001-000100010001",
     "name": "집",
@@ -1010,8 +1009,7 @@
 | `timestamp` | string | UTC ISO8601 (예: `2026-08-03T13:36:23.123Z`) — Vision이 보낸 Unix epoch 초를 변환 |
 | `x` | number | 월드 좌표 X (cm) |
 | `y` | number | 월드 좌표 Y (cm) |
-| `zone_id` | string | Vision zone_id (`vehicle`/`park`/`home`/`mart`/`cafe`) |
-| `location` | object \| 생략 | `zone_id`에 매핑된 장소 — 매핑된 장소가 없으면 필드 자체가 생략됨 |
+| `location` | object \| 생략 | Vision이 보낸 `zone_id`에 매핑된 장소 — 매핑된 장소가 없으면 필드 자체가 생략됨 (`zone_id` 자체는 응답에 포함되지 않음) |
 | `location.id` | string | 장소 ID (UUID v7) |
 | `location.name` | string | 장소명 |
 | `location.icon` | string | 장소 아이콘 |
@@ -1352,7 +1350,7 @@ pending → in_progress → completed
 
 | Topic | 방향 | QoS | Retained | 설명 |
 |-------|------|-----|----------|------|
-| `orchestration/{sessionId}/position` | S→C | 1 | O | 현재 위치 (zone_id + 매핑된 장소) |
+| `orchestration/{sessionId}/position` | S→C | 1 | O | 현재 위치 (Vision zone_id를 매핑한 장소) |
 
 **Payload**
 
@@ -1361,7 +1359,6 @@ pending → in_progress → completed
   "timestamp": "2026-08-03T13:36:23.123Z",
   "x": 100.0,
   "y": 100.0,
-  "zone_id": "home",
   "location": {
     "id": "019670ab-0001-7001-c001-000100010001",
     "name": "집",
@@ -1370,14 +1367,13 @@ pending → in_progress → completed
 }
 ```
 
-`zone_id`가 매핑된 장소가 없을 때는 `location` 필드가 생략된다:
+수신한 `zone_id`에 매핑된 장소가 없을 때는 `location` 필드가 생략된다:
 
 ```json
 {
   "timestamp": "2026-08-03T13:36:23.123Z",
   "x": 100.0,
-  "y": 100.0,
-  "zone_id": "cafe"
+  "y": 100.0
 }
 ```
 
@@ -1386,8 +1382,7 @@ pending → in_progress → completed
 | `timestamp` | string | UTC ISO8601 (예: `2026-08-03T13:36:23.123Z`) — Vision이 보낸 Unix epoch 초를 변환 |
 | `x` | number | 월드 좌표 X (cm) |
 | `y` | number | 월드 좌표 Y (cm) |
-| `zone_id` | string | Vision zone_id |
-| `location` | object\|생략 | `zone_id`에 매핑된 장소 (매핑 없으면 필드 생략) |
+| `location` | object\|생략 | Vision이 보낸 `zone_id`에 매핑된 장소 (매핑 없으면 필드 생략). `zone_id` 자체는 응답에 포함되지 않음 |
 | `location.id` | string | 장소 ID (UUID v7) |
 | `location.name` | string | 장소명 |
 | `location.icon` | string | 장소 아이콘 |
