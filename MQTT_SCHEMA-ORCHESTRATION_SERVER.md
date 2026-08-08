@@ -585,7 +585,7 @@
 | `locations[].tasks[].title` | string | 태스크 제목 |
 | `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음 |
 | `locations[].tasks[].description` | string | 태스크 설명 |
-| `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열) |
+| `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열). `scheduled_time_mode='llm'`이고 `llm_task_time_enabled=1`이면 세션별 LLM 산정값(`user_task_schedules`), 아니면 공용 템플릿 값 |
 | `locations[].tasks[].attach_url` | string | 자료 링크 URL (없으면 빈 문자열) |
 | `locations[].tasks[].estimated_duration_min` | integer | 예상 소요 시간 (분, 0이면 미설정) |
 | `locations[].tasks[].display_order` | integer | 표시 순서 |
@@ -1045,6 +1045,12 @@
 | `location.name` | string | 장소명 |
 | `location.icon` | string | 장소 아이콘 |
 
+**DB 기록:** `zone_id`가 매핑된 장소가 직전 기록과 다를 때만
+`user_location_history`(user_id, location_id, changed_at)에 한 행 기록한다
+(같은 장소를 유지하는 동안의 반복 좌표 수신은 기록하지 않음). `changed_at`은
+Vision 메시지 자체의 `timestamp`. 조회는 `GET /admin/users/:id/location`
+(retained MQTT 값이 아닌 DB 기준 최신 값 + 변경 시각 반환, 아직 기록이 없으면 404).
+
 ---
 
 ## 관련 REST API
@@ -1182,7 +1188,9 @@ Content-Type: multipart/form-data
 8.  수신: orchestration/{sessionId}/event
           → 활성 이벤트가 있을 때만 — LLM이 세션에 어울리는 이벤트 1개를 자동
             선택해 팝업 발행 (app_settings: event_selection_prompt).
-            돌발/일반 구분 없이 활성 이벤트 전체가 후보이며, 선택된 이벤트의
+            돌발/일반 구분 없이 활성 이벤트 중, create-persona 요청의 디바이스에
+            매핑된 이벤트(events.device_id) + 미지정(전역) 이벤트가 후보이며
+            (다른 디바이스에 매핑된 이벤트는 후보에서 제외), 선택된 이벤트의
             description은 아래 dashboard 태스크 선택 시 {{event_note}} 컨텍스트로 사용됨
 9.  수신: orchestration/{sessionId}/me
           → 페르소나 카드 (retained)
@@ -1190,6 +1198,10 @@ Content-Type: multipart/form-data
           → 장소·태스크 목록 (retained)
           ※ LLM이 장소당 N개 선택 (app_settings: tasks_per_location, 기본 3개)
           ※ 사용자의 persona, profile 이력, users.description, 8단계에서 선택된 이벤트 description 기반 분석
+          ※ 각 태스크의 scheduled_time: 기본은 tasks.scheduled_time(공용 값). 단
+            tasks.scheduled_time_mode='llm'이고 app_settings.llm_task_time_enabled=1이면,
+            LLM이 estimated_duration_min + 사용자 프로필을 참고해 세션별로 정한
+            개인화 시각(user_task_schedules)이 우선 반영됨 (app_settings: task_time_prompt)
 11. 수신: orchestration/{sessionId}/store/owned
           → 보유 상품 목록 (retained, 초기 빈 배열)
 12. 수신: orchestration/{sessionId}/future-car/request
