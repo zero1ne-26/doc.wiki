@@ -15,8 +15,9 @@
    4. [FE 내부 요약 요청](#4-fe-내부-요약-요청)
    5. [태스크 시작 요청](#5-태스크-시작-요청)
    6. [태스크 완료 요청](#6-태스크-완료-요청)
-   7. [페르소나 목록 조회 요청](#7-페르소나-목록-조회-요청)
-   8. [스토어 상품 구매 요청](#8-스토어-상품-구매-요청)
+   7. [태스크 건너뛰기 요청](#7-태스크-건너뛰기-요청)
+   8. [페르소나 목록 조회 요청](#8-페르소나-목록-조회-요청)
+   9. [스토어 상품 구매 요청](#9-스토어-상품-구매-요청)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -54,7 +55,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-01 |
+| 최종 수정일 | 2026-08-08 |
 
 ---
 
@@ -68,7 +69,9 @@
 | `orchestration/{sessionId}/signout` | C→S | 1 | - | 세션 종료 요청 |
 | `orchestration/{sessionId}/ai/request` | C→S | 1 | - | AI 채팅 요청 |
 | `orchestration/{sessionId}/ai/summarize` | C→S | 1 | - | FE 내부 요약 요청 |
+| `orchestration/{sessionId}/task/start` | C→S | 1 | - | 태스크 시작 요청 |
 | `orchestration/{sessionId}/task/complete` | C→S | 1 | - | 태스크 완료 요청 |
+| `orchestration/{sessionId}/task/skip` | C→S | 1 | - | 태스크 건너뛰기 요청 |
 | `orchestration/{sessionId}/store/purchase` | C→S | 1 | - | 스토어 상품 구매 요청 |
 | `orchestration/persona/query` | C→S | 1 | - | 페르소나 목록 조회 요청 |
 
@@ -273,7 +276,35 @@
 
 ---
 
-### 7. 페르소나 목록 조회 요청
+### 7. 태스크 건너뛰기 요청
+
+**Topic:** `orchestration/{sessionId}/task/skip`
+
+**Payload**
+
+```json
+{
+  "task_id": "019670ab-1111-7111-a111-111111111111"
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `task_id` | string | Y | 건너뛸 태스크 ID (UUID v7) |
+
+> `pending` 또는 `in_progress → skip` 상태로 전환. 포인트는 지급되지 않는다. `completed_at`은 기록하지 않는다.
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 조건 | 설명 |
+|------|----------|------|------|
+| `orchestration/{sessionId}/task/skip/response` | X | 항상 | `{ "ok": true, "task_id": "...", "status": "skip" }` |
+| `orchestration/{sessionId}/dashboard` | O | 항상 | 건너뛴 상태 반영된 장소·태스크 목록 갱신 |
+| `orchestration/{sessionId}/task/report` | X | 전체 태스크가 완료+건너뛰기로 끝났을 때만 | LLM 생성 하루 요약 리포트 |
+
+---
+
+### 8. 페르소나 목록 조회 요청
 
 **Topic:** `orchestration/persona/query`
 
@@ -289,7 +320,7 @@
 
 ---
 
-### 8. 스토어 상품 구매 요청
+### 9. 스토어 상품 구매 요청
 
 **Topic:** `orchestration/{sessionId}/store/purchase`
 
@@ -558,7 +589,7 @@
 | `locations[].tasks[].attach_url` | string | 자료 링크 URL (없으면 빈 문자열) |
 | `locations[].tasks[].estimated_duration_min` | integer | 예상 소요 시간 (분, 0이면 미설정) |
 | `locations[].tasks[].display_order` | integer | 표시 순서 |
-| `locations[].tasks[].status` | string | `pending` \| `in_progress` \| `completed` |
+| `locations[].tasks[].status` | string | `pending` \| `in_progress` \| `completed` \| `skip` |
 | `locations[].tasks[].completed_at` | string\|null | 완료 시각 (ISO 8601, 미완료 시 생략) |
 | `locations[].tasks[].device` | object\|null | 매핑된 디바이스 정보 (없으면 필드 생략) |
 | `locations[].tasks[].device.id` | string | 디바이스 ID (UUID v7) |
@@ -1192,6 +1223,9 @@ Content-Type: multipart/form-data
 ```
 pending → in_progress → completed
            (task/start)  (task/complete)
+
+pending / in_progress → skip
+                        (task/skip, 포인트 미지급)
 ```
 
 ---
