@@ -555,6 +555,10 @@
       "name": "본사 로비",
       "icon": "🏢",
       "visit_order": 1,
+      "cctv": {
+        "id": "019670ab-cccc-7ddd-e003-ff3344556677",
+        "cctv_key": "hub-01"
+      },
       "tasks": [
         {
           "id": "019670ab-0010-7010-c010-001000100010",
@@ -602,6 +606,9 @@
 | `locations[].name` | string | 장소명 |
 | `locations[].icon` | string | 장소 아이콘 |
 | `locations[].visit_order` | integer | 사용자별 랜덤 방문 순서 |
+| `locations[].cctv` | object\|null | 매핑된 CCTV 디바이스 (없으면 필드 생략) |
+| `locations[].cctv.id` | string | CCTV 디바이스 ID (UUID v7) |
+| `locations[].cctv.cctv_key` | string | hub/vision 구분 식별 값 |
 | `locations[].tasks[].id` | string | 태스크 ID (UUID v7) |
 | `locations[].tasks[].location_id` | string | 장소 ID (UUID v7) |
 | `locations[].tasks[].title` | string | 태스크 제목 |
@@ -1081,7 +1088,11 @@
   "location": {
     "id": "019670ab-0001-7001-c001-000100010001",
     "name": "집",
-    "icon": "home"
+    "icon": "home",
+    "cctv": {
+      "id": "019670ab-cccc-7ddd-e003-ff3344556677",
+      "cctv_key": "hub-01"
+    }
   }
 }
 ```
@@ -1095,12 +1106,26 @@
 | `location.id` | string | 장소 ID (UUID v7) |
 | `location.name` | string | 장소명 |
 | `location.icon` | string | 장소 아이콘 |
+| `location.cctv` | object\|null | 매핑된 CCTV 디바이스 (없으면 필드 생략) |
+| `location.cctv.id` | string | CCTV 디바이스 ID (UUID v7) |
+| `location.cctv.cctv_key` | string | hub/vision 구분 식별 값 |
 
-**DB 기록:** `zone_id`가 매핑된 장소가 직전 기록과 다를 때만
+**zone_id → 장소 매핑 규칙:** 한 세션(사용자)에게 배정된 장소(`user_locations`) 중
+동일 `zone_id`를 공유하는 인스턴스가 여러 개 있을 수 있다(예: 방문 순서 1번째 "집-아침"과
+4번째 "집-저녁"이 모두 `zone_id='home'`). 이 경우 서버는 해당 세션이 **아직 방문 이력이
+없는 인스턴스를 우선** 선택한다 — 그래야 Vision이 같은 zone을 반복 보고해도 항상 같은
+장소로만 기록되지 않고, 배정된 나머지 인스턴스로 넘어간다. 후보가 전부 이미 방문했으면
+`visit_order`가 가장 앞선 인스턴스로 폴백한다. 이 세션에 배정된 후보가 하나도 없으면(예:
+대시보드 배정 전) 전역 매핑(해당 zone_id를 가진 활성 장소 중 `display_order`가 가장
+앞선 것)으로 폴백한다.
+
+**DB 기록:** 위 규칙으로 매핑된 장소가 직전 기록과 다를 때만
 `user_location_history`(user_id, location_id, changed_at)에 한 행 기록한다
 (같은 장소를 유지하는 동안의 반복 좌표 수신은 기록하지 않음). `changed_at`은
-Vision 메시지 자체의 `timestamp`. 조회는 `GET /admin/users/:id/location`
-(retained MQTT 값이 아닌 DB 기준 최신 값 + 변경 시각 반환, 아직 기록이 없으면 404).
+Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
+- `GET /admin/users/:id/location` — DB 기준 최신 위치 + 변경 시각 1건 (retained MQTT
+  값이 아님, 아직 기록이 없으면 404)
+- `GET /admin/users/:id/location/history` — 위치 변경 이력 전체를 최신순으로 반환
 
 ---
 
