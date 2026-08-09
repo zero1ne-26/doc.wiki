@@ -119,7 +119,8 @@
   "user_meta_answers": [
     { "id": "019670ab-cccc-7ddd-e003-ff3344556677", "value": true },
     { "id": "019670ab-dddd-7eee-f004-001122334455", "value": "언젠가 오로라를 직접 보러 가고 싶어요." }
-  ]
+  ],
+  "voice_file_key": "voice/2026/08/019fc6df-e6a9-773d-be5b-f7d2e8cb41f8.webm"
 }
 ```
 
@@ -131,13 +132,21 @@
 | `user_meta_answers[].id` | string | Y | 응답 대상 문항 ID (`user-meta-prompt/list`의 `id`) |
 | `user_meta_answers[].value` | boolean\|string | Y | 문항 `type`에 따라 `true`\|`false` 또는 문자열 |
 | `user_meta` | string | N | **Deprecated** — `user_meta_answers` 사용 권장. 값이 있으면(그리고 `user_meta_answers`가 없으면) 그대로 `users.description`에 저장됨 (하위 호환용) |
+| `voice_file_key` | string | N | 사용자가 자기소개(이름 포함)를 말한 음성 파일 키 — 먼저 `POST /api/voice/upload`로 업로드하고 받은 `file_key`를 그대로 전달 (`voice-recordings` 버킷) |
 
-> **서버 처리:** `user_meta_answers`가 있으면, `objective` 문항은 `value:true`일 때만 그 문항의 `text`
+> **서버 처리 (user_meta_answers):** `user_meta_answers`가 있으면, `objective` 문항은 `value:true`일 때만 그 문항의 `text`
 > 자체를 문장 조각으로 채택하고(`value:false`는 채택하지 않음 — 부정문은 만들지 않는다),
 > `subjective` 문항은 `value` 문자열을 그대로 채택한다. 채택된 조각을 전부 공백으로 이어붙여
 > 한 줄로 만든 뒤 로그인 시 `users.description`에 저장한다. 문항에 `effect: "has_children"`가
 > 설정되어 있고 그 문항의 `value`가 `true`면 `users.has_children`도 함께 `true`로 갱신한다.
 > `user_meta_answers`가 없으면 하위 호환으로 `user_meta` 문자열을 그대로 저장한다.
+
+> **서버 처리 (voice_file_key):** 값이 있으면 해당 음성 파일을 STT(Whisper)로 전사한 뒤,
+> 전사 텍스트를 `app_settings.user_name_extraction_prompt`(백오피스 앱 설정에서 관리)를
+> 시스템 프롬프트로 LLM에 질의해 사용자가 말한 이름만 추출한다. 추출된 이름은
+> `users.username`에 저장되고 `orchestration/{sessionId}/me`의 `username`으로 내려간다.
+> `voice_file_key`가 없거나, STT/LLM 처리에 실패하거나, 이름을 언급하지 않았으면
+> `users.username`은 `"여행자"`로 대체된다 — 이 과정이 실패해도 로그인 자체는 계속 진행된다.
 
 **서버 발행 토픽 (처리 완료 후 순서대로)**
 
@@ -688,14 +697,14 @@
 ```json
 {
   "image_url": "https://example.com/ari.png",
-  "username": ""
+  "username": "홍길동"
 }
 ```
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `image_url` | string | 페르소나 아바타 이미지 URL |
-| `username` | string | 사용자 이름 (현재 미사용, 빈 문자열) |
+| `username` | string | 사용자 이름 — `create-persona` 요청의 `voice_file_key`에서 STT+LLM으로 추출되거나, 추출하지 못했으면(음성 미제공, 이름 미언급 등) `"여행자"` |
 
 ---
 
