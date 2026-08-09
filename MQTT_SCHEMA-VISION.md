@@ -29,6 +29,7 @@
 | **구분** | **Topic** | **방향** | **설명** |
 | --- | --- | --- | --- |
 | REQUEST | `vision/session/start` | 서버 → Vision | 세션(페르소나)이 시작됐음을 알림 |
+| REQUEST | `vision/session/end` | 서버 → Vision | 세션(페르소나)이 끝났음을 알림 |
 | RESPONSE | `vision/position/person` | Vision → 서버 | 현재 추적 중인 사람의 위치 |
 | RESPONSE | `vision/position/spot` | Vision → 서버 | 현재 추적 중인 Spot 의 위치 |
 
@@ -39,6 +40,34 @@
 ### **Topic:** `vision/session/start`
 
 방문객이 시작 장소에서 페르소나를 시작하면, 백엔드가 `session_id`를 Vision에 보내줍니다. 
+
+#### **Payload**
+
+```json
+{
+  "session_id": "string" // 오케스트레이션 서버 발급값
+}
+```
+
+| **필드** | **타입** | **필수** | **설명** |
+| --- | --- | --- | --- |
+| `session_id` | string | Y | 오케스트레이션 서버에서 발급하는 세션 식별자 |
+
+#### **예시**
+
+```json
+{
+  "session_id": "abc123"
+}
+```
+
+---
+
+## **REQUEST**
+
+### **Topic:** `vision/session/end`
+
+방문객의 체험이 모두 끝나면, 백엔드가 `session_id`를 Vision에 보내줍니다. 
 
 #### **Payload**
 
@@ -152,6 +181,4 @@ Spot의 위치를 발행합니다.
 
 ## **비고**
 
-- 세션 시작 위치(전시장 내)에 대한 논의 필요
-- 세션 종료를 위한 명시적 request가 필요할 수도 있을 것 같습니다.
 - Topic은 더 편한 값으로 바꾸셔도 됩니다.
