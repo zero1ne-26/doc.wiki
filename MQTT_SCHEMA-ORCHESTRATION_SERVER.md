@@ -31,14 +31,13 @@
    9. [태스크 리포트 응답](#9-태스크-리포트-응답)
    10. [페르소나 전체 목록 스냅샷](#10-페르소나-전체-목록-스냅샷)
    11. [페르소나 조회 응답](#11-페르소나-조회-응답)
-   12. [페르소나 질문 스텝 목록 스냅샷](#12-페르소나-질문-스텝-목록-스냅샷)
-   13. [프로필 전체 목록 스냅샷](#13-프로필-전체-목록-스냅샷)
-   14. [스토어 상품 목록 스냅샷](#14-스토어-상품-목록-스냅샷)
-   15. [포인트 잔액 업데이트](#15-포인트-잔액-업데이트)
-   16. [보유 상품 목록](#16-보유-상품-목록)
-   17. [디바이스 전체 목록 스냅샷](#17-디바이스-전체-목록-스냅샷)
-   18. [현재 위치 (Vision 연동)](#18-현재-위치-vision-연동)
-   19. [사용자 메타 프롬프트 목록 스냅샷](#19-사용자-메타-프롬프트-목록-스냅샷)
+   12. [프로필 전체 목록 스냅샷](#12-프로필-전체-목록-스냅샷)
+   13. [스토어 상품 목록 스냅샷](#13-스토어-상품-목록-스냅샷)
+   14. [포인트 잔액 업데이트](#14-포인트-잔액-업데이트)
+   15. [보유 상품 목록](#15-보유-상품-목록)
+   16. [디바이스 전체 목록 스냅샷](#16-디바이스-전체-목록-스냅샷)
+   17. [현재 위치 (Vision 연동)](#17-현재-위치-vision-연동)
+   18. [사용자 메타 프롬프트 목록 스냅샷](#18-사용자-메타-프롬프트-목록-스냅샷)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -95,7 +94,6 @@
 | `orchestration/{sessionId}/store/owned` | S→C | 1 | O | 보유 상품 ID 목록 (로그인 시 + 구매 후 자동 발행) |
 | `orchestration/persona/list` | S→C | 1 | O | 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) |
 | `orchestration/persona/response` | S→C | 1 | X | 페르소나 조회 요청 응답 |
-| `orchestration/persona-question/list` | S→C | 1 | O | 페르소나 질문 스텝 목록 (서버 시작 시 발행) |
 | `orchestration/profiles/list` | S→C | 1 | O | 프로필 전체 목록 (서버 시작 시 발행) |
 | `orchestration/user-meta-prompt/list` | S→C | 1 | O | 사용자 메타 프롬프트(자기소개 예시 문구) 목록 (서버 시작 시 + 관리자 변경 시 발행) |
 | `orchestration/store/list` | S→C | 1 | O | 스토어 상품 목록 스냅샷 (서버 시작 시 + 상품 변경 시 발행) |
@@ -890,56 +888,7 @@
 
 ---
 
-### 12. 페르소나 질문 스텝 목록 스냅샷
-
-**Topic:** `orchestration/persona-question/list`
-> Retained. 서버 시작 시 자동 발행. 페르소나 선택 UI 초기화 시 구독 권장.
-
-**Payload**
-
-```json
-[
-  {
-    "id": 1,
-    "title": "어떤 업무를 주로 담당하시나요?",
-    "description": "가장 가까운 역할을 선택해주세요",
-    "input_type": "single_select",
-    "required": true,
-    "display_order": 1,
-    "is_active": true,
-    "options": [
-      {
-        "id": 10,
-        "value": "기획",
-        "display_order": 1,
-        "is_active": true,
-        "next_step_id": 2,
-        "result_persona_id": null
-      },
-      {
-        "id": 11,
-        "value": "운영",
-        "display_order": 2,
-        "is_active": true,
-        "next_step_id": null,
-        "result_persona_id": "019670ab-bbbb-7ccc-d002-ee2233445566"
-      }
-    ]
-  }
-]
-```
-
-| 필드 | 타입 | 설명 |
-|------|------|------|
-| `input_type` | string | `single_select` (객관식) 또는 `text` (주관식) |
-| `options[].next_step_id` | integer\|null | 이 보기 선택 시 이동할 다음 스텝 ID. null이면 `result_persona_id` 확인 |
-| `options[].result_persona_id` | integer\|null | 이 보기 선택 시 최종 결정되는 페르소나 ID |
-
-> `next_step_id`와 `result_persona_id`는 동시에 설정 불가.
-
----
-
-### 13. 프로필 전체 목록 스냅샷
+### 12. 프로필 전체 목록 스냅샷
 
 **Topic:** `orchestration/profiles/list`
 > Retained. 서버 시작 시 자동 발행.
@@ -960,7 +909,7 @@
 
 ---
 
-### 14. 스토어 상품 목록 스냅샷
+### 13. 스토어 상품 목록 스냅샷
 
 **Topic:** `orchestration/store/list`
 > Retained. 서버 시작 시 + 상품/디바이스 변경 시 자동 발행.
@@ -1007,7 +956,7 @@
 
 ---
 
-### 15. 포인트 잔액 업데이트
+### 14. 포인트 잔액 업데이트
 
 **Topic:** `orchestration/{sessionId}/point`
 > Retained. 스토어 구매 완료 후 발행. 향후 포인트가 변동되는 모든 이벤트(태스크 완료 지급 등)에서도 이 토픽으로 통합 발행.
@@ -1038,7 +987,7 @@
 
 ---
 
-### 16. 보유 상품 목록
+### 15. 보유 상품 목록
 
 **Topic:** `orchestration/{sessionId}/store/owned`
 > Retained. 로그인(페르소나 생성) 시 + 구매 완료 후 서버가 자동 발행.
@@ -1063,7 +1012,7 @@
 
 ---
 
-### 17. 디바이스 전체 목록 스냅샷
+### 16. 디바이스 전체 목록 스냅샷
 
 **Topic:** `orchestration/devices/list`
 > Retained. 서버 시작 시 + 디바이스 생성·수정·삭제 시 자동 발행.
@@ -1110,7 +1059,7 @@
 
 ---
 
-### 18. 현재 위치 (Vision 연동)
+### 17. 현재 위치 (Vision 연동)
 
 **Topic:** `orchestration/{sessionId}/position`
 > Retained. Vision(카메라 트래킹) 서비스가 발행하는 `vision/position/person`을
@@ -1177,7 +1126,7 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 ---
 
-### 19. 사용자 메타 프롬프트 목록 스냅샷
+### 18. 사용자 메타 프롬프트 목록 스냅샷
 
 **Topic:** `orchestration/user-meta-prompt/list`
 > Retained. 서버 시작 시 + 관리자가 목록을 변경할 때마다 자동 발행. 자기소개 입력 화면에서
@@ -1320,7 +1269,7 @@ Content-Type: multipart/form-data
 | 항목 | 내용 |
 |------|------|
 | QoS | 모든 토픽 QoS 1 |
-| Retained | `orchestration/persona/list`, `orchestration/profiles/list`, `orchestration/persona-question/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned`, `orchestration/{sessionId}/point` |
+| Retained | `orchestration/persona/list`, `orchestration/profiles/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned`, `orchestration/{sessionId}/point` |
 | 세션 종료 시 | `orchestration/{sessionId}/me`에 빈 페이로드로 retained 삭제 |
 | MQTT 브로커 | 기본 `tcp://127.0.0.1:1883` |
 | 구독 패턴 | `orchestration/#` |
