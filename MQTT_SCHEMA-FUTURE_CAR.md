@@ -45,7 +45,7 @@
 
 | 구분 | Topic | 방향 | QoS | Retained | 설명 |
 |------|-------|------|-----|----------|------|
-| REQUEST | `orchestration/{sessionId}/future-car/request` | 서버·태블릿 → 미래차 | 1 | - | `type`: `plan` · `enter` · `start` · `context_action` · `advance` · `exit` |
+| REQUEST | `orchestration/{sessionId}/future-car/request` | 서버·태블릿 → 미래차 | 1 | `plan`은 retained | `type`: `plan` · `enter` · `start` · `context_action` · `advance` · `exit` |
 | RESPONSE | `orchestration/{sessionId}/future-car/response` | 미래차 → 태블릿·(서버) | 1 | `state`는 retain 권장 | `type`: `state` · `reaction` |
 
 > `orchestration/#` 하위라 현 브로커 ACL(미래차 계정 `future-car` = `homeassistant`/`fe-viewer`와 동일, `orchestration/#` readwrite)로 **그대로 통과 — ACL 변경 불필요**.
@@ -276,7 +276,7 @@ step4 도착 후 **하차**할 때 발행한다. → 미래차 구간 종료.
 | 항목 | 내용 |
 |------|------|
 | QoS | 1 (모든 토픽) |
-| Retain | `future-car/response`의 `state` 권장 (신규 구독자 즉시 최신 상태 획득) |
+| Retain | 서버가 발행하는 `future-car/request`의 `plan`(retained), `future-car/response`의 `state` 권장 (신규 구독자 즉시 최신 상태 획득) |
 | 페이로드 | 평문 JSON · `snake_case` · `sessionId`는 토픽 경로 |
 | 연결 옵션 | `CleanSession=false`, AutoReconnect, ResumeSubs |
 | 미래차 계정 | user `future-car` (ACL = `homeassistant`/`fe-viewer` 동급) |

@@ -137,7 +137,7 @@
 | `orchestration/{sessionId}/me` | O | 페르소나 카드 (아바타 이미지 등) |
 | `orchestration/{sessionId}/dashboard` | O | 장소·태스크 목록 (pending 상태로 초기화) — 선택된 이벤트의 설명이 태스크 선택 LLM 컨텍스트로 반영됨 |
 | `orchestration/{sessionId}/store/owned` | O | 보유 상품 목록 (초기 빈 배열) |
-| `orchestration/{sessionId}/future-car/request` | X | 미래차 플랜 (`type: "plan"`) — 활성 플랜이 있을 때만 |
+| `orchestration/{sessionId}/future-car/request` | O | 미래차 플랜 (`type: "plan"`) — 활성 플랜이 있을 때만 |
 
 ---
 
@@ -1274,7 +1274,7 @@ Content-Type: multipart/form-data
 11. 수신: orchestration/{sessionId}/store/owned
           → 보유 상품 목록 (retained, 초기 빈 배열)
 12. 수신: orchestration/{sessionId}/future-car/request
-          → 미래차 플랜 (type: "plan") — 활성 플랜 존재 시에만
+          → 미래차 플랜 (type: "plan") (retained) — 활성 플랜 존재 시에만
 
 ── 세션 중 (반복) ──────────────────────────────────────────────────────────
 13. 발행: orchestration/{sessionId}/task/start
