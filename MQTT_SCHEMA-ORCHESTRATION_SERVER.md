@@ -116,7 +116,10 @@
 {
   "profile_id": "019670ab-aaaa-7bbb-c001-dd1122334455",
   "persona_id": "019670ab-bbbb-7ccc-d002-ee2233445566",
-  "user_meta": "저는 여행과 사진 찍는 걸 좋아하는 사람이에요. 언젠가 오로라를 직접 보러 가고 싶어요."
+  "user_meta_answers": [
+    { "id": "019670ab-cccc-7ddd-e003-ff3344556677", "value": true },
+    { "id": "019670ab-dddd-7eee-f004-001122334455", "value": "언젠가 오로라를 직접 보러 가고 싶어요." }
+  ]
 }
 ```
 
@@ -124,7 +127,17 @@
 |------|------|------|------|
 | `profile_id` | string | Y | 선택된 프로필 ID — UUID v7 (`orchestration/profiles/list`에서 수신) |
 | `persona_id` | string | Y | 선택된 페르소나 ID — UUID v7 (`orchestration/persona/list`에서 수신) |
-| `user_meta` | string | N | 사용자가 자유 입력 화면에서 직접 작성/선택한 자기소개 텍스트 (`orchestration/user-meta-prompt/list`의 예시 문구를 참고해 입력). 값이 있으면 로그인 시 `users.description`에 그대로 저장됨 |
+| `user_meta_answers` | array | N | `orchestration/user-meta-prompt/list` 문항별 응답 목록. 문항의 `type`이 `objective`면 `value`는 `true`\|`false`, `subjective`면 `value`는 자유 입력 문자열 |
+| `user_meta_answers[].id` | string | Y | 응답 대상 문항 ID (`user-meta-prompt/list`의 `id`) |
+| `user_meta_answers[].value` | boolean\|string | Y | 문항 `type`에 따라 `true`\|`false` 또는 문자열 |
+| `user_meta` | string | N | **Deprecated** — `user_meta_answers` 사용 권장. 값이 있으면(그리고 `user_meta_answers`가 없으면) 그대로 `users.description`에 저장됨 (하위 호환용) |
+
+> **서버 처리:** `user_meta_answers`가 있으면, `objective` 문항은 `value:true`일 때만 그 문항의 `text`
+> 자체를 문장 조각으로 채택하고(`value:false`는 채택하지 않음 — 부정문은 만들지 않는다),
+> `subjective` 문항은 `value` 문자열을 그대로 채택한다. 채택된 조각을 전부 공백으로 이어붙여
+> 한 줄로 만든 뒤 로그인 시 `users.description`에 저장한다. 문항에 `effect: "has_children"`가
+> 설정되어 있고 그 문항의 `value`가 `true`면 `users.has_children`도 함께 `true`로 갱신한다.
+> `user_meta_answers`가 없으면 하위 호환으로 `user_meta` 문자열을 그대로 저장한다.
 
 **서버 발행 토픽 (처리 완료 후 순서대로)**
 
@@ -1158,10 +1171,9 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 ### 19. 사용자 메타 프롬프트 목록 스냅샷
 
 **Topic:** `orchestration/user-meta-prompt/list`
-> Retained. 서버 시작 시 + 관리자가 목록을 변경할 때마다 자동 발행. 자기소개 자유 입력 화면에서
-> 클릭 예시로 보여줄 문구 목록 — `orchestration/{deviceInternalId}/create-persona` 요청의
-> `user_meta` 필드에 사용자가 실제로 입력/선택한 자유 텍스트를 담아 보낸다 ("1. 페르소나 생성
-> 요청" 참고).
+> Retained. 서버 시작 시 + 관리자가 목록을 변경할 때마다 자동 발행. 자기소개 입력 화면에서
+> 보여줄 문항 목록 — 사용자가 각 문항에 응답한 결과를 `orchestration/{deviceInternalId}/create-persona`
+> 요청의 `user_meta_answers` 필드에 담아 보낸다 ("1. 페르소나 생성 요청" 참고).
 
 **Payload**
 
@@ -1170,7 +1182,13 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
   "user_meta_prompts": [
     {
       "id": "019670ab-cccc-7ddd-e003-ff3344556677",
-      "text": "다시 한번 돌아가 보고 싶은 순간"
+      "text": "나는 운동을 한다",
+      "type": "objective"
+    },
+    {
+      "id": "019670ab-dddd-7eee-f004-001122334455",
+      "text": "다시 한번 돌아가 보고 싶은 순간",
+      "type": "subjective"
     }
   ]
 }
@@ -1178,11 +1196,13 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
-| `user_meta_prompts[].id` | string | 프롬프트 ID (UUID v7) |
-| `user_meta_prompts[].text` | string | 예시 문구 텍스트 |
+| `user_meta_prompts[].id` | string | 프롬프트 ID (UUID v7) — 응답 시 `user_meta_answers[].id`로 그대로 사용 |
+| `user_meta_prompts[].text` | string | 문항 텍스트. `type=objective`면 참/거짓을 묻는 1인칭 진술문(예: "나는 운동을 한다"), `type=subjective`면 자유 입력을 유도하는 문구 |
+| `user_meta_prompts[].type` | string | `objective`(참/거짓 — 클라이언트는 `value:true\|false`로 응답) \| `subjective`(자유 입력 — 클라이언트는 `value:문자열`로 응답) |
 
 > `display_order`/`is_active`는 응답에 포함되지 않는다 — 서버가 이미 활성 항목만 `display_order`
-> 순서대로 배열에 담아 보내므로 클라이언트가 별도로 정렬·필터링할 필요가 없다.
+> 순서대로 배열에 담아 보내므로 클라이언트가 별도로 정렬·필터링할 필요가 없다. `effect`(문항
+> 답변이 `users`의 별도 컬럼도 갱신하는지 여부)도 서버 내부 처리용이라 응답에 포함되지 않는다.
 
 ---
 
