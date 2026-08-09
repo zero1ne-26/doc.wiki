@@ -18,6 +18,7 @@
    7. [태스크 건너뛰기 요청](#7-태스크-건너뛰기-요청)
    8. [페르소나 목록 조회 요청](#8-페르소나-목록-조회-요청)
    9. [스토어 상품 구매 요청](#9-스토어-상품-구매-요청)
+   10. [태스크 리포트 조회 요청](#10-태스크-리포트-조회-요청)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -27,7 +28,7 @@
    6. [대시보드 장소·태스크 목록](#6-대시보드-장소태스크-목록)
    7. [페르소나 카드 표시](#7-페르소나-카드-표시)
    8. [이벤트 팝업](#8-이벤트-팝업)
-   9. [태스크 완료 리포트](#9-태스크-완료-리포트)
+   9. [태스크 리포트 응답](#9-태스크-리포트-응답)
    10. [페르소나 전체 목록 스냅샷](#10-페르소나-전체-목록-스냅샷)
    11. [페르소나 조회 응답](#11-페르소나-조회-응답)
    12. [페르소나 질문 스텝 목록 스냅샷](#12-페르소나-질문-스텝-목록-스냅샷)
@@ -55,7 +56,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-08 |
+| 최종 수정일 | 2026-08-09 |
 
 ---
 
@@ -72,6 +73,7 @@
 | `orchestration/{sessionId}/task/start` | C→S | 1 | - | 태스크 시작 요청 |
 | `orchestration/{sessionId}/task/complete` | C→S | 1 | - | 태스크 완료 요청 |
 | `orchestration/{sessionId}/task/skip` | C→S | 1 | - | 태스크 건너뛰기 요청 |
+| `orchestration/{sessionId}/task/report/request` | C→S | 1 | - | 태스크 리포트 조회 요청 |
 | `orchestration/{sessionId}/store/purchase` | C→S | 1 | - | 스토어 상품 구매 요청 |
 | `orchestration/persona/query` | C→S | 1 | - | 페르소나 목록 조회 요청 |
 
@@ -87,7 +89,7 @@
 | `orchestration/{sessionId}/dashboard` | S→C | 1 | O | 장소·태스크 목록 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/me` | S→C | 1 | O | 페르소나 카드 표시 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
-| `orchestration/{sessionId}/task/report` | S→C | 1 | X | 전체 태스크 완료 시 자동 발행되는 리포트 |
+| `orchestration/{sessionId}/task/report/response` | S→C | 1 | X | 태스크 리포트 조회 응답 (완료/건너뜀/진행중/대기 분류) |
 | `orchestration/{sessionId}/point` | S→C | 1 | O | 포인트 잔액 실시간 업데이트 (구매 완료 등) |
 | `orchestration/{sessionId}/store/owned` | S→C | 1 | O | 보유 상품 ID 목록 (로그인 시 + 구매 후 자동 발행) |
 | `orchestration/persona/list` | S→C | 1 | O | 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) |
@@ -272,7 +274,6 @@
 |------|----------|------|------|
 | `orchestration/{sessionId}/dashboard` | O | 항상 | 완료 상태 반영된 장소·태스크 목록 갱신 |
 | `orchestration/{sessionId}/point` | O | 항상 | 포인트 잔액 업데이트 (+task_complete_point pt) |
-| `orchestration/{sessionId}/task/report` | X | 전체 태스크 완료 시에만 | LLM 생성 하루 요약 리포트 |
 
 ---
 
@@ -300,7 +301,6 @@
 |------|----------|------|------|
 | `orchestration/{sessionId}/task/skip/response` | X | 항상 | `{ "ok": true, "task_id": "...", "status": "skip" }` |
 | `orchestration/{sessionId}/dashboard` | O | 항상 | 건너뛴 상태 반영된 장소·태스크 목록 갱신 |
-| `orchestration/{sessionId}/task/report` | X | 전체 태스크가 완료+건너뛰기로 끝났을 때만 | LLM 생성 하루 요약 리포트 |
 
 ---
 
@@ -348,6 +348,24 @@
 |------|----------|------|
 | `orchestration/{sessionId}/point` | O | 차감 후 남은 포인트 잔액 |
 | `orchestration/{sessionId}/store/owned` | O | 구매 후 갱신된 보유 상품 ID 목록 |
+
+---
+
+### 10. 태스크 리포트 조회 요청
+
+**Topic:** `orchestration/{sessionId}/task/report/request`
+
+**Payload:** 없음 (빈 payload로 발행)
+
+> 세션에 매핑된 `user_tasks` 전체를 완료(completed) / 건너뜀(skip) / 진행중(in_progress) / 대기(pending)
+> 4가지 상태로 분류해 응답한다. 전체 완료 시 서버가 자동 발행하던 기존 방식은 폐지되었으며,
+> 클라이언트가 원하는 시점에 직접 요청해야 한다.
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{sessionId}/task/report/response` | X | 상태별로 분류된 태스크 목록 + LLM 하루 요약 |
 
 ---
 
@@ -716,41 +734,57 @@
 
 ---
 
-### 9. 태스크 완료 리포트
+### 9. 태스크 리포트 응답
 
-**Topic:** `orchestration/{sessionId}/task/report`
-> 전체 태스크 완료 시 서버가 자동 발행 (LLM 요약 포함).
+**Topic:** `orchestration/{sessionId}/task/report/response`
+> `orchestration/{sessionId}/task/report/request` 요청에 대한 응답. 세션의 `user_tasks` 전체를
+> 상태별로 분류해 반환한다 (LLM 하루 요약은 completed 목록 기준으로만 생성).
 
 **Payload**
 
 ```json
 {
+  "ok": true,
   "session_id": "01966e3d-4bcd-7aec-8f61-2e8f2f1e5a3b",
+  "total_count": 8,
   "completed_count": 5,
-  "total_count": 5,
-  "timeline": [
+  "skipped_count": 1,
+  "in_progress_count": 1,
+  "pending_count": 1,
+  "completed": [
     {
       "task_id": "019670ab-1010-7abc-b010-101010101010",
       "title": "방문증 수령",
       "scheduled_time": "09:30",
-      "completed_at": "2026-07-18T09:28:00Z",
-      "persona_name": "Ari",
       "location_name": "본사 로비",
+      "persona_name": "Ari",
+      "status": "completed",
+      "started_at": "2026-07-18T09:27:00Z",
+      "completed_at": "2026-07-18T09:28:00Z",
       "forced_by_admin": false
     }
   ],
-  "summary": "오늘 하루 5개의 태스크를 모두 완료하셨어요! ..."
+  "skipped": [],
+  "in_progress": [],
+  "pending": [],
+  "summary": "오늘 하루 5개의 태스크를 완료하셨어요! ..."
 }
 ```
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
+| `ok` | boolean | 처리 성공 여부 |
+| `error` | string | 실패 시에만 존재하는 에러 메시지 — 실패 시 payload는 `{ "ok": false, "error": "..." }` 만 반환된다 |
 | `session_id` | string | 세션 ID |
-| `completed_count` | integer | 완료된 태스크 수 |
 | `total_count` | integer | 전체 태스크 수 |
-| `timeline` | array | 완료된 태스크 타임라인 |
-| `timeline[].forced_by_admin` | boolean | 어드민 강제 완료 여부 |
-| `summary` | string | LLM이 생성한 하루 요약 문장 |
+| `completed_count` / `skipped_count` / `in_progress_count` / `pending_count` | integer | 상태별 태스크 수 |
+| `completed` / `skipped` / `in_progress` / `pending` | array | 상태별 태스크 목록 (아래 항목 구조는 4개 배열 공통) |
+| `completed[].task_id` | string | 태스크 ID (UUID v7) |
+| `completed[].status` | string | `completed` \| `skip` \| `in_progress` \| `pending` |
+| `completed[].started_at` | string | 시작 시각 (ISO 8601). 시작 전이면 필드 자체가 생략 |
+| `completed[].completed_at` | string | 완료 시각 (ISO 8601). 미완료면 필드 자체가 생략 |
+| `completed[].forced_by_admin` | boolean | 어드민 강제 변경 여부 (상태 무관) |
+| `summary` | string | LLM이 생성한 하루 요약 문장 (completed 기준, 없으면 빈 문자열) |
 
 ---
 
@@ -1225,8 +1259,10 @@ Content-Type: multipart/form-data
     수신: orchestration/{sessionId}/store/owned  → 보유 목록 갱신 (retained)
 
 ── 세션 종료 ───────────────────────────────────────────────────────────────
-17. 수신: orchestration/{sessionId}/task/report
-          → 전체 태스크 완료 시 서버 자동 발행 (LLM 하루 요약 포함)
+17. 발행: orchestration/{sessionId}/task/report/request
+          → 태스크 리포트 조회 요청 (빈 payload)
+    수신: orchestration/{sessionId}/task/report/response
+          → 완료/건너뜀/진행중/대기 분류 + AI 요약
 18. 발행: orchestration/{sessionId}/signout
     수신: orchestration/{sessionId}/signout/response → { ok, status: "ended" }
 ```
