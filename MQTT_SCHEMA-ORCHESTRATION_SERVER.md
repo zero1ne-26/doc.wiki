@@ -1030,10 +1030,21 @@
     {
       "id": "019670ab-aaaa-7bbb-c001-dd1122334455",
       "location_id": "019670ab-bbbb-7ccc-d002-ee2233445566",
+      "type": "robot",
       "name": "안내 로봇 1호",
       "image_url": "https://example.com/robot.png",
       "icon_url": "https://example.com/robot-icon.png",
       "description": "로비 안내 전담 로봇"
+    },
+    {
+      "id": "019670ab-cccc-7ddd-e003-ff3344556677",
+      "location_id": null,
+      "type": "cctv",
+      "name": "로비 CCTV",
+      "image_url": "",
+      "icon_url": "",
+      "description": "로비 천장 카메라",
+      "cctv_key": "hub-01"
     }
   ]
 }
@@ -1043,10 +1054,12 @@
 |------|------|------|
 | `devices[].id` | string | 디바이스 UUID v7 |
 | `devices[].location_id` | string \| null | 배치된 장소 ID (`null` = 미배치) |
+| `devices[].type` | string | `robot` \| `device` \| `cctv` |
 | `devices[].name` | string | 디바이스명 |
 | `devices[].image_url` | string | 메인 이미지 URL (빈 문자열이면 없음) |
 | `devices[].icon_url` | string | 아이콘 이미지 URL — 탭 선택용 소형 이미지 (빈 문자열이면 없음) |
 | `devices[].description` | string | 설명 |
+| `devices[].cctv_key` | string | `type=cctv`일 때만 포함(그 외에는 필드 생략). hub/vision 구분 식별 값 — 태블릿이 이 값으로 CCTV 화면 전환 시 대상을 식별 |
 
 ---
 
