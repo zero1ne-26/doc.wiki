@@ -1106,9 +1106,7 @@ Vision 메시지 자체의 `timestamp`. 조회는 `GET /admin/users/:id/location
   "user_meta_prompts": [
     {
       "id": "019670ab-cccc-7ddd-e003-ff3344556677",
-      "text": "다시 한번 돌아가 보고 싶은 순간",
-      "display_order": 1,
-      "is_active": 1
+      "text": "다시 한번 돌아가 보고 싶은 순간"
     }
   ]
 }
@@ -1118,8 +1116,9 @@ Vision 메시지 자체의 `timestamp`. 조회는 `GET /admin/users/:id/location
 |------|------|------|
 | `user_meta_prompts[].id` | string | 프롬프트 ID (UUID v7) |
 | `user_meta_prompts[].text` | string | 예시 문구 텍스트 |
-| `user_meta_prompts[].display_order` | integer | 표시 순서 |
-| `user_meta_prompts[].is_active` | integer | 0 \| 1 — 비활성 항목은 이 스냅샷에 포함되지 않음 |
+
+> `display_order`/`is_active`는 응답에 포함되지 않는다 — 서버가 이미 활성 항목만 `display_order`
+> 순서대로 배열에 담아 보내므로 클라이언트가 별도로 정렬·필터링할 필요가 없다.
 
 ---
 
