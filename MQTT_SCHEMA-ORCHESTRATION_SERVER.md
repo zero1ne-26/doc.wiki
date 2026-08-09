@@ -38,6 +38,7 @@
    16. [보유 상품 목록](#16-보유-상품-목록)
    17. [디바이스 전체 목록 스냅샷](#17-디바이스-전체-목록-스냅샷)
    18. [현재 위치 (Vision 연동)](#18-현재-위치-vision-연동)
+   19. [사용자 메타 프롬프트 목록 스냅샷](#19-사용자-메타-프롬프트-목록-스냅샷)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -96,6 +97,7 @@
 | `orchestration/persona/response` | S→C | 1 | X | 페르소나 조회 요청 응답 |
 | `orchestration/persona-question/list` | S→C | 1 | O | 페르소나 질문 스텝 목록 (서버 시작 시 발행) |
 | `orchestration/profiles/list` | S→C | 1 | O | 프로필 전체 목록 (서버 시작 시 발행) |
+| `orchestration/user-meta-prompt/list` | S→C | 1 | O | 사용자 메타 프롬프트(자기소개 예시 문구) 목록 (서버 시작 시 + 관리자 변경 시 발행) |
 | `orchestration/store/list` | S→C | 1 | O | 스토어 상품 목록 스냅샷 (서버 시작 시 + 상품 변경 시 발행) |
 | `orchestration/devices/list` | S→C | 1 | O | 디바이스 전체 목록 스냅샷 (서버 시작 시 + 변경 시 발행) |
 
@@ -113,7 +115,8 @@
 ```json
 {
   "profile_id": "019670ab-aaaa-7bbb-c001-dd1122334455",
-  "persona_id": "019670ab-bbbb-7ccc-d002-ee2233445566"
+  "persona_id": "019670ab-bbbb-7ccc-d002-ee2233445566",
+  "user_meta": "저는 여행과 사진 찍는 걸 좋아하는 사람이에요. 언젠가 오로라를 직접 보러 가고 싶어요."
 }
 ```
 
@@ -121,6 +124,7 @@
 |------|------|------|------|
 | `profile_id` | string | Y | 선택된 프로필 ID — UUID v7 (`orchestration/profiles/list`에서 수신) |
 | `persona_id` | string | Y | 선택된 페르소나 ID — UUID v7 (`orchestration/persona/list`에서 수신) |
+| `user_meta` | string | N | 사용자가 자유 입력 화면에서 직접 작성/선택한 자기소개 텍스트 (`orchestration/user-meta-prompt/list`의 예시 문구를 참고해 입력). 값이 있으면 로그인 시 `users.description`에 그대로 저장됨 |
 
 **서버 발행 토픽 (처리 완료 후 순서대로)**
 
@@ -1084,6 +1088,38 @@
 (같은 장소를 유지하는 동안의 반복 좌표 수신은 기록하지 않음). `changed_at`은
 Vision 메시지 자체의 `timestamp`. 조회는 `GET /admin/users/:id/location`
 (retained MQTT 값이 아닌 DB 기준 최신 값 + 변경 시각 반환, 아직 기록이 없으면 404).
+
+---
+
+### 19. 사용자 메타 프롬프트 목록 스냅샷
+
+**Topic:** `orchestration/user-meta-prompt/list`
+> Retained. 서버 시작 시 + 관리자가 목록을 변경할 때마다 자동 발행. 자기소개 자유 입력 화면에서
+> 클릭 예시로 보여줄 문구 목록 — `orchestration/{deviceInternalId}/create-persona` 요청의
+> `user_meta` 필드에 사용자가 실제로 입력/선택한 자유 텍스트를 담아 보낸다 ("1. 페르소나 생성
+> 요청" 참고).
+
+**Payload**
+
+```json
+{
+  "user_meta_prompts": [
+    {
+      "id": "019670ab-cccc-7ddd-e003-ff3344556677",
+      "text": "다시 한번 돌아가 보고 싶은 순간",
+      "display_order": 1,
+      "is_active": 1
+    }
+  ]
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `user_meta_prompts[].id` | string | 프롬프트 ID (UUID v7) |
+| `user_meta_prompts[].text` | string | 예시 문구 텍스트 |
+| `user_meta_prompts[].display_order` | integer | 표시 순서 |
+| `user_meta_prompts[].is_active` | integer | 0 \| 1 — 비활성 항목은 이 스냅샷에 포함되지 않음 |
 
 ---
 
