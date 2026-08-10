@@ -56,7 +56,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-09 |
+| 최종 수정일 | 2026-08-10 |
 
 ---
 
@@ -118,7 +118,7 @@
     { "id": "019670ab-cccc-7ddd-e003-ff3344556677", "value": true },
     { "id": "019670ab-dddd-7eee-f004-001122334455", "value": "언젠가 오로라를 직접 보러 가고 싶어요." }
   ],
-  "voice_file_key": "voice/2026/08/019fc6df-e6a9-773d-be5b-f7d2e8cb41f8.webm"
+  "intro_message": "안녕하세요, 제 이름은 홍길동이에요"
 }
 ```
 
@@ -130,7 +130,7 @@
 | `user_meta_answers[].id` | string | Y | 응답 대상 문항 ID (`user-meta-prompt/list`의 `id`) |
 | `user_meta_answers[].value` | boolean\|string | Y | 문항 `type`에 따라 `true`\|`false` 또는 문자열 |
 | `user_meta` | string | N | **Deprecated** — `user_meta_answers` 사용 권장. 값이 있으면(그리고 `user_meta_answers`가 없으면) 그대로 `users.description`에 저장됨 (하위 호환용) |
-| `voice_file_key` | string | N | 사용자가 자기소개(이름 포함)를 말한 음성 파일 키 — 먼저 `POST /api/voice/upload`로 업로드하고 받은 `file_key`를 그대로 전달 (`voice-recordings` 버킷) |
+| `intro_message` | string | N | 사용자가 자기소개(이름 포함)를 말한 내용 — 브라우저가 자체 STT로 전사한 텍스트를 그대로 전달 |
 
 > **서버 처리 (user_meta_answers):** `user_meta_answers`가 있으면, `objective` 문항은 `value:true`일 때만 그 문항의 `text`
 > 자체를 문장 조각으로 채택하고(`value:false`는 채택하지 않음 — 부정문은 만들지 않는다),
@@ -139,12 +139,16 @@
 > 설정되어 있고 그 문항의 `value`가 `true`면 `users.has_children`도 함께 `true`로 갱신한다.
 > `user_meta_answers`가 없으면 하위 호환으로 `user_meta` 문자열을 그대로 저장한다.
 
-> **서버 처리 (voice_file_key):** 값이 있으면 해당 음성 파일을 STT(Whisper)로 전사한 뒤,
-> 전사 텍스트를 `app_settings.user_name_extraction_prompt`(백오피스 앱 설정에서 관리)를
-> 시스템 프롬프트로 LLM에 질의해 사용자가 말한 이름만 추출한다. 추출된 이름은
-> `users.username`에 저장되고 `orchestration/{sessionId}/me`의 `username`으로 내려간다.
-> `voice_file_key`가 없거나, STT/LLM 처리에 실패하거나, 이름을 언급하지 않았으면
-> `users.username`은 `"여행자"`로 대체된다 — 이 과정이 실패해도 로그인 자체는 계속 진행된다.
+> **서버 처리 (intro_message):** 값이 있으면 (더 이상 서버가 오디오를 다운로드하거나 STT를
+> 수행하지 않고) 전달받은 텍스트를 그대로 `app_settings.user_name_extraction_prompt`
+> (백오피스 앱 설정에서 관리)를 시스템 프롬프트로 LLM에 질의해 사용자가 말한 이름만
+> 추출한다. 추출된 이름은 `users.username`에 저장되고 `orchestration/{sessionId}/me`의
+> `username`으로 내려간다. `intro_message`가 없거나, LLM 처리에 실패하거나, 이름을
+> 언급하지 않았으면 `users.username`은 `"여행자"`로 대체된다 — 이 과정이 실패해도
+> 로그인 자체는 계속 진행된다.
+>
+> **Breaking change (2026-08-10):** 기존 `voice_file_key`(음성 파일 키 업로드 방식)는
+> 완전히 제거되었다. 브라우저가 자체 STT로 만든 텍스트를 `intro_message`로 바로 보내야 한다.
 
 **서버 발행 토픽 (처리 완료 후 순서대로)**
 
@@ -702,7 +706,7 @@
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `image_url` | string | 페르소나 아바타 이미지 URL |
-| `username` | string | 사용자 이름 — `create-persona` 요청의 `voice_file_key`에서 STT+LLM으로 추출되거나, 추출하지 못했으면(음성 미제공, 이름 미언급 등) `"여행자"` |
+| `username` | string | 사용자 이름 — `create-persona` 요청의 `intro_message`에서 LLM으로 추출되거나, 추출하지 못했으면(자기소개 미제공, 이름 미언급 등) `"여행자"` |
 
 ---
 
