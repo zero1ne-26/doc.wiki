@@ -19,6 +19,7 @@
    8. [페르소나 목록 조회 요청](#8-페르소나-목록-조회-요청)
    9. [스토어 상품 구매 요청](#9-스토어-상품-구매-요청)
    10. [태스크 리포트 조회 요청](#10-태스크-리포트-조회-요청)
+   11. [SPOT 명령 요청](#11-spot-명령-요청)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -38,6 +39,8 @@
    16. [디바이스 전체 목록 스냅샷](#16-디바이스-전체-목록-스냅샷)
    17. [현재 위치 (Vision 연동)](#17-현재-위치-vision-연동)
    18. [사용자 메타 프롬프트 목록 스냅샷](#18-사용자-메타-프롬프트-목록-스냅샷)
+   19. [SPOT 명령 응답/릴레이](#19-spot-명령-응답릴레이)
+   20. [SPOT 로봇 전역 상태](#20-spot-로봇-전역-상태)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -76,6 +79,7 @@
 | `orchestration/{sessionId}/task/report/request` | C→S | 1 | - | 태스크 리포트 조회 요청 |
 | `orchestration/{sessionId}/store/purchase` | C→S | 1 | - | 스토어 상품 구매 요청 |
 | `orchestration/persona/query` | C→S | 1 | - | 페르소나 목록 조회 요청 |
+| `orchestration/{sessionId}/spot/command` | C→S | 1 | - | SPOT 명령 요청 |
 
 ### SERVER → CLIENT
 
@@ -98,6 +102,13 @@
 | `orchestration/user-meta-prompt/list` | S→C | 1 | O | 사용자 메타 프롬프트(자기소개 예시 문구) 목록 (서버 시작 시 + 관리자 변경 시 발행) |
 | `orchestration/store/list` | S→C | 1 | O | 스토어 상품 목록 스냅샷 (서버 시작 시 + 상품 변경 시 발행) |
 | `orchestration/devices/list` | S→C | 1 | O | 디바이스 전체 목록 스냅샷 (서버 시작 시 + 변경 시 발행) |
+| `orchestration/{sessionId}/spot/command/response` | S→C | 1 | X | SPOT 명령 큐 등록 결과/거부 사유 |
+| `orchestration/{sessionId}/spot/ack` | S→C | 1 | X | SPOT 명령 접수·완료 응답 릴레이 |
+| `orchestration/{sessionId}/spot/plan` | S→C | 1 | X | SPOT 시나리오 진행 상황 릴레이 |
+| `orchestration/spot/{robotId}/state` | S→C | 1 | O | SPOT 로봇 전역 상태 릴레이 |
+| `orchestration/spot/{robotId}/waypoints` | S→C | 1 | O | SPOT 이동 가능 지점 목록 릴레이 |
+| `orchestration/spot/{robotId}/scenarios` | S→C | 1 | O | SPOT 실행 가능 시나리오 목록 릴레이 |
+| `orchestration/spot/{robotId}/estop` | S→C | 2 | O | SPOT 비상정지 발생·해제 릴레이 |
 
 ---
 
@@ -395,6 +406,39 @@
 | 토픽 | Retained | 설명 |
 |------|----------|------|
 | `orchestration/{sessionId}/task/report/response` | X | 상태별로 분류된 태스크 목록 + LLM 하루 요약 |
+
+---
+
+### 11. SPOT 명령 요청
+
+**Topic:** `orchestration/{sessionId}/spot/command`
+
+**Payload**
+
+```json
+{
+  "action": "navigate_to",
+  "params": { "destination": "p2" }
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `action` | string | Y | `navigate_to`\|`run_scenario`\|`follow`\|`return_home`\|`stop` 중 하나 (SPOT 문서 3절 기준 고정 5종) |
+| `params` | object | N | action별 파라미터 (예: `navigate_to`의 `destination`) |
+
+> 서버가 세션에 배정된 장소(`user_locations`)를 통해 대상 SPOT 디바이스(`devices.type='spot'`)를
+> resolve한다. 배정된 장소에 활성 spot 디바이스가 없으면 `rejected`로 즉시 응답한다.
+> 로봇별로 한 번에 하나의 명령만 실행되도록 오케스트레이션 서버가 큐를 관리한다
+> ([`MQTT_SCHEMA-SPOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-SPOT) §8.1).
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{sessionId}/spot/command/response` | X | 큐 등록 결과(`{ok, command_id, status: "queued"}`) 또는 거부 사유 |
+| `orchestration/{sessionId}/spot/ack` | X | 이 세션이 보낸 명령의 SPOT 접수·완료 응답 릴레이 |
+| `orchestration/{sessionId}/spot/plan` | X | 시나리오 진행 상황 릴레이 (여러 스텝짜리 명령일 때) |
 
 ---
 
@@ -1166,6 +1210,28 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 > `display_order`/`is_active`는 응답에 포함되지 않는다 — 서버가 이미 활성 항목만 `display_order`
 > 순서대로 배열에 담아 보내므로 클라이언트가 별도로 정렬·필터링할 필요가 없다. `effect`(문항
 > 답변이 `users`의 별도 컬럼도 갱신하는지 여부)도 서버 내부 처리용이라 응답에 포함되지 않는다.
+
+---
+
+### 19. SPOT 명령 응답/릴레이
+
+**Topic:** `orchestration/{sessionId}/spot/command/response`, `.../spot/ack`, `.../spot/plan`
+
+"11. SPOT 명령 요청"에서 발행한 명령에 대한 응답/진행 상황 릴레이. 페이로드 형태는
+[`MQTT_SCHEMA-SPOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-SPOT) §4(RESPONSE), §5(plan)를
+그대로 따른다 (`session_id`로 식별해 해당 세션 토픽으로 relay).
+
+---
+
+### 20. SPOT 로봇 전역 상태
+
+**Topic:** `orchestration/spot/{robotId}/state` (retained), `.../waypoints` (retained),
+`.../scenarios` (retained), `.../estop` (retained, QoS 2)
+
+세션과 무관한 SPOT 로봇 전역 상태를 그대로 릴레이한다 (`robot/{robotId}/state` 등,
+[`MQTT_SCHEMA-SPOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-SPOT) §5, §6
+페이로드와 동일). 특정 세션이 아니라 로봇 단위이므로 어떤 클라이언트든 활성 세션과
+무관하게 구독할 수 있다.
 
 ---
 
