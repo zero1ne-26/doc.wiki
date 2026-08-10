@@ -177,6 +177,7 @@
 | 토픽 | Retained | 설명 |
 |------|----------|------|
 | `orchestration/{sessionId}/signout/response` | X | 종료 확인 응답 |
+| `vision/session/end` | X | Vision(카메라 트래킹) 서비스에 세션 종료 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 0 |
 
 ---
 
@@ -1459,6 +1460,7 @@ pending / in_progress → skip
 | Topic | 방향 | QoS | Retained | 설명 |
 |-------|------|-----|----------|------|
 | `vision/session/start` | S→Vision | 0 | X | 페르소나 생성(로그인) 성공 시, `create-persona/response` 발행과 함께 자동 발행 |
+| `vision/session/end` | S→Vision | 0 | X | 세션 종료(`signout`) 처리 시, `signout/response` 발행과 함께 자동 발행 |
 
 **Payload**
 
@@ -1471,6 +1473,8 @@ pending / in_progress → skip
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `session_id` | string | 오케스트레이션 서버가 발급한 세션 ID (`create-persona/response`의 `session_id`와 동일) |
+
+> `vision/session/start`, `vision/session/end` 모두 동일한 payload 형태(`session_id`만 포함)를 사용한다.
 
 ### Vision → 서버
 
