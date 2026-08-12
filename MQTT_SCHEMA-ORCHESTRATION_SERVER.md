@@ -59,7 +59,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-10 |
+| 최종 수정일 | 2026-08-12 |
 
 ---
 
@@ -744,7 +744,8 @@
 ```json
 {
   "image_url": "https://example.com/ari.png",
-  "username": "홍길동"
+  "username": "홍길동",
+  "has_children": false
 }
 ```
 
@@ -752,6 +753,7 @@
 |------|------|------|
 | `image_url` | string | 페르소나 아바타 이미지 URL |
 | `username` | string | 사용자 이름 — `create-persona` 요청의 `intro_message`에서 LLM으로 추출되거나, 추출하지 못했으면(자기소개 미제공, 이름 미언급 등) `"여행자"` |
+| `has_children` | boolean | 자녀 유무 — `users.has_children` 값 그대로 (`create-persona` 요청의 `user_meta_answers` 중 `effect: "has_children"` 문항 응답으로 결정, 기본 `false`) |
 
 ---
 
