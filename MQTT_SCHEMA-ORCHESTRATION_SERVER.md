@@ -624,10 +624,10 @@
       "name": "본사 로비",
       "icon": "🏢",
       "visit_order": 1,
-      "cctv": [
-        { "id": "019670ab-cccc-7ddd-e003-ff3344556677", "cctv_key": "hub-01" },
-        { "id": "019670ab-cccc-7ddd-e004-ff3344556688", "cctv_key": "hub-02" }
-      ],
+      "cctv": {
+        "id": "019670ab-cccc-7ddd-e003-ff3344556677",
+        "cctv_key": "hub-01"
+      },
       "content": {
         "type": "video",
         "video_url": "/s3/location-videos/2026/08/example.mp4"
@@ -679,15 +679,15 @@
 | `locations[].name` | string | 장소명 |
 | `locations[].icon` | string | 장소 아이콘 |
 | `locations[].visit_order` | integer | 사용자별 랜덤 방문 순서 |
-| `locations[].cctv` | array | 매핑된 CCTV 디바이스 목록 (최대 2개, 없으면 필드 생략, has_children 미수집 세션의 폴백용) |
-| `locations[].cctv[].id` | string | CCTV 디바이스 ID (UUID v7) |
-| `locations[].cctv[].cctv_key` | string | hub/vision 구분 식별 값 |
+| `locations[].cctv` | object\|null | 매핑된 CCTV 디바이스 (없으면 필드 생략, has_children 미수집 세션의 폴백용) |
+| `locations[].cctv.id` | string | CCTV 디바이스 ID (UUID v7) |
+| `locations[].cctv.cctv_key` | string | hub/vision 구분 식별 값 |
 | `locations[].content` | object\|null | `users.has_children` 값에 따라 선택된 콘텐츠 (해당 분기에 설정이 없으면 필드 생략) |
 | `locations[].content.type` | string | `video` \| `cctv` |
 | `locations[].content.video_url` | string | `type=video`일 때만 포함 — 비디오 파일 경로 |
-| `locations[].content.cctv` | array | `type=cctv`일 때만 포함 — CCTV 디바이스 목록 (최대 2개) |
-| `locations[].content.cctv[].id` | string | CCTV 디바이스 ID (UUID v7) |
-| `locations[].content.cctv[].cctv_key` | string | hub/vision 구분 식별 값 |
+| `locations[].content.cctv` | object | `type=cctv`일 때만 포함 |
+| `locations[].content.cctv.id` | string | CCTV 디바이스 ID (UUID v7) |
+| `locations[].content.cctv.cctv_key` | string | hub/vision 구분 식별 값 |
 | `locations[].tasks[].id` | string | 태스크 ID (UUID v7) |
 | `locations[].tasks[].location_id` | string | 장소 ID (UUID v7) |
 | `locations[].tasks[].title` | string | 태스크 제목 |
@@ -726,12 +726,11 @@
 
 > **`locations[].content` 선택 규칙:** 장소(`locations`)마다 자녀 있음/없음 두 분기의
 > 콘텐츠(`has_children_content_type`+`value`, `no_children_content_type`+`value`)를 백오피스에서
-> 각각 `video`(비디오 파일 경로) 또는 `cctv`(CCTV 디바이스, **최대 2개**) 타입으로 독립적으로
-> 설정한다. `type=cctv`인 분기는 CCTV를 최대 2개까지 지정할 수 있고, `content.cctv`는 항상
-> 배열로 내려간다. 서버는 이 payload를 만들 세션의 `users.has_children` 값(기본 `false`, 추후
-> 사용자에게 직접 받는 값)에 따라 두 분기 중 하나를 골라 `content`로 내려준다. 해당 분기에 값이
-> 설정되어 있지 않으면(빈 문자열, 또는 `type=cctv`인데 참조된 디바이스가 하나도 없으면)
-> `content` 필드 자체가 생략된다.
+> 각각 `video`(비디오 파일 경로) 또는 `cctv`(CCTV 디바이스) 타입으로 독립적으로 설정한다.
+> 서버는 이 payload를 만들 세션의 `users.has_children` 값(기본 `false`, 추후 사용자에게 직접
+> 받는 값)에 따라 두 분기 중 하나를 골라 `content`로 내려준다. 해당 분기에 값이 설정되어
+> 있지 않으면(빈 문자열, 또는 `type=cctv`인데 참조된 디바이스가 없으면) `content` 필드 자체가
+> 생략된다.
 
 ---
 
@@ -1133,10 +1132,10 @@
     "id": "019670ab-0001-7001-c001-000100010001",
     "name": "집",
     "icon": "home",
-    "cctv": [
-      { "id": "019670ab-cccc-7ddd-e003-ff3344556677", "cctv_key": "hub-01" },
-      { "id": "019670ab-cccc-7ddd-e004-ff3344556688", "cctv_key": "hub-02" }
-    ],
+    "cctv": {
+      "id": "019670ab-cccc-7ddd-e003-ff3344556677",
+      "cctv_key": "hub-01"
+    },
     "content": {
       "type": "video",
       "video_url": "/s3/location-videos/2026/08/example.mp4"
@@ -1154,13 +1153,13 @@
 | `location.id` | string | 장소 ID (UUID v7) |
 | `location.name` | string | 장소명 |
 | `location.icon` | string | 장소 아이콘 |
-| `location.cctv` | array | 매핑된 CCTV 디바이스 목록 (최대 2개, 없으면 필드 생략, has_children 미수집 세션의 폴백용) |
-| `location.cctv[].id` | string | CCTV 디바이스 ID (UUID v7) |
-| `location.cctv[].cctv_key` | string | hub/vision 구분 식별 값 |
+| `location.cctv` | object\|null | 매핑된 CCTV 디바이스 (없으면 필드 생략, has_children 미수집 세션의 폴백용) |
+| `location.cctv.id` | string | CCTV 디바이스 ID (UUID v7) |
+| `location.cctv.cctv_key` | string | hub/vision 구분 식별 값 |
 | `location.content` | object\|null | `users.has_children` 값에 따라 선택된 콘텐츠 (해당 분기에 설정이 없으면 필드 생략) — 선택 규칙은 [대시보드 장소·태스크 목록](#6-대시보드-장소태스크-목록)의 `locations[].content` 설명과 동일 |
 | `location.content.type` | string | `video` \| `cctv` |
 | `location.content.video_url` | string | `type=video`일 때만 포함 |
-| `location.content.cctv` | array | `type=cctv`일 때만 포함 — CCTV 디바이스 목록 (최대 2개, 각 항목 `id`, `cctv_key`) |
+| `location.content.cctv` | object | `type=cctv`일 때만 포함 (`id`, `cctv_key`) |
 
 **zone_id → 장소 매핑 규칙:** 한 세션(사용자)에게 배정된 장소(`user_locations`) 중
 동일 `zone_id`를 공유하는 인스턴스가 여러 개 있을 수 있다(예: 방문 순서 1번째 "집-아침"과
