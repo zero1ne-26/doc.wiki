@@ -19,6 +19,7 @@
    8. [페르소나 목록 조회 요청](#8-페르소나-목록-조회-요청)
    9. [스토어 상품 구매 요청](#9-스토어-상품-구매-요청)
    10. [태스크 리포트 조회 요청](#10-태스크-리포트-조회-요청)
+   11. [SPOT 명령 요청](#11-spot-명령-요청)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -38,6 +39,8 @@
    16. [디바이스 전체 목록 스냅샷](#16-디바이스-전체-목록-스냅샷)
    17. [현재 위치 (Vision 연동)](#17-현재-위치-vision-연동)
    18. [사용자 메타 프롬프트 목록 스냅샷](#18-사용자-메타-프롬프트-목록-스냅샷)
+   19. [SPOT 명령 응답/릴레이](#19-spot-명령-응답릴레이)
+   20. [SPOT 로봇 전역 상태](#20-spot-로봇-전역-상태)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -56,7 +59,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-09 |
+| 최종 수정일 | 2026-08-13 |
 
 ---
 
@@ -76,6 +79,7 @@
 | `orchestration/{sessionId}/task/report/request` | C→S | 1 | - | 태스크 리포트 조회 요청 |
 | `orchestration/{sessionId}/store/purchase` | C→S | 1 | - | 스토어 상품 구매 요청 |
 | `orchestration/persona/query` | C→S | 1 | - | 페르소나 목록 조회 요청 |
+| `orchestration/{sessionId}/spot/command` | C→S | 1 | - | SPOT 명령 요청 |
 
 ### SERVER → CLIENT
 
@@ -98,6 +102,13 @@
 | `orchestration/user-meta-prompt/list` | S→C | 1 | O | 사용자 메타 프롬프트(자기소개 예시 문구) 목록 (서버 시작 시 + 관리자 변경 시 발행) |
 | `orchestration/store/list` | S→C | 1 | O | 스토어 상품 목록 스냅샷 (서버 시작 시 + 상품 변경 시 발행) |
 | `orchestration/devices/list` | S→C | 1 | O | 디바이스 전체 목록 스냅샷 (서버 시작 시 + 변경 시 발행) |
+| `orchestration/{sessionId}/spot/command/response` | S→C | 1 | X | SPOT 명령 큐 등록 결과/거부 사유 |
+| `orchestration/{sessionId}/spot/ack` | S→C | 1 | X | SPOT 명령 접수·완료 응답 릴레이 |
+| `orchestration/{sessionId}/spot/plan` | S→C | 1 | X | SPOT 시나리오 진행 상황 릴레이 |
+| `orchestration/spot/{robotId}/state` | S→C | 1 | O | SPOT 로봇 전역 상태 릴레이 |
+| `orchestration/spot/{robotId}/waypoints` | S→C | 1 | O | SPOT 이동 가능 지점 목록 릴레이 |
+| `orchestration/spot/{robotId}/scenarios` | S→C | 1 | O | SPOT 실행 가능 시나리오 목록 릴레이 |
+| `orchestration/spot/{robotId}/estop` | S→C | 2 | O | SPOT 비상정지 발생·해제 릴레이 |
 
 ---
 
@@ -118,7 +129,7 @@
     { "id": "019670ab-cccc-7ddd-e003-ff3344556677", "value": true },
     { "id": "019670ab-dddd-7eee-f004-001122334455", "value": "언젠가 오로라를 직접 보러 가고 싶어요." }
   ],
-  "voice_file_key": "voice/2026/08/019fc6df-e6a9-773d-be5b-f7d2e8cb41f8.webm"
+  "intro_message": "안녕하세요, 제 이름은 홍길동이에요"
 }
 ```
 
@@ -130,7 +141,7 @@
 | `user_meta_answers[].id` | string | Y | 응답 대상 문항 ID (`user-meta-prompt/list`의 `id`) |
 | `user_meta_answers[].value` | boolean\|string | Y | 문항 `type`에 따라 `true`\|`false` 또는 문자열 |
 | `user_meta` | string | N | **Deprecated** — `user_meta_answers` 사용 권장. 값이 있으면(그리고 `user_meta_answers`가 없으면) 그대로 `users.description`에 저장됨 (하위 호환용) |
-| `voice_file_key` | string | N | 사용자가 자기소개(이름 포함)를 말한 음성 파일 키 — 먼저 `POST /api/voice/upload`로 업로드하고 받은 `file_key`를 그대로 전달 (`voice-recordings` 버킷) |
+| `intro_message` | string | N | 사용자가 자기소개(이름 포함)를 말한 내용 — 브라우저가 자체 STT로 전사한 텍스트를 그대로 전달 |
 
 > **서버 처리 (user_meta_answers):** `user_meta_answers`가 있으면, `objective` 문항은 `value:true`일 때만 그 문항의 `text`
 > 자체를 문장 조각으로 채택하고(`value:false`는 채택하지 않음 — 부정문은 만들지 않는다),
@@ -139,12 +150,16 @@
 > 설정되어 있고 그 문항의 `value`가 `true`면 `users.has_children`도 함께 `true`로 갱신한다.
 > `user_meta_answers`가 없으면 하위 호환으로 `user_meta` 문자열을 그대로 저장한다.
 
-> **서버 처리 (voice_file_key):** 값이 있으면 해당 음성 파일을 STT(Whisper)로 전사한 뒤,
-> 전사 텍스트를 `app_settings.user_name_extraction_prompt`(백오피스 앱 설정에서 관리)를
-> 시스템 프롬프트로 LLM에 질의해 사용자가 말한 이름만 추출한다. 추출된 이름은
-> `users.username`에 저장되고 `orchestration/{sessionId}/me`의 `username`으로 내려간다.
-> `voice_file_key`가 없거나, STT/LLM 처리에 실패하거나, 이름을 언급하지 않았으면
-> `users.username`은 `"여행자"`로 대체된다 — 이 과정이 실패해도 로그인 자체는 계속 진행된다.
+> **서버 처리 (intro_message):** 값이 있으면 (더 이상 서버가 오디오를 다운로드하거나 STT를
+> 수행하지 않고) 전달받은 텍스트를 그대로 `app_settings.user_name_extraction_prompt`
+> (백오피스 앱 설정에서 관리)를 시스템 프롬프트로 LLM에 질의해 사용자가 말한 이름만
+> 추출한다. 추출된 이름은 `users.username`에 저장되고 `orchestration/{sessionId}/me`의
+> `username`으로 내려간다. `intro_message`가 없거나, LLM 처리에 실패하거나, 이름을
+> 언급하지 않았으면 `users.username`은 `"여행자"`로 대체된다 — 이 과정이 실패해도
+> 로그인 자체는 계속 진행된다.
+>
+> **Breaking change (2026-08-10):** 기존 `voice_file_key`(음성 파일 키 업로드 방식)는
+> 완전히 제거되었다. 브라우저가 자체 STT로 만든 텍스트를 `intro_message`로 바로 보내야 한다.
 
 **서버 발행 토픽 (처리 완료 후 순서대로)**
 
@@ -173,6 +188,7 @@
 | 토픽 | Retained | 설명 |
 |------|----------|------|
 | `orchestration/{sessionId}/signout/response` | X | 종료 확인 응답 |
+| `vision/session/end` | X | Vision(카메라 트래킹) 서비스에 세션 종료 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 0 |
 
 ---
 
@@ -393,6 +409,39 @@
 
 ---
 
+### 11. SPOT 명령 요청
+
+**Topic:** `orchestration/{sessionId}/spot/command`
+
+**Payload**
+
+```json
+{
+  "action": "navigate_to",
+  "params": { "destination": "p2" }
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `action` | string | Y | `navigate_to`\|`run_scenario`\|`follow`\|`return_home`\|`stop` 중 하나 (SPOT 문서 3절 기준 고정 5종) |
+| `params` | object | N | action별 파라미터 (예: `navigate_to`의 `destination`) |
+
+> 서버가 세션에 배정된 장소(`user_locations`)를 통해 대상 SPOT 디바이스(`devices.type='spot'`)를
+> resolve한다. 배정된 장소에 활성 spot 디바이스가 없으면 `rejected`로 즉시 응답한다.
+> 로봇별로 한 번에 하나의 명령만 실행되도록 오케스트레이션 서버가 큐를 관리한다
+> ([`MQTT_SCHEMA-SPOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-SPOT) §8.1).
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{sessionId}/spot/command/response` | X | 큐 등록 결과(`{ok, command_id, status: "queued"}`) 또는 거부 사유 |
+| `orchestration/{sessionId}/spot/ack` | X | 이 세션이 보낸 명령의 SPOT 접수·완료 응답 릴레이 |
+| `orchestration/{sessionId}/spot/plan` | X | 시나리오 진행 상황 릴레이 (여러 스텝짜리 명령일 때) |
+
+---
+
 ## SERVER → CLIENT (응답 / 서버 발행)
 
 ### 1. 페르소나 생성 응답
@@ -558,9 +607,9 @@
 > - 페르소나 이름·summary
 > - `users.description` — CCTV 등 외부 시스템이 기록한 사용자 관찰 정보
 > - 동일 profile + persona 페어의 이전 세션 태스크 완료 이력 (미완료 태스크 우선)
-> - **세션 생성 시 먼저 선택된 이벤트의 `description`** — 장소별 태스크 선택보다
+> - **세션 생성 시 먼저 선택된 이벤트의 `description_llm`** — 장소별 태스크 선택보다
 >   앞서 [이벤트 팝업](#8-이벤트-팝업)에서 이벤트 1개를 자동 선택하고, 그
->   description을 태스크 선택 프롬프트의 `{{event_note}}`로 전달해 이벤트와
+>   description_llm을 태스크 선택 프롬프트의 `{{event_note}}`로 전달해 이벤트와
 >   연관된 태스크가 뽑히도록 한다.
 >
 > LLM 실패 시 미완료 우선 → `display_order` 순 rule-based로 fallback.
@@ -696,14 +745,16 @@
 ```json
 {
   "image_url": "https://example.com/ari.png",
-  "username": "홍길동"
+  "username": "홍길동",
+  "has_children": false
 }
 ```
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `image_url` | string | 페르소나 아바타 이미지 URL |
-| `username` | string | 사용자 이름 — `create-persona` 요청의 `voice_file_key`에서 STT+LLM으로 추출되거나, 추출하지 못했으면(음성 미제공, 이름 미언급 등) `"여행자"` |
+| `username` | string | 사용자 이름 — `create-persona` 요청의 `intro_message`에서 LLM으로 추출되거나, 추출하지 못했으면(자기소개 미제공, 이름 미언급 등) `"여행자"` |
+| `has_children` | boolean | 자녀 유무 — `users.has_children` 값 그대로 (`create-persona` 요청의 `user_meta_answers` 중 `effect: "has_children"` 문항 응답으로 결정, 기본 `false`) |
 
 ---
 
@@ -721,6 +772,7 @@
   "title": "점심 메뉴를 선택하세요",
   "type": "choice",
   "category": "normal",
+  "description": "지금 시간이면 배가 고프실 것 같아요. 점심 메뉴를 골라주세요!",
   "image_url": "https://example.com/lunch.png",
   "options": [
     { "id": "019670ab-0011-7011-f011-001100110011", "label": "한식" },
@@ -762,6 +814,7 @@
 | `title` | string | 팝업 제목 |
 | `type` | string | `choice` (선택지 포함) 또는 `confirm` (확인 버튼만) |
 | `category` | string | `sudden` (돌발) 또는 `normal` (일반) |
+| `description` | string | 사용자에게 노출되는 설명 (선택 사항, 비어있으면 필드 생략) |
 | `image_url` | string | 이미지 URL (선택 사항) |
 | `options` | array | 선택지 목록 (`choice` 타입만 포함, 없을 수도 있음) |
 | `options[].id` | string | 선택지 ID |
@@ -778,9 +831,10 @@
 | `device.image_url` | string | 메인 이미지 URL |
 | `device.icon_url` | string | 아이콘 이미지 URL |
 
-어드민 백오피스에서 관리하는 필드 중 `description`(LLM 참고용 상세 설명)은
-세션 생성 시 자동 이벤트 선택과 이후 태스크 선택 LLM 프롬프트({{event_note}})의
-컨텍스트로만 쓰이며, 이 팝업 payload에는 포함되지 않는다.
+어드민 백오피스에는 설명 필드가 2개 있다: `description`(사용자에게 노출 — 위 payload에
+포함됨)과 `description_llm`(LLM 참고용 상세 설명). `description_llm`은 세션 생성 시
+자동 이벤트 선택과 이후 태스크 선택 LLM 프롬프트({{event_note}})의 컨텍스트로만 쓰이며,
+이 팝업 payload에는 포함되지 않는다.
 
 ---
 
@@ -1165,6 +1219,28 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 ---
 
+### 19. SPOT 명령 응답/릴레이
+
+**Topic:** `orchestration/{sessionId}/spot/command/response`, `.../spot/ack`, `.../spot/plan`
+
+"11. SPOT 명령 요청"에서 발행한 명령에 대한 응답/진행 상황 릴레이. 페이로드 형태는
+[`MQTT_SCHEMA-SPOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-SPOT) §4(RESPONSE), §5(plan)를
+그대로 따른다 (`session_id`로 식별해 해당 세션 토픽으로 relay).
+
+---
+
+### 20. SPOT 로봇 전역 상태
+
+**Topic:** `orchestration/spot/{robotId}/state` (retained), `.../waypoints` (retained),
+`.../scenarios` (retained), `.../estop` (retained, QoS 2)
+
+세션과 무관한 SPOT 로봇 전역 상태를 그대로 릴레이한다 (`robot/{robotId}/state` 등,
+[`MQTT_SCHEMA-SPOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-SPOT) §5, §6
+페이로드와 동일). 특정 세션이 아니라 로봇 단위이므로 어떤 클라이언트든 활성 세션과
+무관하게 구독할 수 있다.
+
+---
+
 ## 관련 REST API
 
 ### 1. 음성 파일 업로드
@@ -1303,13 +1379,13 @@ Content-Type: multipart/form-data
             돌발/일반 구분 없이 활성 이벤트 중, create-persona 요청의 디바이스에
             매핑된 이벤트(events.device_id) + 미지정(전역) 이벤트가 후보이며
             (다른 디바이스에 매핑된 이벤트는 후보에서 제외), 선택된 이벤트의
-            description은 아래 dashboard 태스크 선택 시 {{event_note}} 컨텍스트로 사용됨
+            description_llm은 아래 dashboard 태스크 선택 시 {{event_note}} 컨텍스트로 사용됨
 9.  수신: orchestration/{sessionId}/me
           → 페르소나 카드 (retained)
 10. 수신: orchestration/{sessionId}/dashboard
           → 장소·태스크 목록 (retained)
           ※ LLM이 장소당 N개 선택 (app_settings: tasks_per_location, 기본 3개)
-          ※ 사용자의 persona, profile 이력, users.description, 8단계에서 선택된 이벤트 description 기반 분석
+          ※ 사용자의 persona, profile 이력, users.description, 8단계에서 선택된 이벤트 description_llm 기반 분석
           ※ 각 태스크의 scheduled_time: 기본은 tasks.scheduled_time(공용 값). 단
             tasks.scheduled_time_mode='llm'이고 app_settings.llm_task_time_enabled=1이면,
             LLM이 estimated_duration_min + 사용자 프로필을 참고해 세션별로 정한
@@ -1456,6 +1532,7 @@ pending / in_progress → skip
 | Topic | 방향 | QoS | Retained | 설명 |
 |-------|------|-----|----------|------|
 | `vision/session/start` | S→Vision | 0 | X | 페르소나 생성(로그인) 성공 시, `create-persona/response` 발행과 함께 자동 발행 |
+| `vision/session/end` | S→Vision | 0 | X | 세션 종료(`signout`) 처리 시, `signout/response` 발행과 함께 자동 발행 |
 
 **Payload**
 
@@ -1468,6 +1545,8 @@ pending / in_progress → skip
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `session_id` | string | 오케스트레이션 서버가 발급한 세션 ID (`create-persona/response`의 `session_id`와 동일) |
+
+> `vision/session/start`, `vision/session/end` 모두 동일한 payload 형태(`session_id`만 포함)를 사용한다.
 
 ### Vision → 서버
 
