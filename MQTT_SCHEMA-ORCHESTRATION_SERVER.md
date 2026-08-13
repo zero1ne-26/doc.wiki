@@ -32,15 +32,14 @@
    9. [태스크 리포트 응답](#9-태스크-리포트-응답)
    10. [페르소나 전체 목록 스냅샷](#10-페르소나-전체-목록-스냅샷)
    11. [페르소나 조회 응답](#11-페르소나-조회-응답)
-   12. [프로필 전체 목록 스냅샷](#12-프로필-전체-목록-스냅샷)
-   13. [스토어 상품 목록 스냅샷](#13-스토어-상품-목록-스냅샷)
-   14. [포인트 잔액 업데이트](#14-포인트-잔액-업데이트)
-   15. [보유 상품 목록](#15-보유-상품-목록)
-   16. [디바이스 전체 목록 스냅샷](#16-디바이스-전체-목록-스냅샷)
-   17. [현재 위치 (Vision 연동)](#17-현재-위치-vision-연동)
-   18. [사용자 메타 프롬프트 목록 스냅샷](#18-사용자-메타-프롬프트-목록-스냅샷)
-   19. [SPOT 명령 응답/릴레이](#19-spot-명령-응답릴레이)
-   20. [SPOT 로봇 전역 상태](#20-spot-로봇-전역-상태)
+   12. [스토어 상품 목록 스냅샷](#12-스토어-상품-목록-스냅샷)
+   13. [포인트 잔액 업데이트](#13-포인트-잔액-업데이트)
+   14. [보유 상품 목록](#14-보유-상품-목록)
+   15. [디바이스 전체 목록 스냅샷](#15-디바이스-전체-목록-스냅샷)
+   16. [현재 위치 (Vision 연동)](#16-현재-위치-vision-연동)
+   17. [사용자 메타 프롬프트 목록 스냅샷](#17-사용자-메타-프롬프트-목록-스냅샷)
+   18. [SPOT 명령 응답/릴레이](#18-spot-명령-응답릴레이)
+   19. [SPOT 로봇 전역 상태](#19-spot-로봇-전역-상태)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -98,7 +97,6 @@
 | `orchestration/{sessionId}/store/owned` | S→C | 1 | O | 보유 상품 ID 목록 (로그인 시 + 구매 후 자동 발행) |
 | `orchestration/persona/list` | S→C | 1 | O | 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) |
 | `orchestration/persona/response` | S→C | 1 | X | 페르소나 조회 요청 응답 |
-| `orchestration/profiles/list` | S→C | 1 | O | 프로필 전체 목록 (서버 시작 시 발행) |
 | `orchestration/user-meta-prompt/list` | S→C | 1 | O | 사용자 메타 프롬프트(자기소개 예시 문구) 목록 (서버 시작 시 + 관리자 변경 시 발행) |
 | `orchestration/store/list` | S→C | 1 | O | 스토어 상품 목록 스냅샷 (서버 시작 시 + 상품 변경 시 발행) |
 | `orchestration/devices/list` | S→C | 1 | O | 디바이스 전체 목록 스냅샷 (서버 시작 시 + 변경 시 발행) |
@@ -123,7 +121,6 @@
 
 ```json
 {
-  "profile_id": "019670ab-aaaa-7bbb-c001-dd1122334455",
   "persona_id": "019670ab-bbbb-7ccc-d002-ee2233445566",
   "user_meta_answers": [
     { "id": "019670ab-cccc-7ddd-e003-ff3344556677", "value": true },
@@ -135,7 +132,6 @@
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| `profile_id` | string | Y | 선택된 프로필 ID — UUID v7 (`orchestration/profiles/list`에서 수신) |
 | `persona_id` | string | Y | 선택된 페르소나 ID — UUID v7 (`orchestration/persona/list`에서 수신) |
 | `user_meta_answers` | array | N | `orchestration/user-meta-prompt/list` 문항별 응답 목록. 문항의 `type`이 `objective`면 `value`는 `true`\|`false`, `subjective`면 `value`는 자유 입력 문자열 |
 | `user_meta_answers[].id` | string | Y | 응답 대상 문항 ID (`user-meta-prompt/list`의 `id`) |
@@ -606,7 +602,7 @@
 > **LLM 선택 기준:**
 > - 페르소나 이름·summary
 > - `users.description` — CCTV 등 외부 시스템이 기록한 사용자 관찰 정보
-> - 동일 profile + persona 페어의 이전 세션 태스크 완료 이력 (미완료 태스크 우선)
+> - 동일 device + persona 페어의 이전 세션 태스크 완료 이력 (미완료 태스크 우선)
 > - **세션 생성 시 먼저 선택된 이벤트의 `description_llm`** — 장소별 태스크 선택보다
 >   앞서 [이벤트 팝업](#8-이벤트-팝업)에서 이벤트 1개를 자동 선택하고, 그
 >   description_llm을 태스크 선택 프롬프트의 `{{event_note}}`로 전달해 이벤트와
@@ -942,28 +938,7 @@
 
 ---
 
-### 12. 프로필 전체 목록 스냅샷
-
-**Topic:** `orchestration/profiles/list`
-> Retained. 서버 시작 시 자동 발행.
-
-**Payload**
-
-```json
-{
-  "profiles": [
-    {
-      "id": 1,
-      "name": "홍길동",
-      "is_active": 1
-    }
-  ]
-}
-```
-
----
-
-### 13. 스토어 상품 목록 스냅샷
+### 12. 스토어 상품 목록 스냅샷
 
 **Topic:** `orchestration/store/list`
 > Retained. 서버 시작 시 + 상품/디바이스 변경 시 자동 발행.
@@ -1010,7 +985,7 @@
 
 ---
 
-### 14. 포인트 잔액 업데이트
+### 13. 포인트 잔액 업데이트
 
 **Topic:** `orchestration/{sessionId}/point`
 > Retained. 스토어 구매 완료 후 발행. 향후 포인트가 변동되는 모든 이벤트(태스크 완료 지급 등)에서도 이 토픽으로 통합 발행.
@@ -1041,7 +1016,7 @@
 
 ---
 
-### 15. 보유 상품 목록
+### 14. 보유 상품 목록
 
 **Topic:** `orchestration/{sessionId}/store/owned`
 > Retained. 로그인(페르소나 생성) 시 + 구매 완료 후 서버가 자동 발행.
@@ -1066,7 +1041,7 @@
 
 ---
 
-### 16. 디바이스 전체 목록 스냅샷
+### 15. 디바이스 전체 목록 스냅샷
 
 **Topic:** `orchestration/devices/list`
 > Retained. 서버 시작 시 + 디바이스 생성·수정·삭제 시 자동 발행.
@@ -1113,7 +1088,7 @@
 
 ---
 
-### 17. 현재 위치 (Vision 연동)
+### 16. 현재 위치 (Vision 연동)
 
 **Topic:** `orchestration/{sessionId}/position`
 > Retained. Vision(카메라 트래킹) 서비스가 발행하는 `vision/position/person`을
@@ -1180,7 +1155,7 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 ---
 
-### 18. 사용자 메타 프롬프트 목록 스냅샷
+### 17. 사용자 메타 프롬프트 목록 스냅샷
 
 **Topic:** `orchestration/user-meta-prompt/list`
 > Retained. 서버 시작 시 + 관리자가 목록을 변경할 때마다 자동 발행. 자기소개 입력 화면에서
@@ -1218,7 +1193,7 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 ---
 
-### 19. SPOT 명령 응답/릴레이
+### 18. SPOT 명령 응답/릴레이
 
 **Topic:** `orchestration/{sessionId}/spot/command/response`, `.../spot/ack`, `.../spot/plan`
 
@@ -1228,7 +1203,7 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 ---
 
-### 20. SPOT 로봇 전역 상태
+### 19. SPOT 로봇 전역 상태
 
 **Topic:** `orchestration/spot/{robotId}/state` (retained), `.../waypoints` (retained),
 `.../scenarios` (retained), `.../estop` (retained, QoS 2)
@@ -1345,7 +1320,7 @@ Content-Type: multipart/form-data
 | 항목 | 내용 |
 |------|------|
 | QoS | 모든 토픽 QoS 1 |
-| Retained | `orchestration/persona/list`, `orchestration/profiles/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned`, `orchestration/{sessionId}/point` |
+| Retained | `orchestration/persona/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned`, `orchestration/{sessionId}/point` |
 | 세션 종료 시 | `orchestration/{sessionId}/me`에 빈 페이로드로 retained 삭제 |
 | MQTT 브로커 | 기본 `tcp://127.0.0.1:1883` |
 | 구독 패턴 | `orchestration/#` |
@@ -1359,64 +1334,63 @@ Content-Type: multipart/form-data
 ```
 ── 앱 기동 시 1회 (retained 구독) ─────────────────────────────────────────
 1. 구독: orchestration/persona/list        → 페르소나 목록 (retained)
-2. 구독: orchestration/profiles/list       → 프로필 목록 (retained)
-3. 구독: orchestration/store/list          → 스토어 상품 목록 (retained)
-4. 구독: orchestration/devices/list        → 활성 디바이스 목록 (retained)
+2. 구독: orchestration/store/list          → 스토어 상품 목록 (retained)
+3. 구독: orchestration/devices/list        → 활성 디바이스 목록 (retained)
 
 ── 페르소나 생성 (로그인) ──────────────────────────────────────────────────
-5. 발행: orchestration/{deviceId}/create-persona
-         → { profile_id, persona_id }
-6. 수신: orchestration/{deviceId}/create-persona/response
+4. 발행: orchestration/{deviceId}/create-persona
+         → { persona_id }
+5. 수신: orchestration/{deviceId}/create-persona/response
          → { ok, session_id, persona } — session_id를 이후 모든 세션 토픽에 사용
 
 ── 로그인 직후 서버가 자동 발행 ────────────────────────────────────────────
-7.  수신: orchestration/{sessionId}/point
+6.  수신: orchestration/{sessionId}/point
           → 초기 포인트 지급 (app_settings: initial_point_balance, 기본 1,000pt)
-8.  수신: orchestration/{sessionId}/event
+7.  수신: orchestration/{sessionId}/event
           → 활성 이벤트가 있을 때만 — LLM이 세션에 어울리는 이벤트 1개를 자동
             선택해 팝업 발행 (app_settings: event_selection_prompt).
             돌발/일반 구분 없이 활성 이벤트 중, create-persona 요청의 디바이스에
             매핑된 이벤트(events.device_id) + 미지정(전역) 이벤트가 후보이며
             (다른 디바이스에 매핑된 이벤트는 후보에서 제외), 선택된 이벤트의
             description_llm은 아래 dashboard 태스크 선택 시 {{event_note}} 컨텍스트로 사용됨
-9.  수신: orchestration/{sessionId}/me
+8.  수신: orchestration/{sessionId}/me
           → 페르소나 카드 (retained)
-10. 수신: orchestration/{sessionId}/dashboard
+9. 수신: orchestration/{sessionId}/dashboard
           → 장소·태스크 목록 (retained)
           ※ LLM이 장소당 N개 선택 (app_settings: tasks_per_location, 기본 3개)
-          ※ 사용자의 persona, profile 이력, users.description, 8단계에서 선택된 이벤트 description_llm 기반 분석
+          ※ 사용자의 persona, 동일 device+persona 페어의 이전 세션 완료 이력, users.description, 7단계에서 선택된 이벤트 description_llm 기반 분석
           ※ 각 태스크의 scheduled_time: 기본은 tasks.scheduled_time(공용 값). 단
             tasks.scheduled_time_mode='llm'이고 app_settings.llm_task_time_enabled=1이면,
-            LLM이 estimated_duration_min + 사용자 프로필을 참고해 세션별로 정한
+            LLM이 estimated_duration_min + users.description(사용자 메타 정보)을 참고해 세션별로 정한
             개인화 시각(user_task_schedules)이 우선 반영됨 (app_settings: task_time_prompt)
-11. 수신: orchestration/{sessionId}/store/owned
+10. 수신: orchestration/{sessionId}/store/owned
           → 보유 상품 목록 (retained, 초기 빈 배열)
-12. 수신: orchestration/{sessionId}/future-car/request
+11. 수신: orchestration/{sessionId}/future-car/request
           → 미래차 플랜 (type: "plan") (retained) — 활성 플랜 존재 시에만
 
 ── 세션 중 (반복) ──────────────────────────────────────────────────────────
-13. 발행: orchestration/{sessionId}/task/start
+12. 발행: orchestration/{sessionId}/task/start
     수신: orchestration/{sessionId}/task/start/response → { ok, status: "in_progress" }
     수신: orchestration/{sessionId}/dashboard           → 상태 갱신 (retained)
 
-14. 발행: orchestration/{sessionId}/task/complete
+13. 발행: orchestration/{sessionId}/task/complete
     수신: orchestration/{sessionId}/dashboard  → 완료 상태 반영 (retained)
     수신: orchestration/{sessionId}/point      → +포인트 (app_settings: task_complete_point, 기본 100pt)
 
-15. 발행: orchestration/{sessionId}/ai/request  → type=text or voice
+14. 발행: orchestration/{sessionId}/ai/request  → type=text or voice
     수신: orchestration/{sessionId}/ai/response       → AI 응답
     수신: orchestration/{sessionId}/ai/suggestions    → 후속 제안 2개 (자동)
 
-16. 발행: orchestration/{sessionId}/store/purchase
+15. 발행: orchestration/{sessionId}/store/purchase
     수신: orchestration/{sessionId}/point        → 차감 후 잔액
     수신: orchestration/{sessionId}/store/owned  → 보유 목록 갱신 (retained)
 
 ── 세션 종료 ───────────────────────────────────────────────────────────────
-17. 발행: orchestration/{sessionId}/task/report/request
+16. 발행: orchestration/{sessionId}/task/report/request
           → 태스크 리포트 조회 요청 (빈 payload)
     수신: orchestration/{sessionId}/task/report/response
           → 완료/건너뜀/진행중/대기 분류 + AI 요약
-18. 발행: orchestration/{sessionId}/signout
+17. 발행: orchestration/{sessionId}/signout
     수신: orchestration/{sessionId}/signout/response → { ok, status: "ended" }
 ```
 
