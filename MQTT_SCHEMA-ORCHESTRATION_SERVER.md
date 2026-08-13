@@ -1526,6 +1526,7 @@ pending / in_progress → skip
 | Topic | 방향 | QoS | 설명 |
 |-------|------|-----|------|
 | `vision/position/person` | Vision→S | 0 | 방문객(세션 주체)의 실시간 좌표 |
+| `vision/emotion/person` | Vision→S | 0 | 방문객(세션 주체)의 표정 인식 결과 — 약 0.5초 간격 |
 
 **Payload** (Vision 발행)
 
@@ -1548,6 +1549,27 @@ pending / in_progress → skip
 | `zone_id` | string | Y | 현재 위치한 zone (`vehicle`/`park`/`home`/`mart`/`cafe`) |
 
 `vision/position/spot`(로봇 "Spot" 위치)은 아직 미구현.
+
+**Payload** (`vision/emotion/person`, Vision 발행)
+
+```json
+{
+  "session_id": "abc123",
+  "timestamp": 1690000000.123,
+  "emotion": "joy"
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `session_id` | string | Y | 세션 ID |
+| `timestamp` | number | Y | Unix epoch 초 (소수점 포함) |
+| `emotion` | string | Y | 인식된 표정 (`joy`\|`surprise`\|`neutral`\|`anger`) |
+
+수신 시 `zone_id` 매핑 같은 재발행 처리는 하지 않고, 매 수신마다 `user_emotion_history`에
+한 행씩 그대로 저장한다(위치 이력과 달리 변경 여부를 판단하지 않음 — 백오피스 사용자
+상세 화면의 감정 추세 차트·최근 감정 표시용). `session_id`가 비어 있거나 `emotion`이
+4종 값이 아니면 저장하지 않고 무시한다.
 
 ### 서버 → 클라이언트 (zone_id 매핑 재발행)
 
