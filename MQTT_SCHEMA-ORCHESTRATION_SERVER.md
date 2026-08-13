@@ -95,7 +95,7 @@
 | `orchestration/{sessionId}/task/report/response` | S→C | 1 | X | 태스크 리포트 조회 응답 (완료/건너뜀/진행중/대기 분류) |
 | `orchestration/{sessionId}/point` | S→C | 1 | O | 포인트 잔액 실시간 업데이트 (구매 완료 등) |
 | `orchestration/{sessionId}/store/owned` | S→C | 1 | O | 보유 상품 ID 목록 (로그인 시 + 구매 후 자동 발행) |
-| `orchestration/persona/list` | S→C | 1 | O | 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) |
+| `orchestration/persona/list` | S→C | 1 | O | **[Deprecated]** 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) — "AI 동반자" 태그 기반 조합 기능 도입 후 대체 토픽으로 전환 예정 |
 | `orchestration/persona/response` | S→C | 1 | X | 페르소나 조회 요청 응답 |
 | `orchestration/user-meta-prompt/list` | S→C | 1 | O | 사용자 메타 프롬프트(자기소개 예시 문구) 목록 (서버 시작 시 + 관리자 변경 시 발행) |
 | `orchestration/store/list` | S→C | 1 | O | 스토어 상품 목록 스냅샷 (서버 시작 시 + 상품 변경 시 발행) |
@@ -888,6 +888,10 @@
 
 ### 10. 페르소나 전체 목록 스냅샷
 
+> **[Deprecated]** "AI 동반자" 태그 기반 조합 기능 도입 후 대체 토픽으로 전환 예정.
+> 대체 토픽은 태그 데이터 모델 설계 완료 후 이 문서에 반영한다. 그 전까지는
+> 계속 발행되며 기능은 그대로 유지된다.
+
 **Topic:** `orchestration/persona/list`
 > Retained. 서버 시작 시 자동 발행. 구독 즉시 최신 목록 수신.
 
@@ -900,7 +904,6 @@
     "name": "Ari",
     "title": "New Journey Planner",
     "summary": "한 줄 요약",
-    "description": "상세 설명",
     "avatar_url": "https://example.com/ari.png"
   }
 ]
