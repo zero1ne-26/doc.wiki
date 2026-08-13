@@ -1079,7 +1079,7 @@
   "devices": [
     {
       "id": "019670ab-aaaa-7bbb-c001-dd1122334455",
-      "location_id": "019670ab-bbbb-7ccc-d002-ee2233445566",
+      "location_ids": ["019670ab-bbbb-7ccc-d002-ee2233445566"],
       "type": "robot",
       "name": "안내 로봇 1호",
       "image_url": "https://example.com/robot.png",
@@ -1088,7 +1088,7 @@
     },
     {
       "id": "019670ab-cccc-7ddd-e003-ff3344556677",
-      "location_id": null,
+      "location_ids": [],
       "type": "cctv",
       "name": "로비 CCTV",
       "image_url": "",
@@ -1103,7 +1103,7 @@
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `devices[].id` | string | 디바이스 UUID v7 |
-| `devices[].location_id` | string \| null | 배치된 장소 ID (`null` = 미배치) |
+| `devices[].location_ids` | array\<string\> | 배치된 장소 ID 목록 (빈 배열 = 미배치, 여러 장소에 배치될 수 있음) |
 | `devices[].type` | string | `robot` \| `device` \| `cctv` |
 | `devices[].name` | string | 디바이스명 |
 | `devices[].image_url` | string | 메인 이미지 URL (빈 문자열이면 없음) |
