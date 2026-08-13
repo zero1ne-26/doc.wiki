@@ -673,7 +673,6 @@
 | `locations` | array | 활성 장소 목록 (visit_order 오름차순) |
 | `locations[].id` | string | 장소 ID (UUID v7) |
 | `locations[].name` | string | 장소명 |
-| `locations[].icon` | string | 장소 아이콘 |
 | `locations[].visit_order` | integer | 사용자별 랜덤 방문 순서 |
 | `locations[].cctv` | object\|null | 매핑된 CCTV 디바이스 (없으면 필드 생략, has_children 미수집 세션의 폴백용) |
 | `locations[].cctv.id` | string | CCTV 디바이스 ID (UUID v7) |
@@ -1127,7 +1126,6 @@
 | `location` | object \| 생략 | Vision이 보낸 `zone_id`에 매핑된 장소 — 매핑된 장소가 없으면 필드 자체가 생략됨 (`zone_id` 자체는 응답에 포함되지 않음) |
 | `location.id` | string | 장소 ID (UUID v7) |
 | `location.name` | string | 장소명 |
-| `location.icon` | string | 장소 아이콘 |
 | `location.cctv` | object\|null | 매핑된 CCTV 디바이스 (없으면 필드 생략, has_children 미수집 세션의 폴백용) |
 | `location.cctv.id` | string | CCTV 디바이스 ID (UUID v7) |
 | `location.cctv.cctv_key` | string | hub/vision 구분 식별 값 |
@@ -1619,7 +1617,6 @@ pending / in_progress → skip
 | `location` | object\|생략 | Vision이 보낸 `zone_id`에 매핑된 장소 (매핑 없으면 필드 생략). `zone_id` 자체는 응답에 포함되지 않음 |
 | `location.id` | string | 장소 ID (UUID v7) |
 | `location.name` | string | 장소명 |
-| `location.icon` | string | 장소 아이콘 |
 
 > **백오피스 테스트 발행:** 사용자 상세(`/task-completions/{sessionUuid}`)의
 > "위치 테스트" 탭에서 zone/x/y를 임의로 지정해 `POST /admin/users/:id/position/test`로
