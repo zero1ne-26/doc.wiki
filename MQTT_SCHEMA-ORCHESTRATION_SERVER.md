@@ -689,7 +689,7 @@
 | `locations[].tasks[].title` | string | 태스크 제목 |
 | `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음 |
 | `locations[].tasks[].description` | string | 태스크 설명 |
-| `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열). `scheduled_time_mode='llm'`이고 `llm_task_time_enabled=1`이면 세션별 LLM 산정값(`user_task_schedules`), 아니면 공용 템플릿 값 |
+| `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열). **`scheduled_time_mode='llm'`이고 `llm_task_time_enabled=1`이면 이 값은 관리자가 입력한 값이 아니라 로그인 시 LLM이 사용자별로 새로 계산한 개인화 시각(`user_task_schedules`에 저장)이다.** `tasks.scheduled_time`(백오피스에 남아있는 값)은 LLM 계산이 꺼져 있거나 실패했을 때만 쓰이는 공용 폴백이다. `scheduled_time_mode='manual'`이면 항상 `tasks.scheduled_time` 그대로 내려간다 |
 | `locations[].tasks[].attach_url` | string | 자료 링크 URL (없으면 빈 문자열) |
 | `locations[].tasks[].estimated_duration_min` | integer | 예상 소요 시간 (분, 0이면 미설정) |
 | `locations[].tasks[].display_order` | integer | 표시 순서 |
