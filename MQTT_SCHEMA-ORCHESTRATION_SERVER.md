@@ -59,7 +59,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-12 |
+| 최종 수정일 | 2026-08-13 |
 
 ---
 
@@ -607,9 +607,9 @@
 > - 페르소나 이름·summary
 > - `users.description` — CCTV 등 외부 시스템이 기록한 사용자 관찰 정보
 > - 동일 profile + persona 페어의 이전 세션 태스크 완료 이력 (미완료 태스크 우선)
-> - **세션 생성 시 먼저 선택된 이벤트의 `description`** — 장소별 태스크 선택보다
+> - **세션 생성 시 먼저 선택된 이벤트의 `description_llm`** — 장소별 태스크 선택보다
 >   앞서 [이벤트 팝업](#8-이벤트-팝업)에서 이벤트 1개를 자동 선택하고, 그
->   description을 태스크 선택 프롬프트의 `{{event_note}}`로 전달해 이벤트와
+>   description_llm을 태스크 선택 프롬프트의 `{{event_note}}`로 전달해 이벤트와
 >   연관된 태스크가 뽑히도록 한다.
 >
 > LLM 실패 시 미완료 우선 → `display_order` 순 rule-based로 fallback.
@@ -771,6 +771,7 @@
   "title": "점심 메뉴를 선택하세요",
   "type": "choice",
   "category": "normal",
+  "description": "지금 시간이면 배가 고프실 것 같아요. 점심 메뉴를 골라주세요!",
   "image_url": "https://example.com/lunch.png",
   "options": [
     { "id": "019670ab-0011-7011-f011-001100110011", "label": "한식" },
@@ -812,6 +813,7 @@
 | `title` | string | 팝업 제목 |
 | `type` | string | `choice` (선택지 포함) 또는 `confirm` (확인 버튼만) |
 | `category` | string | `sudden` (돌발) 또는 `normal` (일반) |
+| `description` | string | 사용자에게 노출되는 설명 (선택 사항, 비어있으면 필드 생략) |
 | `image_url` | string | 이미지 URL (선택 사항) |
 | `options` | array | 선택지 목록 (`choice` 타입만 포함, 없을 수도 있음) |
 | `options[].id` | string | 선택지 ID |
@@ -828,9 +830,10 @@
 | `device.image_url` | string | 메인 이미지 URL |
 | `device.icon_url` | string | 아이콘 이미지 URL |
 
-어드민 백오피스에서 관리하는 필드 중 `description`(LLM 참고용 상세 설명)은
-세션 생성 시 자동 이벤트 선택과 이후 태스크 선택 LLM 프롬프트({{event_note}})의
-컨텍스트로만 쓰이며, 이 팝업 payload에는 포함되지 않는다.
+어드민 백오피스에는 설명 필드가 2개 있다: `description`(사용자에게 노출 — 위 payload에
+포함됨)과 `description_llm`(LLM 참고용 상세 설명). `description_llm`은 세션 생성 시
+자동 이벤트 선택과 이후 태스크 선택 LLM 프롬프트({{event_note}})의 컨텍스트로만 쓰이며,
+이 팝업 payload에는 포함되지 않는다.
 
 ---
 
@@ -1375,13 +1378,13 @@ Content-Type: multipart/form-data
             돌발/일반 구분 없이 활성 이벤트 중, create-persona 요청의 디바이스에
             매핑된 이벤트(events.device_id) + 미지정(전역) 이벤트가 후보이며
             (다른 디바이스에 매핑된 이벤트는 후보에서 제외), 선택된 이벤트의
-            description은 아래 dashboard 태스크 선택 시 {{event_note}} 컨텍스트로 사용됨
+            description_llm은 아래 dashboard 태스크 선택 시 {{event_note}} 컨텍스트로 사용됨
 9.  수신: orchestration/{sessionId}/me
           → 페르소나 카드 (retained)
 10. 수신: orchestration/{sessionId}/dashboard
           → 장소·태스크 목록 (retained)
           ※ LLM이 장소당 N개 선택 (app_settings: tasks_per_location, 기본 3개)
-          ※ 사용자의 persona, profile 이력, users.description, 8단계에서 선택된 이벤트 description 기반 분석
+          ※ 사용자의 persona, profile 이력, users.description, 8단계에서 선택된 이벤트 description_llm 기반 분석
           ※ 각 태스크의 scheduled_time: 기본은 tasks.scheduled_time(공용 값). 단
             tasks.scheduled_time_mode='llm'이고 app_settings.llm_task_time_enabled=1이면,
             LLM이 estimated_duration_min + 사용자 프로필을 참고해 세션별로 정한
