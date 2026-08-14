@@ -16,10 +16,9 @@
    5. [태스크 시작 요청](#5-태스크-시작-요청)
    6. [태스크 완료 요청](#6-태스크-완료-요청)
    7. [태스크 건너뛰기 요청](#7-태스크-건너뛰기-요청)
-   8. [페르소나 목록 조회 요청](#8-페르소나-목록-조회-요청)
-   9. [스토어 상품 구매 요청](#9-스토어-상품-구매-요청)
-   10. [태스크 리포트 조회 요청](#10-태스크-리포트-조회-요청)
-   11. [SPOT 명령 요청](#11-spot-명령-요청)
+   8. [스토어 상품 구매 요청](#8-스토어-상품-구매-요청)
+   9. [태스크 리포트 조회 요청](#9-태스크-리포트-조회-요청)
+   10. [SPOT 명령 요청](#10-spot-명령-요청)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -31,15 +30,14 @@
    8. [이벤트 팝업](#8-이벤트-팝업)
    9. [태스크 리포트 응답](#9-태스크-리포트-응답)
    10. [페르소나 전체 목록 스냅샷](#10-페르소나-전체-목록-스냅샷)
-   11. [페르소나 조회 응답](#11-페르소나-조회-응답)
-   12. [스토어 상품 목록 스냅샷](#12-스토어-상품-목록-스냅샷)
-   13. [포인트 잔액 업데이트](#13-포인트-잔액-업데이트)
-   14. [보유 상품 목록](#14-보유-상품-목록)
-   15. [디바이스 전체 목록 스냅샷](#15-디바이스-전체-목록-스냅샷)
-   16. [현재 위치 (Vision 연동)](#16-현재-위치-vision-연동)
-   17. [사용자 메타 프롬프트 목록 스냅샷](#17-사용자-메타-프롬프트-목록-스냅샷)
-   18. [SPOT 명령 응답/릴레이](#18-spot-명령-응답릴레이)
-   19. [SPOT 로봇 전역 상태](#19-spot-로봇-전역-상태)
+   11. [스토어 상품 목록 스냅샷](#11-스토어-상품-목록-스냅샷)
+   12. [포인트 잔액 업데이트](#12-포인트-잔액-업데이트)
+   13. [보유 상품 목록](#13-보유-상품-목록)
+   14. [디바이스 전체 목록 스냅샷](#14-디바이스-전체-목록-스냅샷)
+   15. [현재 위치 (Vision 연동)](#15-현재-위치-vision-연동)
+   16. [사용자 메타 프롬프트 목록 스냅샷](#16-사용자-메타-프롬프트-목록-스냅샷)
+   17. [SPOT 명령 응답/릴레이](#17-spot-명령-응답릴레이)
+   18. [SPOT 로봇 전역 상태](#18-spot-로봇-전역-상태)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -58,7 +56,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-13 |
+| 최종 수정일 | 2026-08-14 |
 
 ---
 
@@ -77,7 +75,6 @@
 | `orchestration/{sessionId}/task/skip` | C→S | 1 | - | 태스크 건너뛰기 요청 |
 | `orchestration/{sessionId}/task/report/request` | C→S | 1 | - | 태스크 리포트 조회 요청 |
 | `orchestration/{sessionId}/store/purchase` | C→S | 1 | - | 스토어 상품 구매 요청 |
-| `orchestration/persona/query` | C→S | 1 | - | 페르소나 목록 조회 요청 |
 | `orchestration/{sessionId}/spot/command` | C→S | 1 | - | SPOT 명령 요청 |
 
 ### SERVER → CLIENT
@@ -96,7 +93,6 @@
 | `orchestration/{sessionId}/point` | S→C | 1 | O | 포인트 잔액 실시간 업데이트 (구매 완료 등) |
 | `orchestration/{sessionId}/store/owned` | S→C | 1 | O | 보유 상품 ID 목록 (로그인 시 + 구매 후 자동 발행) |
 | `orchestration/persona/list` | S→C | 1 | O | **[Deprecated]** 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) — "AI 동반자" 태그 기반 조합 기능 도입 후 대체 토픽으로 전환 예정 |
-| `orchestration/persona/response` | S→C | 1 | X | 페르소나 조회 요청 응답 |
 | `orchestration/user-meta-prompt/list` | S→C | 1 | O | 사용자 메타 프롬프트(자기소개 예시 문구) 목록 (서버 시작 시 + 관리자 변경 시 발행) |
 | `orchestration/store/list` | S→C | 1 | O | 스토어 상품 목록 스냅샷 (서버 시작 시 + 상품 변경 시 발행) |
 | `orchestration/devices/list` | S→C | 1 | O | 디바이스 전체 목록 스냅샷 (서버 시작 시 + 변경 시 발행) |
@@ -340,23 +336,7 @@
 
 ---
 
-### 8. 페르소나 목록 조회 요청
-
-**Topic:** `orchestration/persona/query`
-
-**Payload:** 없음 (빈 페이로드로 발행)
-
-> 응답은 `orchestration/persona/response`로 수신. 단, 서버 시작 시 `orchestration/persona/list`에 retained으로 발행되므로 구독만으로 최신 목록 수신 가능.
-
-**서버 발행 토픽**
-
-| 토픽 | Retained | 설명 |
-|------|----------|------|
-| `orchestration/persona/response` | X | 페르소나 전체 목록 |
-
----
-
-### 9. 스토어 상품 구매 요청
+### 8. 스토어 상품 구매 요청
 
 **Topic:** `orchestration/{sessionId}/store/purchase`
 
@@ -387,7 +367,7 @@
 
 ---
 
-### 10. 태스크 리포트 조회 요청
+### 9. 태스크 리포트 조회 요청
 
 **Topic:** `orchestration/{sessionId}/task/report/request`
 
@@ -405,7 +385,7 @@
 
 ---
 
-### 11. SPOT 명령 요청
+### 10. SPOT 명령 요청
 
 **Topic:** `orchestration/{sessionId}/spot/command`
 
@@ -455,7 +435,6 @@
     "name": "Ari",
     "title": "New Journey Planner",
     "summary": "한 줄 요약",
-    "description": "상세 설명",
     "avatar_url": "https://example.com/ari.png"
   }
 }
@@ -479,7 +458,6 @@
 | `persona.name` | string | 페르소나 이름 |
 | `persona.title` | string | 직책 |
 | `persona.summary` | string | 한 줄 요약 |
-| `persona.description` | string | 상세 설명 |
 | `persona.avatar_url` | string | 아바타 이미지 URL |
 | `error` | string | 에러 메시지. 성공 시 생략 |
 
@@ -618,7 +596,6 @@
     {
       "id": "019670ab-0001-7001-c001-000100010001",
       "name": "본사 로비",
-      "icon": "🏢",
       "visit_order": 1,
       "cctv": {
         "id": "019670ab-cccc-7ddd-e003-ff3344556677",
@@ -911,36 +888,7 @@
 
 ---
 
-### 11. 페르소나 조회 응답
-
-**Topic:** `orchestration/persona/response`
-> `orchestration/persona/query` 요청에 대한 응답.
-
-**Payload**
-
-```json
-{
-  "personas": [
-    {
-      "id": 1,
-      "name": "Ari",
-      "title": "New Journey Planner",
-      "summary": "한 줄 요약",
-      "description": "상세 설명",
-      "avatar_url": "https://example.com/ari.png"
-    }
-  ]
-}
-```
-
-| 필드 | 타입 | 설명 |
-|------|------|------|
-| `personas` | array | 페르소나 목록 |
-| `error` | string | 오류 발생 시에만 포함 |
-
----
-
-### 12. 스토어 상품 목록 스냅샷
+### 11. 스토어 상품 목록 스냅샷
 
 **Topic:** `orchestration/store/list`
 > Retained. 서버 시작 시 + 상품/디바이스 변경 시 자동 발행.
@@ -987,7 +935,7 @@
 
 ---
 
-### 13. 포인트 잔액 업데이트
+### 12. 포인트 잔액 업데이트
 
 **Topic:** `orchestration/{sessionId}/point`
 > Retained. 스토어 구매 완료 후 발행. 향후 포인트가 변동되는 모든 이벤트(태스크 완료 지급 등)에서도 이 토픽으로 통합 발행.
@@ -1018,7 +966,7 @@
 
 ---
 
-### 14. 보유 상품 목록
+### 13. 보유 상품 목록
 
 **Topic:** `orchestration/{sessionId}/store/owned`
 > Retained. 로그인(페르소나 생성) 시 + 구매 완료 후 서버가 자동 발행.
@@ -1043,7 +991,7 @@
 
 ---
 
-### 15. 디바이스 전체 목록 스냅샷
+### 14. 디바이스 전체 목록 스냅샷
 
 **Topic:** `orchestration/devices/list`
 > Retained. 서버 시작 시 + 디바이스 생성·수정·삭제 시 자동 발행.
@@ -1090,7 +1038,7 @@
 
 ---
 
-### 16. 현재 위치 (Vision 연동)
+### 15. 현재 위치 (Vision 연동)
 
 **Topic:** `orchestration/{sessionId}/position`
 > Retained. Vision(카메라 트래킹) 서비스가 발행하는 `vision/position/person`을
@@ -1108,7 +1056,6 @@
   "location": {
     "id": "019670ab-0001-7001-c001-000100010001",
     "name": "집",
-    "icon": "home",
     "cctv": {
       "id": "019670ab-cccc-7ddd-e003-ff3344556677",
       "cctv_key": "hub-01"
@@ -1156,7 +1103,7 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 ---
 
-### 17. 사용자 메타 프롬프트 목록 스냅샷
+### 16. 사용자 메타 프롬프트 목록 스냅샷
 
 **Topic:** `orchestration/user-meta-prompt/list`
 > Retained. 서버 시작 시 + 관리자가 목록을 변경할 때마다 자동 발행. 자기소개 입력 화면에서
@@ -1194,17 +1141,17 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 ---
 
-### 18. SPOT 명령 응답/릴레이
+### 17. SPOT 명령 응답/릴레이
 
 **Topic:** `orchestration/{sessionId}/spot/command/response`, `.../spot/ack`, `.../spot/plan`
 
-"11. SPOT 명령 요청"에서 발행한 명령에 대한 응답/진행 상황 릴레이. 페이로드 형태는
+"10. SPOT 명령 요청"에서 발행한 명령에 대한 응답/진행 상황 릴레이. 페이로드 형태는
 [`MQTT_SCHEMA-SPOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-SPOT) §4(RESPONSE), §5(plan)를
 그대로 따른다 (`session_id`로 식별해 해당 세션 토픽으로 relay).
 
 ---
 
-### 19. SPOT 로봇 전역 상태
+### 18. SPOT 로봇 전역 상태
 
 **Topic:** `orchestration/spot/{robotId}/state` (retained), `.../waypoints` (retained),
 `.../scenarios` (retained), `.../estop` (retained, QoS 2)
@@ -1596,8 +1543,7 @@ pending / in_progress → skip
   "y": 100.0,
   "location": {
     "id": "019670ab-0001-7001-c001-000100010001",
-    "name": "집",
-    "icon": "home"
+    "name": "집"
   }
 }
 ```
