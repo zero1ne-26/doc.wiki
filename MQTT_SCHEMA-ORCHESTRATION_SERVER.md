@@ -589,6 +589,12 @@
 >
 > LLM 실패 시 미완료 우선 → `display_order` 순 rule-based로 fallback.
 
+> **`tasks[].type`에 따라 태스크 항목의 스키마 자체가 다르다.** `basic`/`detailed`
+> 등 일반 타입은 `description`+`options[]`(`{id, label, required_product}`)를 쓰지만,
+> `vehicle_ready`(출고 준비) 타입은 `title`/`description`이 세션마다 LLM이 생성한
+> 값으로 대체되고 `issue_title`/`issue_description`/`personalization_options[]`가
+> 추가된다(아래 "vehicle_ready 타입 예시" 참고).
+
 **Payload**
 
 ```json
@@ -646,6 +652,31 @@
 }
 ```
 
+**`vehicle_ready` 타입 예시** (같은 `locations[].tasks[]` 배열 안에 다른 타입과 섞여 있을 수 있다)
+
+```json
+{
+  "id": "019670ab-0020-7020-c020-002000200020",
+  "location_id": "019670ab-0001-7001-c001-000100010001",
+  "title": "나를 위한 신차 준비가 완료되었습니다",
+  "type": "vehicle_ready",
+  "description": "회원님의 프로필과 선호 패턴을 기반으로 차량 설정을 미리 완료해 두었습니다.",
+  "scheduled_time": "",
+  "attach_url": "",
+  "estimated_duration_min": 0,
+  "display_order": 1,
+  "status": "pending",
+  "issue_title": "모든 설정이 이전 차량과 동일하게 적용됩니다",
+  "issue_description": "탑승 즉시 편안하게 이용하실 수 있습니다.",
+  "personalization_options": [
+    { "type": "seat_position", "title": "시트 포지션 & 메모리", "description": "운전석 시트, 사이드 미러, 스티어링 휠" },
+    { "type": "climate", "title": "공조 설정", "description": "AUTO / 약풍" },
+    { "type": "sound", "title": "사운드 & 미디어", "description": "BOSE / 즐겨찾기 채널 & 볼륨" },
+    { "type": "driving_mode", "title": "주행 성향 설정", "description": "ECO 모드 / 스티어링 휠 가벼움" }
+  ]
+}
+```
+
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `locations` | array | 활성 장소 목록 (visit_order 오름차순) |
@@ -664,7 +695,7 @@
 | `locations[].tasks[].id` | string | 태스크 ID (UUID v7) |
 | `locations[].tasks[].location_id` | string | 장소 ID (UUID v7) |
 | `locations[].tasks[].title` | string | 태스크 제목 |
-| `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음 |
+| `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) \| `vehicle_ready`(출고 준비) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음 |
 | `locations[].tasks[].description` | string | 태스크 설명 |
 | `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열). **`scheduled_time_mode='llm'`이고 `llm_task_time_enabled=1`이면 이 값은 관리자가 입력한 값이 아니라 로그인 시 LLM이 사용자별로 새로 계산한 개인화 시각(`user_task_schedules`에 저장)이다.** `tasks.scheduled_time`(백오피스에 남아있는 값)은 LLM 계산이 꺼져 있거나 실패했을 때만 쓰이는 공용 폴백이다. `scheduled_time_mode='manual'`이면 항상 `tasks.scheduled_time` 그대로 내려간다 |
 | `locations[].tasks[].attach_url` | string | 자료 링크 URL (없으면 빈 문자열) |
@@ -686,6 +717,27 @@
 | `locations[].tasks[].options[].required_product.image_url` | string | 상품 이미지 URL |
 | `locations[].tasks[].options[].required_product.point_price` | integer | 포인트 가격 |
 | `locations[].tasks[].options[].required_product.owned` | boolean | 이 세션이 해당 상품을 보유(구매)했는지 |
+
+**`vehicle_ready` 타입 전용 필드**
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `locations[].tasks[].issue_title` | string | 이슈 박스 제목 (어드민이 `issue_title_prompt`를 비워두면 필드 자체 생략) |
+| `locations[].tasks[].issue_description` | string | 이슈 박스 설명 |
+| `locations[].tasks[].personalization_options` | array | 개인화 옵션 카드 목록 (최대 4개, 없으면 필드 생략) — `options`와는 별개 필드 |
+| `locations[].tasks[].personalization_options[].type` | string | 카드 종류 식별자 (어드민 자유 입력, 예: `seat_position`) |
+| `locations[].tasks[].personalization_options[].title` | string | 카드 제목 |
+| `locations[].tasks[].personalization_options[].description` | string | 카드 설명 — `description_prompt`를 참고해 LLM이 생성 |
+
+> **`vehicle_ready` 생성 시점 (캐싱):** `title`/`description`/`issue_title`/`issue_description`/
+> `personalization_options[].description`은 어드민이 입력한 `title_prompt`/`description_prompt`/
+> `issue_title_prompt`/`issue_description_prompt`(태스크) 및 옵션별 `description_prompt`를
+> 참고해 **세션 최초 태스크 시딩 시점(로그인 직후) 딱 한 번** LLM이 생성해 캐시한다.
+> `scheduled_time`이 `user_task_schedules`에 캐시되는 것과 동일한 패턴이며, 대시보드가
+> 세션 중 여러 번 재발행돼도 재생성하지 않고 캐시된 값을 그대로 재사용한다. 프롬프트에
+> 참고하는 "사용자 간략 정보"(이름/설명/자녀 유무)는 LLM 컨텍스트로만 쓰이고 이 payload에는
+> 포함되지 않는다. LLM이 없거나 생성에 실패하면 `title`은 어드민이 입력한 관리용 제목(백오피스
+> 목록에 보이는 값)으로 폴백하고 나머지는 빈 값으로 처리되어 필드 자체가 생략된다.
 
 > 태스크는 여러 개의 선택지를 가질 수 있고(없을 수도 있음), 각 선택지마다
 > 문구(label)와 선택적으로 필요한 상품을 백오피스 태스크 상세 화면에서 지정한다.
