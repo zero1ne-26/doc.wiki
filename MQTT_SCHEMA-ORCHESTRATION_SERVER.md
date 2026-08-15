@@ -30,14 +30,15 @@
    8. [이벤트 팝업](#8-이벤트-팝업)
    9. [태스크 리포트 응답](#9-태스크-리포트-응답)
    10. [페르소나 전체 목록 스냅샷](#10-페르소나-전체-목록-스냅샷)
-   11. [스토어 상품 목록 스냅샷](#11-스토어-상품-목록-스냅샷)
-   12. [포인트 잔액 업데이트](#12-포인트-잔액-업데이트)
-   13. [보유 상품 목록](#13-보유-상품-목록)
-   14. [디바이스 전체 목록 스냅샷](#14-디바이스-전체-목록-스냅샷)
-   15. [현재 위치 (Vision 연동)](#15-현재-위치-vision-연동)
-   16. [사용자 메타 프롬프트 목록 스냅샷](#16-사용자-메타-프롬프트-목록-스냅샷)
-   17. [SPOT 명령 응답/릴레이](#17-spot-명령-응답릴레이)
-   18. [SPOT 로봇 전역 상태](#18-spot-로봇-전역-상태)
+   11. [AI 동반자 전체 목록 스냅샷](#11-ai-동반자-전체-목록-스냅샷)
+   12. [스토어 상품 목록 스냅샷](#12-스토어-상품-목록-스냅샷)
+   13. [포인트 잔액 업데이트](#13-포인트-잔액-업데이트)
+   14. [보유 상품 목록](#14-보유-상품-목록)
+   15. [디바이스 전체 목록 스냅샷](#15-디바이스-전체-목록-스냅샷)
+   16. [현재 위치 (Vision 연동)](#16-현재-위치-vision-연동)
+   17. [사용자 메타 프롬프트 목록 스냅샷](#17-사용자-메타-프롬프트-목록-스냅샷)
+   18. [SPOT 명령 응답/릴레이](#18-spot-명령-응답릴레이)
+   19. [SPOT 로봇 전역 상태](#19-spot-로봇-전역-상태)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -92,7 +93,8 @@
 | `orchestration/{sessionId}/task/report/response` | S→C | 1 | X | 태스크 리포트 조회 응답 (완료/건너뜀/진행중/대기 분류) |
 | `orchestration/{sessionId}/point` | S→C | 1 | O | 포인트 잔액 실시간 업데이트 (구매 완료 등) |
 | `orchestration/{sessionId}/store/owned` | S→C | 1 | O | 보유 상품 ID 목록 (로그인 시 + 구매 후 자동 발행) |
-| `orchestration/persona/list` | S→C | 1 | O | 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) |
+| `orchestration/persona/list` | S→C | 1 | O | **[Deprecated]** 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) — `orchestration/ai-companion/list`로 대체 |
+| `orchestration/ai-companion/list` | S→C | 1 | O | AI 동반자 전체 목록 스냅샷 (서버 시작 시 발행) |
 | `orchestration/user-meta-prompt/list` | S→C | 1 | O | 사용자 메타 프롬프트(자기소개 예시 문구) 목록 (서버 시작 시 + 관리자 변경 시 발행) |
 | `orchestration/store/list` | S→C | 1 | O | 스토어 상품 목록 스냅샷 (서버 시작 시 + 상품 변경 시 발행) |
 | `orchestration/devices/list` | S→C | 1 | O | 디바이스 전체 목록 스냅샷 (서버 시작 시 + 변경 시 발행) |
@@ -117,7 +119,7 @@
 
 ```json
 {
-  "tag_ids": ["019670ab-aaaa-7bbb-c001-000100010001", "019670ab-bbbb-7ccc-d002-ee2233445566"],
+  "persona_id": "019670ab-bbbb-7ccc-d002-ee2233445566",
   "user_meta_answers": [
     { "id": "019670ab-cccc-7ddd-e003-ff3344556677", "value": true },
     { "id": "019670ab-dddd-7eee-f004-001122334455", "value": "언젠가 오로라를 직접 보러 가고 싶어요." }
@@ -126,20 +128,9 @@
 }
 ```
 
-`persona_id` 단일 선택 방식(하위 호환)을 쓴다면:
-
-```json
-{
-  "persona_id": "019670ab-bbbb-7ccc-d002-ee2233445566",
-  "user_meta_answers": [],
-  "intro_message": "안녕하세요, 제 이름은 홍길동이에요"
-}
-```
-
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| `tag_ids` | string[] | N | `orchestration/persona/list`에서 수신한 id(=personas.id) 목록 중 여러 개 선택. 있으면 `persona_id`보다 우선하며, 매칭된 AI 동반자(최대 5개, id 오름차순)의 프롬프트를 LLM이 하나로 합성해 이 세션 전용 프롬프트로 사용한다. 매칭이 0건이면 `persona_id`로 폴백 |
-| `persona_id` | string | N(\*) | 선택된 AI 동반자 ID — UUID v7 (`orchestration/persona/list`에서 수신). `tag_ids`가 비어 있거나 매칭이 0건일 때 필수 — 둘 다 없으면 에러 |
+| `persona_id` | string | Y | 선택된 페르소나 ID — UUID v7 (`orchestration/ai-companion/list`에서 수신) |
 | `user_meta_answers` | array | N | `orchestration/user-meta-prompt/list` 문항별 응답 목록. 문항의 `type`이 `objective`면 `value`는 `true`\|`false`, `subjective`면 `value`는 자유 입력 문자열 |
 | `user_meta_answers[].id` | string | Y | 응답 대상 문항 ID (`user-meta-prompt/list`의 `id`) |
 | `user_meta_answers[].value` | boolean\|string | Y | 문항 `type`에 따라 `true`\|`false` 또는 문자열 |
@@ -163,18 +154,6 @@
 >
 > **Breaking change (2026-08-10):** 기존 `voice_file_key`(음성 파일 키 업로드 방식)는
 > 완전히 제거되었다. 브라우저가 자체 STT로 만든 텍스트를 `intro_message`로 바로 보내야 한다.
-
-> **서버 처리 (tag_ids):** `tag_ids`가 있으면 그 id들로 personas를 조회해(id 오름차순,
-> 최대 5개) 매칭된 AI 동반자 전체의 `prompt`를 LLM으로 하나의 시스템 프롬프트로 합성한다
-> (`app_settings.persona_mix_prompt`). 매칭이 1건뿐이면 합성 없이 그 프롬프트를 그대로 쓰고,
-> LLM 합성이 실패하면 각 프롬프트를 줄바꿈으로 이어붙인 값으로 대체한다 — 이 과정이 실패해도
-> 로그인 자체는 계속 진행된다. 합성 결과는 `users.custom_prompt`에 저장되고, 이후 AI 대화
-> (`ai/request`)마다 개별 페르소나의 `prompt` 대신 이 값이 시스템 프롬프트로 매번 사용된다.
-> 매칭된 personas.id 목록은 `users.matched_persona_ids`(배열)에 함께 저장된다. 매칭된 첫 번째
-> (가장 먼저 생성된) 동반자가 세션의 대표 페르소나(`users.persona_id`)로 지정되어 태스크 배정 ·
-> 미래차 플랜 등 기존 단일 페르소나 로직에 계속 쓰이지만, `orchestration/{sessionId}/me`와
-> 이 응답의 `persona.title`/`persona.avatar_url`은 그 동반자 개인 값이 아니라 별도 기본값
-> ("나만의 AI 동반자")으로 대체되어 노출된다.
 
 **서버 발행 토픽 (처리 완료 후 순서대로)**
 
@@ -887,6 +866,10 @@
 
 ### 10. 페르소나 전체 목록 스냅샷
 
+> **[Deprecated]** [AI 동반자 전체 목록 스냅샷](#11-ai-동반자-전체-목록-스냅샷)(`orchestration/ai-companion/list`)로
+> 대체됐다. 토픽 네이밍에서 "persona" 대신 "AI 동반자"의 영어 표현인 companion을 쓴다.
+> 페이로드는 동일하다. 하위 호환을 위해 계속 발행되며 기능은 그대로 유지된다.
+
 **Topic:** `orchestration/persona/list`
 > Retained. 서버 시작 시 자동 발행. 구독 즉시 최신 목록 수신.
 
@@ -905,7 +888,28 @@
 
 ---
 
-### 11. 스토어 상품 목록 스냅샷
+### 11. AI 동반자 전체 목록 스냅샷
+
+**Topic:** `orchestration/ai-companion/list`
+> Retained. 서버 시작 시 자동 발행. 구독 즉시 최신 목록 수신. `orchestration/persona/list`와
+> 동일한 페이로드를 동시에 발행한다.
+
+**Payload**
+
+```json
+[
+  {
+    "id": 1,
+    "title": "New Journey Planner",
+    "summary": "한 줄 요약",
+    "avatar_url": "https://example.com/ari.png"
+  }
+]
+```
+
+---
+
+### 12. 스토어 상품 목록 스냅샷
 
 **Topic:** `orchestration/store/list`
 > Retained. 서버 시작 시 + 상품/디바이스 변경 시 자동 발행.
@@ -952,7 +956,7 @@
 
 ---
 
-### 12. 포인트 잔액 업데이트
+### 13. 포인트 잔액 업데이트
 
 **Topic:** `orchestration/{sessionId}/point`
 > Retained. 스토어 구매 완료 후 발행. 향후 포인트가 변동되는 모든 이벤트(태스크 완료 지급 등)에서도 이 토픽으로 통합 발행.
@@ -983,7 +987,7 @@
 
 ---
 
-### 13. 보유 상품 목록
+### 14. 보유 상품 목록
 
 **Topic:** `orchestration/{sessionId}/store/owned`
 > Retained. 로그인(페르소나 생성) 시 + 구매 완료 후 서버가 자동 발행.
@@ -1008,7 +1012,7 @@
 
 ---
 
-### 14. 디바이스 전체 목록 스냅샷
+### 15. 디바이스 전체 목록 스냅샷
 
 **Topic:** `orchestration/devices/list`
 > Retained. 서버 시작 시 + 디바이스 생성·수정·삭제 시 자동 발행.
@@ -1055,7 +1059,7 @@
 
 ---
 
-### 15. 현재 위치 (Vision 연동)
+### 16. 현재 위치 (Vision 연동)
 
 **Topic:** `orchestration/{sessionId}/position`
 > Retained. Vision(카메라 트래킹) 서비스가 발행하는 `vision/position/person`을
@@ -1120,7 +1124,7 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 ---
 
-### 16. 사용자 메타 프롬프트 목록 스냅샷
+### 17. 사용자 메타 프롬프트 목록 스냅샷
 
 **Topic:** `orchestration/user-meta-prompt/list`
 > Retained. 서버 시작 시 + 관리자가 목록을 변경할 때마다 자동 발행. 자기소개 입력 화면에서
@@ -1158,7 +1162,7 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 ---
 
-### 17. SPOT 명령 응답/릴레이
+### 18. SPOT 명령 응답/릴레이
 
 **Topic:** `orchestration/{sessionId}/spot/command/response`, `.../spot/ack`, `.../spot/plan`
 
@@ -1168,7 +1172,7 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 ---
 
-### 18. SPOT 로봇 전역 상태
+### 19. SPOT 로봇 전역 상태
 
 **Topic:** `orchestration/spot/{robotId}/state` (retained), `.../waypoints` (retained),
 `.../scenarios` (retained), `.../estop` (retained, QoS 2)
@@ -1284,7 +1288,7 @@ Content-Type: multipart/form-data
 | 항목 | 내용 |
 |------|------|
 | QoS | 모든 토픽 QoS 1 |
-| Retained | `orchestration/persona/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned`, `orchestration/{sessionId}/point` |
+| Retained | `orchestration/persona/list`, `orchestration/ai-companion/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned`, `orchestration/{sessionId}/point` |
 | 세션 종료 시 | `orchestration/{sessionId}/me`에 빈 페이로드로 retained 삭제 |
 | MQTT 브로커 | 기본 `tcp://127.0.0.1:1883` |
 | 구독 패턴 | `orchestration/#` |
@@ -1297,13 +1301,13 @@ Content-Type: multipart/form-data
 
 ```
 ── 앱 기동 시 1회 (retained 구독) ─────────────────────────────────────────
-1. 구독: orchestration/persona/list        → AI 동반자 전체 목록 (retained)
+1. 구독: orchestration/ai-companion/list   → AI 동반자 전체 목록 (retained)
 2. 구독: orchestration/store/list          → 스토어 상품 목록 (retained)
 3. 구독: orchestration/devices/list        → 활성 디바이스 목록 (retained)
 
 ── 페르소나 생성 (로그인) ──────────────────────────────────────────────────
 4. 발행: orchestration/{deviceId}/create-persona
-         → { tag_ids } 또는 (하위 호환) { persona_id }
+         → { persona_id }
 5. 수신: orchestration/{deviceId}/create-persona/response
          → { ok, session_id, persona } — session_id를 이후 모든 세션 토픽에 사용
 
@@ -1344,8 +1348,6 @@ Content-Type: multipart/form-data
 14. 발행: orchestration/{sessionId}/ai/request  → type=text or voice
     수신: orchestration/{sessionId}/ai/response       → AI 응답
     수신: orchestration/{sessionId}/ai/suggestions    → 후속 제안 2개 (자동)
-    ※ tag_ids 조합 로그인이면 users.custom_prompt(LLM 합성 결과)가 매번 시스템
-      프롬프트로 사용됨 — 단일 persona_id 로그인이면 그 페르소나의 prompt 그대로
 
 15. 발행: orchestration/{sessionId}/store/purchase
     수신: orchestration/{sessionId}/point        → 차감 후 잔액
