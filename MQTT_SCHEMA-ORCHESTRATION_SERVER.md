@@ -1385,6 +1385,8 @@ pending / in_progress → skip
 
 **plan 타입 Payload**
 
+> `stops` 배열의 순서 자체가 경유 순서다 (별도 순서 필드 없음).
+
 ```json
 {
   "type": "plan",
@@ -1396,16 +1398,14 @@ pending / in_progress → skip
     },
     "stops": [
       {
-        "step": 1,
         "kind": "waypoint",
         "place": "회사",
         "contexts": [
           { "context_id": "c1", "kind": "meeting_doc", "title": "오전 회의록", "payload": {} }
         ]
       },
-      { "step": 2, "kind": "charging", "place": "충전소", "fixed": true, "contexts": [] },
+      { "kind": "charging", "place": "충전소", "fixed": true, "contexts": [] },
       {
-        "step": 3,
         "kind": "waypoint",
         "place": "마트",
         "contexts": [
@@ -1413,7 +1413,6 @@ pending / in_progress → skip
         ]
       },
       {
-        "step": 4,
         "kind": "destination",
         "place": "집",
         "contexts": [
@@ -1429,7 +1428,6 @@ pending / in_progress → skip
 |------|------|------|
 | `type` | string | 항상 `"plan"` |
 | `plan.persona.id` | string | 페르소나 UUID v7 |
-| `plan.stops[].step` | integer | 경유 순서 (1부터) |
 | `plan.stops[].kind` | string | `waypoint` \| `charging` \| `destination` |
 | `plan.stops[].fixed` | boolean | true이면 순서 고정 (충전소 등) |
 | `plan.stops[].contexts[].context_id` | string | 컨텍스트 참조 ID (c1, c2...) |
