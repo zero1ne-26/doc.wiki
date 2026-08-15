@@ -1,293 +1,429 @@
-# Future Car MQTT 스키마
+# Future Car MQTT 스키마 (main-2026)
 
 > 이 문서는 Future Car 팀이 작성합니다.
-> **REQUEST 계약**은 오케스트레이션 서버 팀의 MQTT 토픽 명세서(Notion, 2026-07-12) 기준입니다.
-> **RESPONSE 계약**은 Future Car 구현(FastAPI + paho-mqtt + 상태머신) 기준 초안이며, 오케스트레이터·태블릿 팀과 합의가 필요합니다.
+> **위키 `MQTT_SCHEMA-FUTURE_CAR`(2026-07-19판)를 `main-2026` 실제 구현 기준으로 갱신한 것**입니다.
+> 초안이 아니라 **현재 배포되어 도는 코드**를 기술합니다 — 스키마와 코드가 어긋나면 코드가 정본입니다.
+
+- 대상 구현: `zer01ne-future-car-server` 브랜치 `main-2026`
+- 배포: Mac Studio (Tailscale) · FastAPI + paho-mqtt
+- 최종 수정일: 2026-08-15
 
 ---
 
 ## 목차
 
-- [개요](#개요)
-- [토픽 목록](#토픽-목록)
-- [REQUEST (`future-car/request`)](#request-future-carrequest)
-  - [1. plan (서버 → 미래차)](#1-plan-서버--미래차)
-  - [2. enter](#2-enter)
-  - [3. start](#3-start)
-  - [4. context_action](#4-context_action)
-  - [5. advance](#5-advance)
-  - [6. exit](#6-exit)
-- [RESPONSE (`future-car/response`)](#response-future-carresponse)
-  - [1. state](#1-state)
-  - [2. reaction](#2-reaction)
-- [시퀀스 예시](#시퀀스-예시)
-- [QoS / 기타 설정](#qos--기타-설정)
-- [비고 · 합의 필요 항목](#비고--합의-필요-항목)
+- [0. 2026-07-19판 대비 변경점](#0-2026-07-19판-대비-변경점)
+- [1. 개요](#1-개요)
+- [2. 토픽 목록](#2-토픽-목록)
+- [3. REQUEST (`future-car/request`)](#3-request-future-carrequest)
+- [4. DASHBOARD (`orchestration/{sessionId}/dashboard`)](#4-dashboard-orchestrationsessioniddashboard)
+- [5. RESPONSE (`future-car/response`)](#5-response-future-carresponse)
+- [6. 비-MQTT 인바운드 — 렌더 완료 보고](#6-비-mqtt-인바운드--렌더-완료-보고)
+- [7. 상태머신 (phase)](#7-상태머신-phase)
+- [8. 시퀀스 예시](#8-시퀀스-예시)
+- [9. tablet-fc 연동 가이드](#9-tablet-fc-연동-가이드)
+- [10. QoS · retain · 기타 설정](#10-qos--retain--기타-설정)
+- [11. 남은 합의 항목](#11-남은-합의-항목)
 
 ---
 
-## 개요
+## 0. 2026-07-19판 대비 변경점
+
+먼저 읽어야 하는 부분입니다. 기존 문서를 알고 계신 분은 여기만 봐도 차이를 알 수 있습니다.
+
+| # | 항목 | 2026-07-19판 | main-2026 (현재) |
+|---|---|---|---|
+| 1 | RESPONSE 타입 | `state` · `reaction` 2종 | **`state` · `step` · `error` 3종**. `reaction` 은 계약에 남아있으나 **발행하지 않음** |
+| 2 | 스텝 콘텐츠 전달 | 명시 없음 | **`step` 메시지가 주력**. 미래차 화면이 재생할 연출 데이터(`data`)를 통째로 실어 보냄 |
+| 3 | `plan.stops` | 스텝 수·장소를 결정 | **생성 입력으로 쓰지 않음.** `plan.persona` 만 사용, 스텝 수는 **4개 고정** |
+| 4 | 여정 소재 | `plan.stops[].place` | **`orchestration/{sid}/dashboard` 토픽**에서 차 위치의 이전/다음 장소·태스크를 추출 |
+| 5 | `start` | 독립 트리거 (step1 진입) | **`advance` 의 하위호환 별칭.** 진행은 `advance` 하나로 통일 |
+| 6 | `context_action` | 미래차가 `reaction` 생성 | **no-op.** 수신해도 아무 동작 없음(디스패치 안정성 위해 핸들러만 유지) |
+| 7 | `phase=arrived` 진입 | 미정 | **미래차 화면의 렌더 완료 보고**로 진입 (아래 6장) |
+| 8 | retained `request` | 언급 없음 | **retain 재전송분은 무시.** 서버 재시작 시 과거 세션 대량 재생성을 막기 위함 (아래 3장 ⚠️) |
+| 9 | `state` 필드 | — | **`prev_place` · `next_place` 추가** (대기 화면이 "어디서 왔는지"를 표시) |
+| 10 | 에러 통지 | 없음 | `error` 타입 + 코드 4종 |
+
+---
+
+## 1. 개요
 
 | 항목 | 내용 |
-|------|------|
-| 브로커 | `tcp://127.0.0.1:1883` (기본값, 환경변수 `MQTT_BROKER_URL`로 변경) |
-| 페이로드 | 평문 JSON, `snake_case`, `sessionId`는 **토픽 경로**에 (페이로드에는 생략) |
-| 분기 방식 | 서비스별 **request/response 2토픽 + `type` 필드** |
-| 제공값 | `session_id` — 페르소나 생성(=로그인) 시 오케스트레이션 서버가 발급하는 `users.id` (TSID 20자) |
-| 미래차 구독 | `orchestration/+/future-car/request` (와일드카드 — `session_id`는 토픽에서 추출) |
-| MQTT 단일 접속 주체 | 미래차 **FastAPI 서버**(`paho-mqtt`). 브라우저(client 모니터)는 MQTT 미접속 → 서버가 WebSocket(`/ws/futurecar/{session_id}`)으로 중계 |
-| 작성 주체 | Future Car 팀 |
-| 최종 수정일 | 2026-07-19 |
+|---|---|
+| 브로커 | `MQTT_BROKER_URL` (기본 `tcp://127.0.0.1:1883`) |
+| 계정 | user `future-car` / `MQTT_USERNAME`·`MQTT_PASSWORD` 로 오버라이드 |
+| client_id | `future-car` (`MQTT_CLIENT_ID`) — ⚠️ 아래 주의 참고 |
+| 페이로드 | 평문 JSON · `snake_case` · `session_id` 는 **토픽 경로에만** (페이로드에 없음) |
+| 분기 방식 | request/response 2토픽 + `type` 필드 |
+| MQTT 접속 주체 | 미래차 **FastAPI 서버 1개**. 브라우저(전시 화면 `/ambient`)는 MQTT 미접속 → 서버가 WebSocket 으로 중계 |
+| 스텝 수 | **4 고정** (`STEP_COUNT = 4`). `plan.stops` 개수와 무관 |
+
+> ⚠️ **client_id 충돌 주의.** 같은 `client_id` 로 두 인스턴스가 붙으면 브로커가 먼저 붙은 쪽을 끊습니다(`session taken over`). 로컬 개발 서버를 띄울 땐 반드시 `MQTT_CLIENT_ID` 를 다르게 주세요. 증상은 "메시지가 조용히 사라짐"이라 원인을 찾기 어렵습니다.
 
 ---
 
-## 토픽 목록
+## 2. 토픽 목록
 
-| 구분 | Topic | 방향 | QoS | Retained | 설명 |
-|------|-------|------|-----|----------|------|
-| REQUEST | `orchestration/{sessionId}/future-car/request` | 서버·태블릿 → 미래차 | 1 | `plan`은 retained | `type`: `plan` · `enter` · `start` · `context_action` · `advance` · `exit` |
-| RESPONSE | `orchestration/{sessionId}/future-car/response` | 미래차 → 태블릿·(서버) | 1 | `state`는 retain 권장 | `type`: `state` · `reaction` |
+| 구분 | Topic | 방향 | QoS | Retain | 설명 |
+|---|---|---|---|---|---|
+| REQUEST | `orchestration/{sessionId}/future-car/request` | OC·태블릿 → 미래차 | 1 | OC 가 `plan` 을 retain 발행 중 | `type`: `plan` · `enter` · `advance` · `exit` (`start` 별칭 · `context_action` no-op) |
+| RESPONSE | `orchestration/{sessionId}/future-car/response` | 미래차 → 태블릿·OC | 1 | `state` 만 retain=true | `type`: `state` · `step` · `error` |
+| DASHBOARD | `orchestration/{sessionId}/dashboard` | OC → 전체 | 1 | retain=true | 방문자의 **모든** 장소·태스크. 미래차는 **구독만** 하고 발행하지 않음 |
 
-> `orchestration/#` 하위라 현 브로커 ACL(미래차 계정 `future-car` = `homeassistant`/`fe-viewer`와 동일, `orchestration/#` readwrite)로 **그대로 통과 — ACL 변경 불필요**.
+구독은 와일드카드입니다 — `session_id` 는 토픽에서 추출합니다.
+
+```
+orchestration/+/future-car/request
+orchestration/+/dashboard
+```
 
 ---
 
-## REQUEST (`future-car/request`)
+## 3. REQUEST (`future-car/request`)
 
-`type` 필드로 분기한다. 서버가 발행하는 `plan` 1종과, 태블릿(또는 CCTV/서버)이 발행하는 조작 트리거 5종으로 구성된다.
+### ⚠️ retained 재전송분은 무시합니다
 
-### 1. plan (서버 → 미래차)
+OC 가 `plan` 을 `retain=true` 로 발행합니다. 그러면 **미래차 서버가 재시작해 재구독하는 순간 브로커가 과거 방문자들의 plan 을 전부 다시 보냅니다.** 그대로 처리하면 세션마다 4스텝씩 LLM 재생성이 돌아, 재배포 1회에 36세션 × 4 ≈ **144회 호출**이 발생합니다(실측).
 
-전시 참여자가 페르소나 설정을 완료하면, 서버가 미래차에 **전체 경로(plan) 데이터를 1회 발행**한다. 미래차는 이를 받아 인카 연출을 사전 준비한다.
+그래서 **`retain` 플래그가 선 REQUEST 메시지는 전부 버립니다.**
 
-- **발행 주체:** 오케스트레이션 서버
-- **시점:** 사용자 페르소나 생성 시점
+이게 라이브 발행을 막지 않는 이유: MQTT 명세상 retain 플래그는 **새 구독의 결과로 재전송될 때만** 세워집니다. 이미 구독 중인 클라이언트에게 실시간으로 배달되는 메시지에는 서지 않습니다. 즉 **OC 는 지금처럼 `retain=true` 로 계속 발행하면 되고**, 정상 여정은 그대로 처리됩니다.
 
-**Payload**
+### 3-1. `plan` (OC → 미래차)
+
+페르소나 생성 완료 시 1회 발행. 미래차는 이걸 받는 즉시 백그라운드로 4스텝을 순차 생성합니다.
 
 ```json
 {
   "type": "plan",
   "plan": {
-    "persona": {
-      "id": 12,
-      "name": "지호",
-      "summary": "야근 잦은 개발자"
-    },
-    "stops": [
-      {
-        "step": 1,
-        "kind": "waypoint",
-        "place": "회사",
-        "contexts": [
-          {
-            "context_id": "c1",
-            "kind": "meeting_doc",
-            "title": "오전 회의록",
-            "payload": {}
-          }
-        ]
-      },
-      {
-        "step": 2,
-        "kind": "charging",
-        "place": "충전소",
-        "fixed": true,
-        "contexts": []
-      },
-      {
-        "step": 3,
-        "kind": "waypoint",
-        "place": "마트",
-        "contexts": [
-          {
-            "context_id": "c3",
-            "kind": "grocery",
-            "title": "장보기 목록",
-            "payload": {}
-          }
-        ]
-      },
-      {
-        "step": 4,
-        "kind": "destination",
-        "place": "집",
-        "contexts": [
-          {
-            "context_id": "c4",
-            "kind": "schedule",
-            "title": "내일 일정",
-            "payload": {}
-          }
-        ]
-      }
-    ]
+    "persona": { "id": 12, "name": "지호", "summary": "야근 잦은 개발자" },
+    "stops": []
   }
 }
 ```
 
-| 필드 | 타입 | 필수 | 설명 |
-|------|------|------|------|
-| `type` | string | Y | `"plan"` 고정 |
-| `plan.persona.id` | integer | Y | 페르소나 ID |
-| `plan.persona.name` | string | Y | 페르소나 이름 |
-| `plan.persona.summary` | string | Y | 페르소나 한줄 요약 |
-| `plan.stops[]` | array | Y | 정차지(step) 목록. 충전소 포함 총 4개 |
-| `stops[].step` | integer | Y | 스텝 번호 (1~4) |
-| `stops[].kind` | string | Y | `waypoint` \| `charging` \| `destination` |
-| `stops[].place` | string | Y | 장소명 |
-| `stops[].fixed` | boolean | N | 고정 스텝 여부 (충전소 `step2`는 `true`) |
-| `stops[].contexts[]` | array | Y | 해당 스텝에서 조작 가능한 컨텍스트 목록 |
-| `contexts[].context_id` | string | Y | 컨텍스트 식별자 |
-| `contexts[].kind` | string | Y | `meeting_doc` \| `grocery` \| `schedule` … |
-| `contexts[].title` | string | Y | 컨텍스트 표시 제목 |
-| `contexts[].payload` | object | N | 컨텍스트 부가 데이터 |
+| 필드 | 타입 | 필수 | 미래차가 쓰는가 |
+|---|---|---|---|
+| `type` | string | Y | — |
+| `plan.persona` | object | Y | ✅ **생성 입력.** 구조는 자유(dict 통째로 LLM 에 전달) |
+| `plan.stops[]` | array | Y (빈 배열 허용) | ❌ **쓰지 않음.** 계약 호환을 위해 필드는 유지 |
 
-### 2. enter
+- **스텝 수는 `stops` 와 무관하게 항상 4개**입니다. 전시 정책상 고정입니다.
+- 여정 소재(장소·태스크)는 `stops` 가 아니라 **dashboard 토픽**에서 옵니다(4장).
+- **동일 plan 재수신은 무시**합니다(값 비교). 진행 중인 여정이 리셋되지 않습니다. 단 이미 `done` 인 세션은 동일 plan 이어도 새 여정으로 다시 시작합니다 — 그러지 않으면 그 `session_id` 가 영구히 잠깁니다.
+- **다른 plan 이 오면** 전체 리셋 후 처음부터 재생성합니다.
 
-미래차 공간에 **입장할 때** 발행한다. → 미래차는 대기화면(step0)으로 전환.
+### 3-2. `enter`
 
-- **발행 주체:** ⬜ 미정 — `tablet` \| `oc-server` \| `cctv` 중 확정 필요
-- **수신 주체:** 미래차
+미래차 공간 입장. → 대기 화면(step0)으로 전환.
 
 ```json
 { "type": "enter" }
 ```
 
-### 3. start
+응답: `state · phase=waiting · next=advance`
 
-미래차 **주행을 시작**할 때 발행한다. → 미래차는 step1(경유지1)로 이동.
+### 3-3. `advance`
 
-- **발행 주체:** 태블릿 · **수신 주체:** 미래차
-
-```json
-{ "type": "start" }
-```
-
-### 4. context_action
-
-각 step(1~4)에서 사용자가 **컨텍스트 액션**(회의록 열람, 장보기 확인 등)을 태블릿으로 인터랙션할 때 발행한다.
-
-- **발행 주체:** 태블릿 · **수신 주체:** 미래차
-
-```json
-{ "type": "context_action", "context_id": "c1", "action_kind": "open_meeting_doc" }
-```
-
-| 필드 | 타입 | 필수 | 설명 |
-|------|------|------|------|
-| `type` | string | Y | `"context_action"` 고정 |
-| `context_id` | string | Y | `plan`의 `contexts[].context_id` |
-| `action_kind` | string | Y | `open_meeting_doc` \| `pick_grocery` \| `check_schedule` … |
-
-### 5. advance
-
-**다음 step으로 이동**하고 싶을 때 발행한다. → 미래차는 다음 step으로 이동(충전소·경유지2·목적지 공통).
-
-- **발행 주체:** 태블릿 · **수신 주체:** 미래차
+다음 스텝 송출. `enter` 가 step 을 0 으로 두므로 **첫 `advance` 가 곧 step1** 입니다. 별도의 `start` 개념 없이 이것 하나로 진행이 통일됩니다.
 
 ```json
 { "type": "advance" }
 ```
 
-### 6. exit
+응답: `step · step=N · phase=driving · data={...}`
 
-step4 도착 후 **하차**할 때 발행한다. → 미래차 구간 종료.
+### 3-4. `start` (하위호환 별칭)
 
-- **발행 주체:** 태블릿 · **수신 주체:** 미래차
+`advance` 와 **완전히 동일하게 동작**합니다. 기존 tablet-fe 가 아직 보낼 수 있어 남겨둔 것이며, **신규 연동은 쓰지 마세요.** 서버도 `next` 로 `start` 를 더는 내보내지 않습니다.
+
+### 3-5. `exit`
+
+여정 종료. → 작별 화면 고정.
 
 ```json
 { "type": "exit" }
 ```
 
+응답: `state · phase=done`
+
+이후 새 `plan` 이 오기 전까지 **어떤 요청도 상태를 바꾸지 못하며**, `error · JOURNEY_ENDED` 가 돌아옵니다.
+
+### 3-6. `context_action` (현재 no-op)
+
+```json
+{ "type": "context_action", "context_id": "c1", "action_kind": "open_meeting_doc" }
+```
+
+ambient 는 사전 생성된 `step`/`error` 로만 응답하므로 **수신해도 아무 동작이 없습니다**(로그만 남김). `reaction` 도 발행하지 않습니다.
+
 ---
 
-## RESPONSE (`future-car/response`)
+## 4. DASHBOARD (`orchestration/{sessionId}/dashboard`)
 
-> ⚠️ Notion 정본에는 RESPONSE 페이로드가 비어 있습니다. 아래는 **Future Car 구현 기준 초안**(상태머신 + 인카 LLM 연출)이며, 오케스트레이터·태블릿 팀과 합의 후 확정합니다.
+OC 가 방문자의 **모든** 장소(집/공원/마트/차 …)와 태스크를 retain 발행합니다. 미래차는 구독만 하며, 여기서 **차량 부분만** 골라 스텝 생성의 여정 소재로 씁니다.
 
-### 1. state
+### 미래차가 읽는 부분
 
-미래차가 상태 전이 후 발행한다. 태블릿은 `next`로 주 버튼을, `contexts`로 컨텍스트 UI를 렌더한다.
+```json
+{
+  "locations": [
+    { "name": "집",  "visit_order": 1, "tasks": [ { "title": "..." } ] },
+    { "name": "차",  "visit_order": 2, "tasks": [ { "title": "충전소 경유" } ] },
+    { "name": "마트", "visit_order": 3, "tasks": [] }
+  ]
+}
+```
 
-- **발행 주체:** 미래차 · **수신 주체:** 태블릿·(서버) · **retain 권장**
+| 필드 | 용도 |
+|---|---|
+| `locations[].name` | **차량 장소 판별 기준.** 이름이 `차` 로 시작하면 차량으로 본다 |
+| `locations[].visit_order` | 정렬 키. 차 바로 **앞/뒤 장소**를 `prev_place`/`next_place` 로 뽑는다 |
+| `locations[].tasks[].title` | 차에 걸린 태스크 제목 → 스텝 생성 프롬프트 입력 |
+
+### 판별 규칙과 그 이유
+
+- **이름이 1순위 판별 기준**입니다. `id` 는 시드마다 정수/UUID 로 제각각이라 불안정합니다.
+- 운영 브로커의 retain 메시지 193건을 검증한 결과 차량 장소 이름은 `차`, `차량`, `차량 - 이동` 세 변형이 관측됐습니다 → **접두사 `차`** 로 판별합니다.
+- `device.name` 은 쓰지 않습니다. `Physical AI Hub` 라는 device 가 `집` 과 `차` 양쪽에 등장한 사례가 있어 신뢰할 수 없습니다.
+- 접두사는 코드 배포 없이 바꿀 수 있게 `DASHBOARD_VEHICLE_PREFIXES` 환경변수(콤마 구분)로 오버라이드됩니다.
+
+### 주의
+
+- **차량 장소가 아예 없는 세션이 정상적으로 존재합니다** — OC 가 관람객마다 장소를 랜덤 배정하기 때문입니다. 이 경우 persona 만으로 생성하며 경고 로그를 남깁니다.
+- plan 과 dashboard 는 **별도 토픽이라 도착 순서가 보장되지 않습니다.** 미래차는 생성 시점에 "그 순간 최신값"을 조회하는 방식으로 대응합니다.
+- **retain 재전송분은 기록 없이 버립니다** — 구독 직후 과거 세션 200건가량이 한꺼번에 밀려와 디버그 화면의 링버퍼를 덮어쓰기 때문입니다.
+
+---
+
+## 5. RESPONSE (`future-car/response`)
+
+`type` 3종입니다. 전부 같은 토픽으로 나갑니다.
+
+### 5-1. `state` — 상태 전이 (retain=**true**)
 
 ```json
 {
   "type": "state",
   "step": 2,
-  "phase": "waiting",
-  "scene": "충전소 주차",
-  "stop": {},
+  "phase": "arrived",
   "contexts": [],
-  "next": "advance"
+  "next": "advance",
+  "prev_place": "회사",
+  "next_place": "집"
 }
 ```
 
 | 필드 | 타입 | 설명 |
-|------|------|------|
+|---|---|---|
 | `type` | string | `"state"` 고정 |
 | `step` | integer | 현재 스텝 (0~4) |
-| `phase` | string | `waiting` \| `driving` \| `arrived` \| `done` |
-| `scene` | string | 현재 주행/대기 씬 라벨 |
-| `stop` | object | 현재 stop 객체 |
-| `contexts` | array | 현재 스텝에서 조작 가능한 컨텍스트 |
-| `next` | string \| null | 태블릿 주 버튼 판단: `start` \| `advance` \| `exit` \| `null` |
+| `phase` | string | `idle` \| `waiting` \| `driving` \| `arrived` \| `done` |
+| `next` | string \| 없음 | **태블릿 주 버튼 판단**: `advance` \| `exit`. 해당 없으면 필드 자체가 생략됨 |
+| `prev_place` | string \| 없음 | dashboard 기준 차 **이전** 장소. 대기 화면이 "어디서 왔는지" 표시 |
+| `next_place` | string \| 없음 | dashboard 기준 차 **다음** 장소. 마지막 스텝에서 다음 공간으로 인계 |
+| `scene` · `stop` · `contexts` | — | `plan.stops` 를 안 쓰므로 **비어서 나갑니다**. 렌더에 쓰지 마세요 |
 
-### 2. reaction
+> 직렬화 시 `null` 필드는 **아예 빠집니다**(`exclude_none`). `next` 가 없으면 "다음 동작 없음"입니다.
 
-사용자의 컨텍스트 조작에 대한 **미래차 모니터 대사**(미래차 자체 LLM 생성). 컨텍스트 원문(회의록 내용 등)은 태블릿 화면에만 표시하고, 미래차 모니터에는 `reaction` 대사만 표시한다.
-
-- **발행 주체:** 미래차 · **수신 주체:** 태블릿·미래차 모니터
+### 5-2. `step` — 스텝 콘텐츠 (retain=**false**)
 
 ```json
 {
-  "type": "reaction",
-  "step": 3,
-  "context_id": "c3",
-  "message": "장보기 목록 확인하셨네요. 도착 전에 정리해 둘게요.",
-  "component": "ai_suggest_left",
-  "voice_key": "s3://..."
+  "type": "step",
+  "step": 1,
+  "phase": "driving",
+  "data": { "step": 1, "bgv": {...}, "bgm": {...}, "assets_timeline": [...] }
 }
 ```
 
----
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `step` | integer | 스텝 번호 (1~4) |
+| `phase` | string | 발행 시점 phase (보통 `driving`) |
+| `data` | object | **미래차 화면 전용 연출 데이터**(classic `StepInfo` 형식). 태블릿은 해석할 필요 없음 |
 
-## 시퀀스 예시
+> **retain 하지 않는 이유**: `step` 은 "지금 이걸 재생하라"는 1회성 명령입니다. retain 하면 나중에 접속·재접속한 구독자에게 브로커가 지난 step 을 자동 재전달해 **엉뚱한 재생**이 일어납니다.
 
-```
-1. plan           서버 → 미래차   차량 전체 경로 데이터 발행 (페르소나 생성 시점)
-2. enter          cctv/서버 → 미래차   입장 상태 업데이트 (차량공간 진입 시점)
-3. start          태블릿 → 미래차   주행 시작 (step1로 이동)
-4. context_action 태블릿 → 미래차   컨텍스트 행동 (회의록 열람 등)
-5. advance        태블릿 → 미래차   다음 스텝 이동 (step2 충전소 — 고정)
-6. advance        태블릿 → 미래차   다음 스텝 이동 (step3)
-7. context_action 태블릿 → 미래차   컨텍스트 행동 (장보기 목록 확인 등)
-8. advance        태블릿 → 미래차   다음 스텝 이동 (step4 목적지)
-9. exit           태블릿 → 미래차   하차
+### 5-3. `error` (retain=false)
+
+```json
+{ "type": "error", "step": 2, "code": "STEP_NOT_READY", "message": "step 2 준비 안 됨" }
 ```
 
-각 주행 전환은 태블릿 **승인 트리거**로 게이트된다(미래차가 현재 step 상태를 보유하는 상태머신). 태블릿은 리모컨(트리거 발행 + `response` 수신으로 UI 갱신) 역할이다.
+| code | 언제 | 태블릿 대응 |
+|---|---|---|
+| `STEP_NOT_READY` | 생성이 아직 안 끝났는데 진행 요청 | 잠시 후 재시도 가능 |
+| `GENERATION_FAILED` | LLM 생성 실패 | 재시도해도 안 됨 — 운영자 개입. **요청 없이도 실패 즉시 푸시됨** |
+| `PLAN_MISSING` | plan 없이 진행 요청 | OC 의 plan 발행 확인 |
+| `JOURNEY_ENDED` | `exit` 이후 요청 / 마지막 스텝 초과 | 정상 종료 상태. 새 plan 대기 |
+
+### 5-4. `reaction` (계약에 존재하나 미발행)
+
+계약 모델은 남아있지만 **ambient 파이프라인은 발행하지 않습니다.** 태블릿은 구현하지 않아도 됩니다.
 
 ---
 
-## QoS / 기타 설정
+## 6. 비-MQTT 인바운드 — 렌더 완료 보고
 
-| 항목 | 내용 |
-|------|------|
+미래차 **화면**(`/ambient`)이 해당 스텝의 asset(대사·팝업·음성)을 전부 재생하면 서버에 알립니다.
+
+```
+POST http://{미래차 서버}/ambient/step-rendered
+Content-Type: application/json
+
+{ "session_id": "...", "step": 2 }
+```
+
+**MQTT 가 아니라 HTTP 인 이유**: request 토픽은 태블릿·OC 의 **명령** 채널이고, 이건 화면 자신의 **사실 보고**입니다. 브로커가 죽어도 도달해야 하고, 태블릿 요청과 섞이면 트래픽 해석이 어려워집니다.
+
+이 보고를 받으면 서버가 **`state · phase=arrived · next=advance|exit`** 를 MQTT 로 발행합니다. **태블릿이 "다음으로 넘어가도 된다"를 아는 지점이 바로 이것입니다.**
+
+서버가 걸러내는 것(태블릿은 신경 쓸 필요 없음):
+
+- 이미 다음 스텝으로 넘어간 뒤 도착한 **지각 보고** → 무시 (조기 진행 방지)
+- 같은 스텝 **중복 보고** → 무시
+- `exit` 이후 보고 → 무시
+
+---
+
+## 7. 상태머신 (phase)
+
+```mermaid
+stateDiagram-v2
+    [*] --> idle: plan 수신
+    idle --> waiting: enter
+    waiting --> driving: advance (step1)
+    driving --> arrived: 화면 렌더 완료 (HTTP)
+    arrived --> driving: advance (step N+1)
+    arrived --> done: exit
+    driving --> done: exit
+    waiting --> done: exit
+    done --> idle: 새 plan
+```
+
+- `driving → arrived` 전이만 **태블릿이 아니라 미래차 화면**이 일으킵니다.
+- `next` 가 채워지는 phase 는 **`waiting`(→`advance`)** 과 **`arrived`(→`advance` 또는 `exit`)** 둘뿐입니다.
+- `arrived` 에서 `step >= 4` 면 `next="exit"`, 아니면 `next="advance"`.
+
+---
+
+## 8. 시퀀스 예시
+
+```
+①  plan             OC → 미래차        (retain=true, 페르소나 생성 시점)
+   ← state          phase=idle                                    [미래차 → 태블릿]
+   ⟳ 백그라운드 4스텝 LLM 생성 시작 (관람객이 이동하는 동안 완료)
+
+②  enter            태블릿 → 미래차
+   ← state          phase=waiting · next=advance                  ★ advance 버튼 ON
+
+③  advance          태블릿 → 미래차
+   ← step           step=1 · phase=driving · data={연출}          ★ 버튼 OFF (재생 중)
+   … 화면이 step1 재생 …
+   ← state          step=1 · phase=arrived · next=advance         ★ advance 버튼 ON
+
+④  advance → step2 → arrived(next=advance)                        ③ 과 동일 반복
+⑤  advance → step3 → arrived(next=advance)
+⑥  advance → step4 → arrived · next=exit                          ★ exit 버튼 ON
+
+⑦  exit             태블릿 → 미래차
+   ← state          phase=done                                    ★ 모든 버튼 OFF
+```
+
+**진행은 태블릿 승인 트리거로 게이트됩니다.** 미래차가 상태머신을 보유하고, 태블릿은 리모컨(트리거 발행 + `response` 수신으로 UI 갱신) 역할입니다.
+
+---
+
+## 9. tablet-fc 연동 가이드
+
+### 9-1. 구독
+
+```
+orchestration/{session_id}/future-car/response      QoS 1
+```
+
+`session_id` 는 페르소나 생성 시 발급받은 값입니다. 와일드카드(`orchestration/+/...`)로 받아도 되지만, **태블릿이 여러 대면 반드시 자기 세션으로 고정**하세요.
+
+`state` 는 retain=true 라 **늦게 붙어도 마지막 상태를 즉시 받습니다.** 별도 상태 조회 API 가 필요 없습니다.
+
+### 9-2. 버튼 상태 결정 — 이 규칙 하나면 됩니다
+
+```
+type == "state" 이고 next 필드가 있으면  →  next 값의 버튼을 켠다
+그 외의 모든 메시지                      →  버튼을 끈다
+```
+
+| 받은 메시지 | 버튼 |
+|---|---|
+| `state · phase=idle` | 전부 OFF (아직 탑승 전) |
+| `state · phase=waiting · next=advance` | **advance ON** |
+| `step · phase=driving` | 전부 OFF ← **재생 중이므로 눌리면 안 됨** |
+| `state · phase=arrived · next=advance` | **advance ON** |
+| `state · phase=arrived · next=exit` | **exit ON** |
+| `state · phase=done` | 전부 OFF |
+| `error` | 아래 5-3 표에 따라 처리 |
+
+> **`next` 를 직접 계산하지 마세요.** 스텝 수(4)나 마지막 스텝 판정은 서버가 합니다. 태블릿이 자체 계산하면 스텝 수 정책이 바뀔 때 어긋납니다.
+
+### 9-3. 발행
+
+```
+orchestration/{session_id}/future-car/request       QoS 1 · retain=false
+```
+
+| 언제 | 페이로드 |
+|---|---|
+| 관람객 탑승 | `{"type":"enter"}` |
+| advance 버튼 | `{"type":"advance"}` |
+| exit 버튼 | `{"type":"exit"}` |
+
+**이게 전부입니다.** `start` 는 보내지 마세요(별칭으로 동작하긴 합니다). `plan` 은 OC 가 발행합니다.
+
+⚠️ **`retain=false` 로 발행하세요.** 태블릿 요청을 retain 하면 미래차 서버 재시작 시 브로커가 그걸 재전송하는데, 서버는 retained REQUEST 를 전부 버리므로 조용히 무시됩니다.
+
+### 9-4. 반드시 지켜야 할 것
+
+1. **`step` 메시지를 받으면 버튼을 끄세요.** 재생 중 `advance` 가 들어오면 관람객이 콘텐츠를 못 보고 넘어갑니다. 서버는 이 경우를 막지 않습니다 — 태블릿이 게이트입니다.
+2. **`arrived` 를 기다리세요.** 타이머로 "대충 N초 뒤 켜기"를 하지 마세요. 스텝마다 연출 길이가 다릅니다.
+3. **`step.data` 를 해석하지 마세요.** 미래차 화면 전용 연출 데이터이며 형식이 바뀔 수 있습니다. 태블릿이 볼 필드는 `type`·`step`·`phase`·`next` 뿐입니다.
+4. **`null` 필드는 생략되어 옵니다.** `next` 키의 **존재 여부**로 판단하세요(`next === null` 비교 금지).
+
+### 9-5. 연동 테스트
+
+미래차 서버에 태블릿 없이 시험할 수 있는 디버그 화면이 있습니다.
+
+| 주소 | 용도 |
+|---|---|
+| `http://{미래차 서버}/mqtt` | 주고받은 MQTT 원문을 시간순으로 확인 + 수동 발행 버튼 |
+| `http://{미래차 서버}/docs` | REST API (Swagger) |
+
+태블릿 구현 전에 `/mqtt` 에서 `enter` → `advance` 를 눌러 **어떤 메시지가 어떤 순서로 나가는지 먼저 눈으로 확인**하시길 권합니다. 실제 태블릿이 보내는 것과 완전히 동일한 경로를 탑니다.
+
+---
+
+## 10. QoS · retain · 기타 설정
+
+| 항목 | 값 |
+|---|---|
 | QoS | 1 (모든 토픽) |
-| Retain | 서버가 발행하는 `future-car/request`의 `plan`(retained), `future-car/response`의 `state` 권장 (신규 구독자 즉시 최신 상태 획득) |
-| 페이로드 | 평문 JSON · `snake_case` · `sessionId`는 토픽 경로 |
-| 연결 옵션 | `CleanSession=false`, AutoReconnect, ResumeSubs |
-| 미래차 계정 | user `future-car` (ACL = `homeassistant`/`fe-viewer` 동급) |
+| retain — REQUEST `plan` | OC 발행 `true` (미래차는 재전송분만 무시) |
+| retain — REQUEST 태블릿 트리거 | **`false`** |
+| retain — RESPONSE `state` | **`true`** (신규 구독자 즉시 최신 상태) |
+| retain — RESPONSE `step` · `error` | **`false`** |
+| retain — DASHBOARD | OC 발행 `true` |
+| 페이로드 | 평문 JSON · `snake_case` · `null` 필드 생략 |
+| 연결 옵션 | AutoReconnect (`reconnect_delay` 1~30초). 브로커가 죽어 있어도 서버 부팅을 막지 않음 |
+| ACL | `orchestration/#` 하위라 현 ACL(`future-car` 계정)로 통과 — 변경 불필요 |
 
 ---
 
-## 비고 · 합의 필요 항목
+## 11. 남은 합의 항목
 
-- ⬜ **명칭 정합** — 본 문서(정본, Notion 기준)는 토픽 `future-car` / 하차 타입 `exit`. Future Car 내부 통합문서는 `futurecar` / `disembark`를 사용 중 → **양측 통일 필요**.
-- ⬜ **`enter` 발행 주체** — 태블릿 버튼 vs CCTV `vision/zone/enter(zone=car)` vs 서버 중 확정 필요. (현재 어느 레포에도 배선 없음)
-- ⬜ **`session_id` 전달** — 미래차는 `orchestration/+/future-car/request` 와일드카드 구독으로 토픽에서 추출. `plan` 페이로드에 `session_id` 포함 여부 확인 필요.
-- ⬜ **`exit`(하차) 이후** 다음 공간 전환 신호의 주체/토픽 확정 필요.
-- ⬜ **RESPONSE 스키마 확정** — 위 `state`/`reaction`은 Future Car 구현 초안. 오케스트레이터·태블릿 합의 후 AsyncAPI(`Orchestration MQTT API`)에 `future-car` 채널로 반영.
-- ℹ️ **ACL** — `car/#` 토픽은 브로커 ACL에 존재하지 않음. `orchestration/{sessionId}/future-car/*`는 `orchestration/#` 하위라 현 ACL로 통과.
+- ⬜ **`enter` 발행 주체** — 태블릿 버튼 vs CCTV `vision/zone/enter(zone=car)` vs OC. 현재 미래차는 누가 보내든 받습니다.
+- ⬜ **`exit` 이후 다음 공간 전환 신호** — 주체/토픽 미확정. 미래차는 `state.next_place` 로 "다음 장소가 어디인지"까지만 알려줍니다.
+- ⬜ **명칭 정합** — 정본은 `future-car`/`exit`. 일부 내부 문서에 `futurecar`/`disembark` 가 남아 있으면 정리 필요.
+- ⬜ **AsyncAPI 반영** — 위 RESPONSE 3종(`state`·`step`·`error`)을 `Orchestration MQTT API` 의 `future-car` 채널에 반영.
+- ℹ️ **`reaction` 폐기 여부** — 계약에만 남아있고 발행하지 않습니다. 유지할지 지울지 결정 필요.
+- ℹ️ **인증 없음** — `/mqtt/publish` 로 전시 중인 여정을 조작할 수 있습니다. Tailscale 망 안이라 우선순위는 낮으나, 외부 노출 시 대응 필요.
