@@ -593,7 +593,7 @@
 > 등 일반 타입은 `description`+`options[]`(`{id, label, required_product}`)를 쓰지만,
 > `vehicle_ready`(출고 준비) 타입은 `title`/`description`이 세션마다 LLM이 생성한
 > 값으로 대체되고 `issue_title`/`issue_description`/`personalization_options[]`가
-> 추가된다(아래 "vehicle_ready 타입 예시" 참고).
+> 추가된다(아래 "vehicle_ready(출고 준비) 타입 예시" 참고).
 
 **Payload**
 
@@ -652,7 +652,7 @@
 }
 ```
 
-**`vehicle_ready` 타입 예시** (같은 `locations[].tasks[]` 배열 안에 다른 타입과 섞여 있을 수 있다)
+**`vehicle_ready`(출고 준비) 타입 예시** (같은 `locations[].tasks[]` 배열 안에 다른 타입과 섞여 있을 수 있다)
 
 ```json
 {
@@ -718,7 +718,7 @@
 | `locations[].tasks[].options[].required_product.point_price` | integer | 포인트 가격 |
 | `locations[].tasks[].options[].required_product.owned` | boolean | 이 세션이 해당 상품을 보유(구매)했는지 |
 
-**`vehicle_ready` 타입 전용 필드**
+**`vehicle_ready`(출고 준비) 타입 전용 필드**
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
@@ -729,7 +729,7 @@
 | `locations[].tasks[].personalization_options[].title` | string | 카드 제목 |
 | `locations[].tasks[].personalization_options[].description` | string | 카드 설명 — `description_prompt`를 참고해 LLM이 생성 |
 
-> **`vehicle_ready` 생성 시점 (캐싱):** `title`/`description`/`issue_title`/`issue_description`/
+> **`vehicle_ready`(출고 준비) 생성 시점 (캐싱):** `title`/`description`/`issue_title`/`issue_description`/
 > `personalization_options[].description`은 어드민이 입력한 `title_prompt`/`description_prompt`/
 > `issue_title_prompt`/`issue_description_prompt`(태스크) 및 옵션별 `description_prompt`를
 > 참고해 **세션 최초 태스크 시딩 시점(로그인 직후) 딱 한 번** LLM이 생성해 캐시한다.
