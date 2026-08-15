@@ -736,6 +736,15 @@
 > 어드민이 `POST /admin/events/:id/publish`로 수동 발행하거나, 세션 생성(`create-persona`) 시
 > 서버가 LLM으로 이벤트 1개를 자동 선택해 발행한다 (돌발/일반 구분 없이 활성 이벤트 전체가 후보).
 
+> **`type`에 따라 payload 스키마 자체가 다르다.** `event_id`/`title`/`type`/`category`는
+> 항상 공통이지만, 그 외 필드는 타입별로 구성이 다르다:
+> - `choice`/`confirm`: `description`(선택) + `options[]`(`choice`만, `{id, label, required_product}`)
+> - `vehicle_ready`: `description` + `issue_title`/`issue_description`(선택) + `options[]`가
+>   `{type, title, description}` 구조로 완전히 다르며, 이 값들은 저장되지 않고 발행할 때마다
+>   세션 사용자 정보를 참고해 LLM이 새로 생성한다(아래 "vehicle_ready" 예시 참고)
+>
+> 새 타입이 추가될 때마다(예: 차량 견적) 이 문서에 전용 예시가 추가될 수 있다.
+
 **Payload (choice 타입, 선택지별 프리미엄 상품 + 디바이스 매핑 있음)**
 
 ```json
@@ -780,15 +789,45 @@
 }
 ```
 
+**Payload (vehicle_ready 타입, 출고 준비 — 매 발행마다 LLM이 생성)**
+
+```json
+{
+  "event_id": "019670ab-0007-7007-f007-000700070007",
+  "title": "나를 위한 신차 준비가 완료되었습니다",
+  "type": "vehicle_ready",
+  "category": "normal",
+  "description": "회원님의 프로필과 선호 패턴을 기반으로 차량 설정을 미리 완료해 두었습니다.",
+  "issue_title": "모든 설정이 이전 차량과 동일하게 적용됩니다",
+  "issue_description": "탑승 즉시 편안하게 이용하실 수 있습니다.",
+  "options": [
+    { "type": "seat_position", "title": "시트 포지션 & 메모리", "description": "운전석 시트, 사이드 미러, 스티어링 휠" },
+    { "type": "climate", "title": "공조 설정", "description": "AUTO / 약풍" },
+    { "type": "sound", "title": "사운드 & 미디어", "description": "BOSE / 즐겨찾기 채널 & 볼륨" },
+    { "type": "driving_mode", "title": "주행 성향 설정", "description": "ECO 모드 / 스티어링 휠 가벼움" }
+  ]
+}
+```
+
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `event_id` | string | 이벤트 ID (UUID v7) |
 | `title` | string | 팝업 제목 |
-| `type` | string | `choice` (선택지 포함) 또는 `confirm` (확인 버튼만) |
+| `type` | string | `choice` (선택지 포함) \| `confirm` (확인 버튼만) \| `vehicle_ready` (출고 준비) |
 | `category` | string | `sudden` (돌발) 또는 `normal` (일반) |
 | `description` | string | 사용자에게 노출되는 설명 (선택 사항, 비어있으면 필드 생략) |
 | `image_url` | string | 이미지 URL (선택 사항) |
-| `options` | array | 선택지 목록 (`choice` 타입만 포함, 없을 수도 있음) |
+| `options` | array | `choice`/`vehicle_ready` 타입만 포함, 없을 수도 있음 — **타입마다 항목 구조가 다름(아래 참고)** |
+| `device` | object\|null | 매핑된 로봇/디바이스 정보 (없으면 필드 생략) |
+| `device.id` | string | 디바이스 ID |
+| `device.name` | string | 디바이스명 |
+| `device.image_url` | string | 메인 이미지 URL |
+| `device.icon_url` | string | 아이콘 이미지 URL |
+
+**`options[]` — `choice` 타입**
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
 | `options[].id` | string | 선택지 ID |
 | `options[].label` | string | 선택지 라벨 |
 | `options[].required_product` | object\|null | 이 선택지를 프리미엄으로 쓰기 위해 필요한 상품 (없으면 필드 생략 = 기본/무료 선택지) |
@@ -797,16 +836,29 @@
 | `options[].required_product.image_url` | string | 상품 이미지 URL |
 | `options[].required_product.point_price` | integer | 포인트 가격 |
 | `options[].required_product.owned` | boolean | 이 세션이 해당 상품을 보유(구매)했는지 |
-| `device` | object\|null | 매핑된 로봇/디바이스 정보 (없으면 필드 생략) |
-| `device.id` | string | 디바이스 ID |
-| `device.name` | string | 디바이스명 |
-| `device.image_url` | string | 메인 이미지 URL |
-| `device.icon_url` | string | 아이콘 이미지 URL |
+
+**`vehicle_ready` 타입 전용 필드**
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `issue_title` | string | 이슈 박스 제목 (어드민이 `issue_title_prompt`를 비워두면 필드 자체 생략) |
+| `issue_description` | string | 이슈 박스 설명 |
+| `options[].type` | string | 개인화 옵션 카드 종류 식별자 (어드민 자유 입력, 예: `seat_position`) |
+| `options[].title` | string | 카드 제목 |
+| `options[].description` | string | 카드 설명 — 최대 4개까지, 어드민이 입력한 `description_prompt`를 참고해 LLM이 생성 |
 
 어드민 백오피스에는 설명 필드가 2개 있다: `description`(사용자에게 노출 — 위 payload에
 포함됨)과 `description_llm`(LLM 참고용 상세 설명). `description_llm`은 세션 생성 시
 자동 이벤트 선택과 이후 태스크 선택 LLM 프롬프트({{event_note}})의 컨텍스트로만 쓰이며,
 이 팝업 payload에는 포함되지 않는다.
+
+`vehicle_ready` 타입은 어드민이 `description` 대신 `title_prompt`/`description_prompt`/
+`issue_title_prompt`/`issue_description_prompt`와 개인화 옵션별 `description_prompt`를
+입력한다. 이 프롬프트들과 세션 사용자 정보(users 테이블 간략 정보 — payload에는 포함되지
+않고 LLM 컨텍스트로만 쓰임)는 그 자체가 payload에 실리지 않으며, 매 발행마다 LLM이 생성한
+결과(`title`/`description`/`issue_title`/`issue_description`/`options[].description`)만
+내려간다. LLM 생성이 실패하면 `title`은 어드민이 입력한 관리용 제목으로 대체되고, 나머지는
+빈 값으로 처리되어 payload에서 생략된다 — 발행 자체는 실패하지 않는다.
 
 ---
 
