@@ -591,9 +591,12 @@
 
 > **`tasks[].type`에 따라 태스크 항목의 스키마 자체가 다르다.** `basic`/`detailed`
 > 등 일반 타입은 `description`+`options[]`(`{id, label, required_product}`)를 쓰지만,
-> `vehicle_ready`(출고 준비) 타입은 `title`/`description`이 세션마다 LLM이 생성한
-> 값으로 대체되고 `issue_title`/`issue_description`/`personalization_options[]`가
-> 추가된다(아래 "vehicle_ready(출고 준비) 타입 예시" 참고).
+> **`vehicle_ready`(출고 준비) / `quote_briefing`(견적 브리핑) / `business_trip_briefing`(출장 업무 브리핑)
+> 3가지 타입은 "LLM 브리핑 계열"로 데이터가 일반화되어 있다** — 셋 다 동일하게
+> `title`/`description`이 세션마다 LLM이 생성한 값으로 대체되고
+> `issue_title`/`issue_description`/`personalization_options[]`가 추가된다.
+> 여기에 `quote_briefing`만 `vehicle_options[]`(LLM이 세션별로 결정한 차량 옵션)가
+> 추가로 내려간다(아래 예시 참고).
 
 **Payload**
 
@@ -695,7 +698,7 @@
 | `locations[].tasks[].id` | string | 태스크 ID (UUID v7) |
 | `locations[].tasks[].location_id` | string | 장소 ID (UUID v7) |
 | `locations[].tasks[].title` | string | 태스크 제목 |
-| `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) \| `vehicle_ready`(출고 준비) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음 |
+| `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) \| `vehicle_ready`(출고 준비) \| `quote_briefing`(견적 브리핑) \| `business_trip_briefing`(출장 업무 브리핑) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음. vehicle_ready/quote_briefing/business_trip_briefing은 LLM 브리핑 계열로 스키마가 일반화되어 있다 |
 | `locations[].tasks[].description` | string | 태스크 설명 |
 | `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열). **`scheduled_time_mode='llm'`이고 `llm_task_time_enabled=1`이면 이 값은 관리자가 입력한 값이 아니라 로그인 시 LLM이 사용자별로 새로 계산한 개인화 시각(`user_task_schedules`에 저장)이다.** `tasks.scheduled_time`(백오피스에 남아있는 값)은 LLM 계산이 꺼져 있거나 실패했을 때만 쓰이는 공용 폴백이다. `scheduled_time_mode='manual'`이면 항상 `tasks.scheduled_time` 그대로 내려간다 |
 | `locations[].tasks[].attach_url` | string | 자료 링크 URL (없으면 빈 문자열) |
@@ -718,7 +721,7 @@
 | `locations[].tasks[].options[].required_product.point_price` | integer | 포인트 가격 |
 | `locations[].tasks[].options[].required_product.owned` | boolean | 이 세션이 해당 상품을 보유(구매)했는지 |
 
-**`vehicle_ready`(출고 준비) 타입 전용 필드**
+**LLM 브리핑 계열(`vehicle_ready`/`quote_briefing`/`business_trip_briefing`) 공통 전용 필드**
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
@@ -728,6 +731,33 @@
 | `locations[].tasks[].personalization_options[].type` | string | 카드 종류 식별자 (어드민 자유 입력, 예: `seat_position`) |
 | `locations[].tasks[].personalization_options[].title` | string | 카드 제목 |
 | `locations[].tasks[].personalization_options[].description` | string | 카드 설명 — `description_prompt`를 참고해 LLM이 생성 |
+
+**`quote_briefing`(견적 브리핑) 추가 전용 필드**
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `locations[].tasks[].vehicle_options` | array | LLM이 세션별로 결정한 차량 옵션 목록 (최대 4개, 없으면 필드 생략) |
+| `locations[].tasks[].vehicle_options[].name` | string | 옵션명 (예: `RSPA`) |
+| `locations[].tasks[].vehicle_options[].type` | string | `기본형` \| `구독형` |
+| `locations[].tasks[].vehicle_options[].description` | string | 옵션 설명 (예: `좁은 골목 주차에 적합`) |
+
+`quote_briefing` 태스크 예시 (`vehicle_options` 포함):
+
+```json
+{
+  "type": "quote_briefing",
+  "title": "고객님 맞춤 견적이 준비되었습니다",
+  "vehicle_options": [
+    { "name": "RSPA", "type": "기본형", "description": "좁은 골목 주차에 적합" },
+    { "name": "OTA 소프트웨어 구독", "type": "구독형", "description": "차량 소프트웨어 자동 업데이트" }
+  ]
+}
+```
+
+옵션 목록은 백오피스에서 직접 작성하지 않는다 — 관리자는 태스크의
+`vehicle_options_prompt` 하나만 작성하고, 세션 시딩 시 LLM이 `{{user_info}}`(사용자
+설명, Vision 외모 분석 반영)를 참고해 옵션 구성(name/type/description)을 직접
+결정한 뒤 `user_task_vehicle_options` 테이블에 캐시한다.
 
 > **`vehicle_ready`(출고 준비) 생성 시점 (캐싱):** `title`/`description`/`issue_title`/`issue_description`/
 > `personalization_options[].description`은 어드민이 입력한 `title_prompt`/`description_prompt`/
