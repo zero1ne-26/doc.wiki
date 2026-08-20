@@ -116,7 +116,9 @@ OC 가 `plan` 을 `retain=true` 로 발행합니다. 그러면 **미래차 서�
 
 ### 3-2. `enter`
 
-미래차 공간 입장. → 대기 화면(step0)으로 전환.
+미래차 공간 입장. → 대기 화면(**step0**)으로 전환. **발행 주체: 태블릿.**
+
+step 을 0 으로 되돌리므로, 이후 첫 `advance` 가 step1 이 됩니다.
 
 ```json
 { "type": "enter" }
@@ -330,6 +332,8 @@ stateDiagram-v2
 
 ## 8. 시퀀스 예시
 
+한 여정에서 태블릿이 발행하는 것은 **`enter` 1회 + `advance` 4회 + `exit` 1회**입니다(③④⑤⑥ 이 `advance` 4회).
+
 ```
 ①  plan             OC → 미래차        (retain=true, 페르소나 생성 시점)
    ← state          phase=idle                                    [미래차 → 태블릿]
@@ -392,13 +396,31 @@ type == "state" 이고 next 필드가 있으면  →  next 값의 버튼을 켠�
 orchestration/{session_id}/future-car/request       QoS 1 · retain=false
 ```
 
-| 언제 | 페이로드 | 비고 |
-|---|---|---|
-| 관람객 탑승 | `{"type":"enter"}` | ⬜ **발행 주체 미확정** — 아래 참고 |
-| advance 버튼 | `{"type":"advance"}` | 태블릿 확정 |
-| exit 버튼 | `{"type":"exit"}` | 태블릿 확정 |
+| 언제 | 페이로드 |
+|---|---|
+| 관람객 탑승 | `{"type":"enter"}` |
+| advance 버튼 | `{"type":"advance"}` |
+| exit 버튼 | `{"type":"exit"}` |
 
-> ⬜ **`enter` 를 누가 보낼지는 아직 정해지지 않았습니다**(태블릿 버튼 / CCTV 입장 감지 / OC — [11장](#11-남은-합의-항목)). 미래차는 **누가 보내든 받습니다.** 태블릿이 맡기로 결정되면 위 표대로 구현하시면 되고, 아니면 이 행은 무시하세요. `advance`·`exit` 두 개는 태블릿이 보내는 것으로 확정입니다.
+**세 가지 모두 태블릿이 보냅니다.** 한 여정에서 발행하는 순서와 횟수는 고정입니다:
+
+```
+enter  →  advance × 4  →  exit
+```
+
+⚠️ **`advance` 는 4회입니다(3회 아님).** `enter` 가 step 을 **0**(대기 화면)으로 두기 때문에,
+**첫 번째 `advance` 가 step1** 을 띄웁니다. 스텝이 4개니 `advance` 도 4번입니다.
+
+| 발행 | 결과 |
+|---|---|
+| `enter` | step **0** · 대기 화면 |
+| `advance` #1 | step **1** |
+| `advance` #2 | step **2** |
+| `advance` #3 | step **3** |
+| `advance` #4 | step **4** → 렌더 완료 시 `next=exit` |
+| `exit` | 작별 화면 |
+
+물론 횟수를 세어 구현할 필요는 없습니다 — `next` 값만 따라가면 자동으로 이 순서가 됩니다.
 
 **이게 전부입니다.** `start` 는 **폐기됐으니 보내지 마세요**(받아주긴 하지만 `deprecated` 로 기록됩니다). `plan` 은 OC 가 발행합니다.
 
@@ -444,7 +466,7 @@ orchestration/{session_id}/future-car/request       QoS 1 · retain=false
 
 ## 11. 남은 합의 항목
 
-- ⬜ **`enter` 발행 주체** — 태블릿 버튼 vs CCTV `vision/zone/enter(zone=car)` vs OC. 현재 미래차는 누가 보내든 받습니다.
+- ✅ **`enter` 발행 주체 — 태블릿으로 확정**(2026-08-20). 미래차는 누가 보내든 받지만, 계약상 발행 주체는 태블릿입니다.
 - ⬜ **`exit` 이후 다음 공간 전환 신호** — 주체/토픽 미확정. 미래차는 `state.next_place` 로 "다음 장소가 어디인지"까지만 알려줍니다.
 - ⬜ **명칭 정합** — 정본은 `future-car`/`exit`. 일부 내부 문서에 `futurecar`/`disembark` 가 남아 있으면 정리 필요.
 - ⬜ **AsyncAPI 반영** — 위 RESPONSE 3종(`state`·`step`·`error`)을 `Orchestration MQTT API` 의 `future-car` 채널에 반영.
