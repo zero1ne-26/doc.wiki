@@ -37,7 +37,7 @@
 | 2 | 스텝 콘텐츠 전달 | 명시 없음 | **`step` 메시지가 주력**. 미래차 화면이 재생할 연출 데이터(`data`)를 통째로 실어 보냄 |
 | 3 | `plan.stops` | 스텝 수·장소를 결정 | **생성 입력으로 쓰지 않음.** `plan.persona` 만 사용, 스텝 수는 **4개 고정** |
 | 4 | 여정 소재 | `plan.stops[].place` | **`orchestration/{sid}/dashboard` 토픽**에서 차 위치의 이전/다음 장소·태스크를 추출 |
-| 5 | `start` | 독립 트리거 (step1 진입) | **`advance` 의 하위호환 별칭.** 진행은 `advance` 하나로 통일 |
+| 5 | `start` | 독립 트리거 (step1 진입) | **폐기.** 진행은 `advance` 로 통일. 아웃바운드(`NextAction`)에서는 제거했고, 인바운드만 별칭으로 받아준다 |
 | 6 | `context_action` | 미래차가 `reaction` 생성 | **no-op.** 수신해도 아무 동작 없음(디스패치 안정성 위해 핸들러만 유지) |
 | 7 | `phase=arrived` 진입 | 미정 | **미래차 화면의 렌더 완료 보고**로 진입 (아래 6장) |
 | 8 | retained `request` | 언급 없음 | **retain 재전송분은 무시.** 서버 재시작 시 과거 세션 대량 재생성을 막기 위함 (아래 3장 ⚠️) |
@@ -66,7 +66,7 @@
 
 | 구분 | Topic | 방향 | QoS | Retain | 설명 |
 |---|---|---|---|---|---|
-| REQUEST | `orchestration/{sessionId}/future-car/request` | OC·태블릿 → 미래차 | 1 | OC 가 `plan` 을 retain 발행 중 | `type`: `plan` · `enter` · `advance` · `exit` (`start` 별칭 · `context_action` no-op) |
+| REQUEST | `orchestration/{sessionId}/future-car/request` | OC·태블릿 → 미래차 | 1 | OC 가 `plan` 을 retain 발행 중 | `type`: `plan` · `enter` · `advance` · `exit` (`start` 폐기·별칭 · `context_action` no-op) |
 | RESPONSE | `orchestration/{sessionId}/future-car/response` | 미래차 → 태블릿·OC | 1 | `state` 만 retain=true | `type`: `state` · `step` · `error` |
 | DASHBOARD | `orchestration/{sessionId}/dashboard` | OC → 전체 | 1 | retain=true | 방문자의 **모든** 장소·태스크. 미래차는 **구독만** 하고 발행하지 않음 |
 
@@ -134,9 +134,14 @@ OC 가 `plan` 을 `retain=true` 로 발행합니다. 그러면 **미래차 서�
 
 응답: `step · step=N · phase=driving · data={...}`
 
-### 3-4. `start` (하위호환 별칭)
+### 3-4. `start` (폐기 — 인바운드 별칭으로만 남음)
 
-`advance` 와 **완전히 동일하게 동작**합니다. 기존 tablet-fe 가 아직 보낼 수 있어 남겨둔 것이며, **신규 연동은 쓰지 마세요.** 서버도 `next` 로 `start` 를 더는 내보내지 않습니다.
+**쓰지 마세요.** 진행은 `advance` 하나로 통일했습니다.
+
+- **아웃바운드에서는 완전히 제거**했습니다. `NextAction` 은 이제 `advance` · `exit` 둘뿐이라 `state.next` 로 `start` 가 나가는 일은 없습니다.
+- **인바운드는 계속 받아줍니다**(= `advance` 와 동일 동작). 구 위키(2026-07-19판)를 보고 구현한 태블릿이 보낼 수 있는데, 여기서 지워버리면 그쪽은 **아무 응답도 못 받고 멈춥니다**(unknown type 은 에러조차 발행하지 않음).
+- 받으면 `/mqtt` 트래픽 로그에 **`deprecated`** 항목으로 남습니다. 이 기록이 더는 안 보이면 별칭을 제거해도 안전합니다.
+- 미래차 `/mqtt` 디버그 화면의 수동 발행에서도 `start` 는 뺐습니다(허용값: `enter`·`advance`·`exit`·`context_action`·`plan`).
 
 ### 3-5. `exit`
 
@@ -237,8 +242,7 @@ OC 가 방문자의 **모든** 장소(집/공원/마트/차 …)와 태스크를
 | 재생 중(step 메시지) | `driving` | *(state 를 발행하지 않음)* |
 | exit 직후 | `done` | *(없음)* |
 
-> `NextAction` 계약에는 하위호환용으로 `start` 가 남아 있지만 **더는 내보내지 않습니다.**
-> 태블릿이 실제로 보게 되는 값은 `advance` 와 `exit` 둘뿐입니다.
+> `NextAction` 에서 `start` 는 **제거됐습니다**. 계약상 나올 수 있는 값이 `advance` · `exit` 둘뿐입니다.
 
 > 직렬화 시 `null` 필드는 **아예 빠집니다**(`exclude_none`). `next` 가 없으면 "다음 동작 없음"입니다.
 
@@ -394,7 +398,7 @@ orchestration/{session_id}/future-car/request       QoS 1 · retain=false
 | advance 버튼 | `{"type":"advance"}` |
 | exit 버튼 | `{"type":"exit"}` |
 
-**이게 전부입니다.** `start` 는 보내지 마세요(별칭으로 동작하긴 합니다). `plan` 은 OC 가 발행합니다.
+**이게 전부입니다.** `start` 는 **폐기됐으니 보내지 마세요**(받아주긴 하지만 `deprecated` 로 기록됩니다). `plan` 은 OC 가 발행합니다.
 
 ⚠️ **`retain=false` 로 발행하세요.** 태블릿 요청을 retain 하면 미래차 서버 재시작 시 브로커가 그걸 재전송하는데, 서버는 retained REQUEST 를 전부 버리므로 조용히 무시됩니다.
 
