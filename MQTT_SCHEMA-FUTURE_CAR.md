@@ -289,7 +289,7 @@ OC 가 방문자의 **모든** 장소(집/공원/마트/차 …)와 태스크를
 미래차 **화면**(`/ambient`)이 해당 스텝의 asset(대사·팝업·음성)을 전부 재생하면 서버에 알립니다.
 
 ```
-POST http://{미래차 서버}/ambient/step-rendered
+POST http://creator-mac-studio.tail69930a.ts.net:8100/ambient/step-rendered
 Content-Type: application/json
 
 { "session_id": "...", "step": 2 }
@@ -392,11 +392,13 @@ type == "state" 이고 next 필드가 있으면  →  next 값의 버튼을 켠�
 orchestration/{session_id}/future-car/request       QoS 1 · retain=false
 ```
 
-| 언제 | 페이로드 |
-|---|---|
-| 관람객 탑승 | `{"type":"enter"}` |
-| advance 버튼 | `{"type":"advance"}` |
-| exit 버튼 | `{"type":"exit"}` |
+| 언제 | 페이로드 | 비고 |
+|---|---|---|
+| 관람객 탑승 | `{"type":"enter"}` | ⬜ **발행 주체 미확정** — 아래 참고 |
+| advance 버튼 | `{"type":"advance"}` | 태블릿 확정 |
+| exit 버튼 | `{"type":"exit"}` | 태블릿 확정 |
+
+> ⬜ **`enter` 를 누가 보낼지는 아직 정해지지 않았습니다**(태블릿 버튼 / CCTV 입장 감지 / OC — [11장](#11-남은-합의-항목)). 미래차는 **누가 보내든 받습니다.** 태블릿이 맡기로 결정되면 위 표대로 구현하시면 되고, 아니면 이 행은 무시하세요. `advance`·`exit` 두 개는 태블릿이 보내는 것으로 확정입니다.
 
 **이게 전부입니다.** `start` 는 **폐기됐으니 보내지 마세요**(받아주긴 하지만 `deprecated` 로 기록됩니다). `plan` 은 OC 가 발행합니다.
 
@@ -415,8 +417,10 @@ orchestration/{session_id}/future-car/request       QoS 1 · retain=false
 
 | 주소 | 용도 |
 |---|---|
-| `http://{미래차 서버}/mqtt` | 주고받은 MQTT 원문을 시간순으로 확인 + 수동 발행 버튼 |
-| `http://{미래차 서버}/docs` | REST API (Swagger) |
+| `http://creator-mac-studio.tail69930a.ts.net:8100/mqtt` | 주고받은 MQTT 원문을 시간순으로 확인 + 수동 발행 버튼 |
+| `http://creator-mac-studio.tail69930a.ts.net:8100/docs` | REST API (Swagger) |
+
+> 전시망(Tailscale) 안에서만 열립니다. 미래차 서버 주소가 바뀌면 이 표를 갱신할 것.
 
 태블릿 구현 전에 `/mqtt` 에서 `enter` → `advance` 를 눌러 **어떤 메시지가 어떤 순서로 나가는지 먼저 눈으로 확인**하시길 권합니다. 실제 태블릿이 보내는 것과 완전히 동일한 경로를 탑니다.
 
