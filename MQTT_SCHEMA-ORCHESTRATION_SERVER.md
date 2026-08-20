@@ -19,6 +19,7 @@
    8. [스토어 상품 구매 요청](#8-스토어-상품-구매-요청)
    9. [태스크 리포트 조회 요청](#9-태스크-리포트-조회-요청)
    10. [SPOT 명령 요청](#10-spot-명령-요청)
+   11. [태스크 선택지 선택 요청](#11-태스크-선택지-선택-요청)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -57,7 +58,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-15 |
+| 최종 수정일 | 2026-08-20 |
 
 ---
 
@@ -77,6 +78,7 @@
 | `orchestration/{sessionId}/task/report/request` | C→S | 1 | - | 태스크 리포트 조회 요청 |
 | `orchestration/{sessionId}/store/purchase` | C→S | 1 | - | 스토어 상품 구매 요청 |
 | `orchestration/{sessionId}/spot/command` | C→S | 1 | - | SPOT 명령 요청 |
+| `orchestration/{sessionId}/task/option/select` | C→S | 1 | - | 태스크 선택지 선택 요청 |
 
 ### SERVER → CLIENT
 
@@ -417,6 +419,44 @@
 | `orchestration/{sessionId}/spot/command/response` | X | 큐 등록 결과(`{ok, command_id, status: "queued"}`) 또는 거부 사유 |
 | `orchestration/{sessionId}/spot/ack` | X | 이 세션이 보낸 명령의 SPOT 접수·완료 응답 릴레이 |
 | `orchestration/{sessionId}/spot/plan` | X | 시나리오 진행 상황 릴레이 (여러 스텝짜리 명령일 때) |
+
+---
+
+### 11. 태스크 선택지 선택 요청
+
+**Topic:** `orchestration/{sessionId}/task/option/select`
+
+**Payload**
+
+```json
+{
+  "task_id": "019670ab-1111-7222-8333-444455556666",
+  "option_id": "019670ab-aaaa-7bbb-8ccc-ddddeeeeffff"
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `task_id` | string | Y | 태스크 ID |
+| `option_id` | string | Y | 고른 선택지 ID (`task_options.id`) |
+
+> 선택지에 SPOT 작업(admin이 설정한 `task_options.spot_action`)이 있으면 선택 즉시
+> SPOT 명령을 큐잉·발행한다 — 선택 자체가 승인이며 별도 승인 절차는 없다.
+> `navigate_to`의 destination은 선택 시점에 서버가 동적으로 계산한다:
+> `spot_destination_mode='own_location'`이면 이 태스크의 장소, `'next_location'`이면
+> 이 세션의 다음 방문 장소(`user_locations` 기준)를 대상으로, 그 장소에 매핑된
+> waypoint label(`device_locations.spot_waypoint_label`, 백오피스 "SPOT 장소 관리")을
+> destination으로 사용한다. 매핑이 없으면 `rejected`로 응답한다.
+> 선택지에 SPOT 작업이 없으면 `{ok:true, status:"no_spot_job"}`으로 응답한다(에러 아님).
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{sessionId}/task/option/select/response` | X | `{ok, command_id, status, error}` — SPOT 명령 응답(10번 항목)과 동일 형태. SPOT과 무관한 선택지는 `status:"no_spot_job"` |
+
+SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명령 요청"과 동일하게
+`orchestration/{sessionId}/spot/ack`·`/plan`으로 릴레이된다.
 
 ---
 
