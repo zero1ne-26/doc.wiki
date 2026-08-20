@@ -6,7 +6,7 @@
 
 - 대상 구현: `zer01ne-future-car-server` 브랜치 `main-2026`
 - 배포: Mac Studio (Tailscale) · FastAPI + paho-mqtt
-- 최종 수정일: 2026-08-15
+- 최종 수정일: 2026-08-20
 
 ---
 
@@ -220,10 +220,25 @@ OC 가 방문자의 **모든** 장소(집/공원/마트/차 …)와 태스크를
 | `type` | string | `"state"` 고정 |
 | `step` | integer | 현재 스텝 (0~4) |
 | `phase` | string | `idle` \| `waiting` \| `driving` \| `arrived` \| `done` |
-| `next` | string \| 없음 | **태블릿 주 버튼 판단**: `advance` \| `exit`. 해당 없으면 필드 자체가 생략됨 |
+| `next` | string \| 없음 | **태블릿 주 버튼 판단.** 값은 **항상 하나**다(아래 표 참고). 해당 없으면 필드 자체가 생략됨 |
 | `prev_place` | string \| 없음 | dashboard 기준 차 **이전** 장소. 대기 화면이 "어디서 왔는지" 표시 |
 | `next_place` | string \| 없음 | dashboard 기준 차 **다음** 장소. 마지막 스텝에서 다음 공간으로 인계 |
 | `scene` · `stop` · `contexts` | — | `plan.stops` 를 안 쓰므로 **비어서 나갑니다**. 렌더에 쓰지 마세요 |
+
+**`next` 값은 상황마다 하나로 결정됩니다** — 여러 값이 동시에 오는 일은 없습니다.
+스텝은 0~4 고정이라 step4 에서 가능한 다음 동작은 `exit` 뿐입니다.
+
+| 상황 | `phase` | `next` |
+|---|---|---|
+| plan 수신 | `idle` | *(없음)* |
+| enter 직후 | `waiting` | `advance` |
+| step 1·2·3 렌더 완료 | `arrived` | `advance` |
+| **step 4 렌더 완료** | `arrived` | **`exit`** |
+| 재생 중(step 메시지) | `driving` | *(state 를 발행하지 않음)* |
+| exit 직후 | `done` | *(없음)* |
+
+> `NextAction` 계약에는 하위호환용으로 `start` 가 남아 있지만 **더는 내보내지 않습니다.**
+> 태블릿이 실제로 보게 되는 값은 `advance` 와 `exit` 둘뿐입니다.
 
 > 직렬화 시 `null` 필드는 **아예 빠집니다**(`exclude_none`). `next` 가 없으면 "다음 동작 없음"입니다.
 
@@ -278,7 +293,7 @@ Content-Type: application/json
 
 **MQTT 가 아니라 HTTP 인 이유**: request 토픽은 태블릿·OC 의 **명령** 채널이고, 이건 화면 자신의 **사실 보고**입니다. 브로커가 죽어도 도달해야 하고, 태블릿 요청과 섞이면 트래픽 해석이 어려워집니다.
 
-이 보고를 받으면 서버가 **`state · phase=arrived · next=advance|exit`** 를 MQTT 로 발행합니다. **태블릿이 "다음으로 넘어가도 된다"를 아는 지점이 바로 이것입니다.**
+이 보고를 받으면 서버가 **`state · phase=arrived`** 를 MQTT 로 발행합니다. `next` 에는 그 시점에 가능한 동작 **하나**만 실립니다 — step 1~3 이면 `advance`, **step 4 면 `exit`**(마지막 스텝이라 진행이 없음). **태블릿이 "다음으로 넘어가도 된다"를 아는 지점이 바로 이것입니다.**
 
 서버가 걸러내는 것(태블릿은 신경 쓸 필요 없음):
 
