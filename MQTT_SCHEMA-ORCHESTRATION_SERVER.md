@@ -20,6 +20,7 @@
    9. [태스크 리포트 조회 요청](#9-태스크-리포트-조회-요청)
    10. [SPOT 명령 요청](#10-spot-명령-요청)
    11. [태스크 선택지 선택 요청](#11-태스크-선택지-선택-요청)
+   12. [이벤트 선택지 선택 요청](#12-이벤트-선택지-선택-요청)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -58,7 +59,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-20 |
+| 최종 수정일 | 2026-08-21 |
 
 ---
 
@@ -79,6 +80,7 @@
 | `orchestration/{sessionId}/store/purchase` | C→S | 1 | - | 스토어 상품 구매 요청 |
 | `orchestration/{sessionId}/spot/command` | C→S | 1 | - | SPOT 명령 요청 |
 | `orchestration/{sessionId}/task/option/select` | C→S | 1 | - | 태스크 선택지 선택 요청 |
+| `orchestration/{sessionId}/event/option/select` | C→S | 1 | - | 이벤트 선택지 선택 요청 |
 
 ### SERVER → CLIENT
 
@@ -454,6 +456,48 @@
 | 토픽 | Retained | 설명 |
 |------|----------|------|
 | `orchestration/{sessionId}/task/option/select/response` | X | `{ok, command_id, status, error}` — SPOT 명령 응답(10번 항목)과 동일 형태. SPOT과 무관한 선택지는 `status:"no_spot_job"` |
+
+SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명령 요청"과 동일하게
+`orchestration/{sessionId}/spot/ack`·`/plan`으로 릴레이된다.
+
+---
+
+### 12. 이벤트 선택지 선택 요청
+
+**Topic:** `orchestration/{sessionId}/event/option/select`
+
+**Payload**
+
+```json
+{
+  "event_id": "019670ab-2222-7333-8444-555566667777",
+  "option_id": "019670ab-bbbb-7ccc-8ddd-eeeeffff0000"
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `event_id` | string | Y | 이벤트 ID |
+| `option_id` | string | Y | 고른 선택지 ID (`event_options.id`) |
+
+> "11. 태스크 선택지 선택 요청"과 동일한 방식으로 동작한다 — 선택지에 SPOT
+> 작업(admin이 설정한 `event_options.spot_action`)이 있으면 선택 즉시 SPOT 명령을
+> 큐잉·발행한다(선택 자체가 승인, 별도 승인 절차 없음). 다만 이벤트는 태스크와
+> 달리 고정된 장소가 없는 템플릿이라, `navigate_to`의 destination은 "이 세션에서
+> 이 이벤트가 실제 매핑된 장소"를 동적으로 역조회해 계산한다:
+> `spot_destination_mode='own_location'`이면 그 장소, `'next_location'`이면 이
+> 세션의 다음 방문 장소(`user_locations` 기준)를 대상으로, 그 장소에 매핑된
+> waypoint label(`device_locations.spot_waypoint_label`, 백오피스 "SPOT 장소 관리")을
+> destination으로 사용한다. 이 세션에서 해당 이벤트가 아직 어떤 장소에도 매핑되지
+> 않았다면(잘못된 `event_id` 등) `rejected`로 응답한다. waypoint 매핑이 없어도
+> 동일하게 `rejected`. 선택지에 SPOT 작업이 없으면 `{ok:true, status:"no_spot_job"}`으로
+> 응답한다(에러 아님).
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{sessionId}/event/option/select/response` | X | `{ok, command_id, status, error}` — SPOT 명령 응답(10번 항목)과 동일 형태. SPOT과 무관한 선택지는 `status:"no_spot_job"` |
 
 SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명령 요청"과 동일하게
 `orchestration/{sessionId}/spot/ack`·`/plan`으로 릴레이된다.
