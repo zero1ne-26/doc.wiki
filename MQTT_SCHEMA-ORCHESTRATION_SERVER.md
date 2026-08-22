@@ -1695,6 +1695,8 @@ pending / in_progress → skip
 |------|------|------|
 | `type` | string | 항상 `"plan"` |
 | `plan.persona.id` | string | 페르소나 UUID v7 |
+| `plan.stops[].stop_id` | string | **경유지 고유 ID** — `future_vehicle_stops.id` (UUID v7). 백오피스 미래차 플랜의 경유지와 1:1, 역방향 보고(도착/완료 등)에 이 값을 쓰면 된다 |
+| `plan.stops[].step` | integer | 플랜 내 순서 (1, 2, 3, 4 …) |
 | `plan.stops[].kind` | string | `waypoint` \| `charging` \| `destination` |
 | `plan.stops[].fixed` | boolean | true이면 순서 고정 (충전소 등) |
 | `plan.stops[].contexts[].context_id` | string | 컨텍스트 참조 ID (c1, c2...) |

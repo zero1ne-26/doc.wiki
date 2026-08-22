@@ -97,17 +97,32 @@ OC 가 `plan` 을 `retain=true` 로 발행합니다. 그러면 **미래차 서�
 {
   "type": "plan",
   "plan": {
-    "persona": { "id": 12, "name": "지호", "summary": "야근 잦은 개발자" },
-    "stops": []
+    "persona": { "id": "019670ab-aaaa-7bbb-c001-dd1122334455", "title": "지호", "summary": "야근 잦은 개발자" },
+    "stops": [
+      {
+        "stop_id": "019670ab-5555-7666-b001-000000000001",
+        "step": 1,
+        "kind": "waypoint",
+        "place": "회사",
+        "fixed": false,
+        "contexts": [ { "context_id": "c1", "kind": "meeting_doc", "title": "…", "payload": {} } ]
+      }
+    ]
   }
 }
 ```
+
+> 2026-08-22: `plan.stops[]`에 **`stop_id`**(백오피스 경유지 UUID v7, `future_vehicle_stops.id`)와 `step`이
+> 추가됐다. 미래차가 현재 `stops`를 쓰지 않더라도, 경유지를 식별해 보고할 일이 생기면 이 `stop_id`를
+> 그대로 쓰면 된다. 플랜에 경유지가 없으면 여전히 빈 배열.
 
 | 필드 | 타입 | 필수 | 미래차가 쓰는가 |
 |---|---|---|---|
 | `type` | string | Y | — |
 | `plan.persona` | object | Y | ✅ **생성 입력.** 구조는 자유(dict 통째로 LLM 에 전달) |
 | `plan.stops[]` | array | Y (빈 배열 허용) | ❌ **쓰지 않음.** 계약 호환을 위해 필드는 유지 |
+| `plan.stops[].stop_id` | string | Y | 경유지 고유 ID (UUID v7). 식별이 필요해지면 이 값 사용 |
+| `plan.stops[].step` | integer | Y | 플랜 내 순서 |
 
 - **스텝 수는 `stops` 와 무관하게 항상 4개**입니다. 전시 정책상 고정입니다.
 - 여정 소재(장소·태스크)는 `stops` 가 아니라 **dashboard 토픽**에서 옵니다(4장).
