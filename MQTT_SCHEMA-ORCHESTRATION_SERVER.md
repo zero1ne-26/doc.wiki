@@ -903,8 +903,31 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 ### 8. 이벤트 팝업
 
 **Topic:** `orchestration/{sessionId}/event`
-> 어드민이 `POST /admin/events/:id/publish`로 수동 발행하거나, 세션 생성(`create-persona`) 시
-> 서버가 LLM으로 이벤트 1개를 자동 선택해 발행한다 (돌발/일반 구분 없이 활성 이벤트 전체가 후보).
+> 어드민이 `POST /admin/events/:id/publish`로 수동 발행하거나, 서버가 아래 규칙으로 자동 발행한다.
+
+**자동 발행 — 매핑과 시점 판단**
+
+1. **매핑 (세션 생성 시, 발행 X):** `user_locations`의 STEP2(visit_order=2)에 일반(normal)
+   이벤트 1건, STEP3(visit_order=3)에 돌발(sudden) 이벤트 1건을 LLM이 선택해 `event_id`에
+   저장한다. STEP1·STEP4(집)에는 이벤트가 없다. (`app_settings.event_selection_prompt`)
+2. **발행 시점 (LLM 판단):** 아래 트리거가 올 때마다 사용자의 **현재 장소**에 매핑된
+   미발행 이벤트가 있으면 LLM에게 "지금 띄울지"를 묻는다.
+   - 장소 도착 (`vision/position/person` → 장소가 바뀐 순간)
+   - 태스크 상태 변경 (`task/start`, `task/complete`, `task/skip`)
+
+   LLM 입력: 페르소나, 사용자 관찰 정보, 이벤트(제목·종류·설명), 현재 장소·방문 순서·도착 후
+   경과 분, 이 장소 태스크 목록과 각 상태, 지금까지 보류 횟수. 출력:
+   `{"publish": bool, "reason": "..."}` (`app_settings.event_timing_prompt`, 비우면 서버 기본
+   프롬프트 — 돌발은 태스크 몰입 중에, 일반은 태스크 하나를 끝낸 직후에 띄우도록 유도).
+   - `publish=true` → 발행 + `event_published_at` 기록 (이후 재판단 없음)
+   - `publish=false` → `event_deferral_count`+1, 다음 트리거에서 재판단
+   - 보류가 `app_settings.event_timing_max_deferrals`(기본 3)에 도달하면 LLM을 묻지 않고
+     **다음 트리거에서 강제 발행**
+   - LLM 오류 시: 도착 트리거면 발행(예전 동작), 태스크 트리거면 보류
+   - `app_settings.event_timing_llm_enabled=0`이면 LLM 없이 **도착 즉시 발행**
+   - 마지막 판단은 `user_locations.event_last_decision`(JSON `{trigger, publish, reason, forced, at}`)에 남는다
+3. 사용자가 이벤트를 못 받은 채 다음 장소로 이동하면 이전 장소 이벤트는 그대로 미발행으로
+   남는다 (현재 장소 기준으로만 판단).
 
 **Payload (choice 타입, 선택지별 프리미엄 상품 + 디바이스 매핑 있음)**
 
