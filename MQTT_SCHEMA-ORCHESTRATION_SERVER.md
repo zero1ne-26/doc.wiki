@@ -41,6 +41,7 @@
    17. [사용자 메타 프롬프트 목록 스냅샷](#17-사용자-메타-프롬프트-목록-스냅샷)
    18. [SPOT 명령 응답/릴레이](#18-spot-명령-응답릴레이)
    19. [SPOT 로봇 전역 상태](#19-spot-로봇-전역-상태)
+   20. [SPOT 현재 위치 (Vision 연동)](#20-spot-현재-위치-vision-연동)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -109,6 +110,7 @@
 | `orchestration/spot/{robotId}/waypoints` | S→C | 1 | O | SPOT 이동 가능 지점 목록 릴레이 |
 | `orchestration/spot/{robotId}/scenarios` | S→C | 1 | O | SPOT 실행 가능 시나리오 목록 릴레이 |
 | `orchestration/spot/{robotId}/estop` | S→C | 2 | O | SPOT 비상정지 발생·해제 릴레이 |
+| `orchestration/{sessionId}/spot/position` | S→C | 1 | O | SPOT 로봇 현재 위치 (Vision `vision/position/spot` zone_id를 매핑한 장소) |
 
 ---
 
@@ -1350,6 +1352,47 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 ---
 
+### 20. SPOT 현재 위치 (Vision 연동)
+
+**Topic:** `orchestration/{sessionId}/spot/position`
+> Retained. Vision(카메라 트래킹) 서비스가 발행하는 `vision/position/spot`을 서버가
+> 수신해, `zone_id`를 백오피스에서 매핑해 둔 장소(`locations.zone_id`)로 변환한 뒤
+> 세션 전용 토픽으로 재발행한다. [현재 위치 (Vision 연동)](#16-현재-위치-vision-연동)의
+> SPOT 버전이며, 세션 주체(사람) 위치와 별개 토픽이다.
+
+**Payload**
+
+```json
+{
+  "timestamp": "2026-08-03T13:36:23.123Z",
+  "x": 100.0,
+  "y": 100.0,
+  "location": {
+    "id": "019670ab-0001-7001-c001-000100010001",
+    "name": "집"
+  }
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `timestamp` | string | UTC ISO8601 — Vision이 보낸 Unix epoch 초를 변환 |
+| `x` | number | 월드 좌표 X (cm) |
+| `y` | number | 월드 좌표 Y (cm) |
+| `location` | object \| 생략 | `zone_id`에 매핑된 장소 — 매핑된 장소가 없으면 필드 자체가 생략됨 (`zone_id`는 응답에 포함되지 않음) |
+| `location.id` | string | 장소 ID (UUID v7) |
+| `location.name` | string | 장소명 |
+
+**사람 위치(§16)와의 차이:**
+
+- `zone_id → 장소` 매핑 규칙은 §16과 동일하다(세션에 배정된 `user_locations` 후보 우선,
+  없으면 전역 `locations.zone_id` 매핑으로 폴백).
+- 다만 SPOT 위치는 **사용자 상태를 바꾸지 않는다** — `user_location_history` 기록,
+  도착 시 돌발 이벤트 발행, `location.cctv`/`location.content` 선택은 모두 하지 않고
+  장소 `id`/`name`만 붙여 그대로 내려준다.
+
+---
+
 ## 관련 REST API
 
 ### 1. 음성 파일 업로드
@@ -1658,6 +1701,7 @@ pending / in_progress → skip
 | Topic | 방향 | QoS | 설명 |
 |-------|------|-----|------|
 | `vision/position/person` | Vision→S | 0 | 방문객(세션 주체)의 실시간 좌표 |
+| `vision/position/spot` | Vision→S | 0 | SPOT 로봇의 실시간 좌표 (payload는 `vision/position/person`과 동일) |
 | `vision/emotion/person` | Vision→S | 0 | 방문객(세션 주체)의 표정 인식 결과 — 약 0.5초 간격 |
 
 **Payload** (Vision 발행)
@@ -1680,7 +1724,9 @@ pending / in_progress → skip
 | `y` | number | Y | 월드 좌표 Y (cm) |
 | `zone_id` | string | Y | 현재 위치한 zone (`vehicle`/`park`/`home`/`mart`/`cafe`) |
 
-`vision/position/spot`(로봇 "Spot" 위치)은 아직 미구현.
+`vision/position/spot`(SPOT 로봇 위치)도 같은 payload 형태로 수신하며,
+`orchestration/{sessionId}/spot/position`으로 재발행한다
+([SPOT 현재 위치](#20-spot-현재-위치-vision-연동) 참고).
 
 **Payload** (`vision/emotion/person`, Vision 발행)
 
@@ -1717,6 +1763,7 @@ pending / in_progress → skip
 | Topic | 방향 | QoS | Retained | 설명 |
 |-------|------|-----|----------|------|
 | `orchestration/{sessionId}/position` | S→C | 1 | O | 현재 위치 (Vision zone_id를 매핑한 장소) |
+| `orchestration/{sessionId}/spot/position` | S→C | 1 | O | SPOT 로봇 현재 위치 (`vision/position/spot` 재발행, 장소 `id`/`name`만 포함 — [§20](#20-spot-현재-위치-vision-연동)) |
 
 **Payload**
 
@@ -1761,5 +1808,6 @@ pending / in_progress → skip
   직접 지정하는 방식으로 해결 (`locations.zone_id`, 미지정 zone/장소 허용,
   여러 장소가 같은 zone_id 공유 가능 — 매핑 시 활성 장소 중 display_order가
   가장 앞선 하나로 결정)
-- [ ] **`vision/position/spot`(로봇) 구독·활용 방안 확정** — 사람 위치와 동일하게
-  재발행할지, 다른 용도로 쓸지 미결
+- [x] ~~`vision/position/spot`(로봇) 구독·활용 방안 확정~~ — 사람 위치와 동일하게
+  zone_id를 장소로 매핑해 `orchestration/{sessionId}/spot/position`으로 재발행
+  (사용자 이력·이벤트 부수효과 없음)

@@ -189,6 +189,12 @@ Spot의 위치를 발행합니다.
 | `y` | number | Y | 월드 좌표 Y (cm)|
 | `zone_id` | string | Y | 현재 위치한 zone|
 
+#### **서버 처리**
+
+- 서버는 이 토픽을 구독해 `zone_id`를 백오피스 장소(`locations.zone_id`)로 매핑한 뒤
+  `orchestration/{sessionId}/spot/position`(retained)으로 재발행한다. 자세한 내용은
+  [MQTT_SCHEMA-ORCHESTRATION_SERVER §20](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-ORCHESTRATION_SERVER#20-spot-현재-위치-vision-연동) 참고.
+
 
 ## **좌표계**
 
