@@ -1391,6 +1391,10 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
   도착 시 돌발 이벤트 발행, `location.cctv`/`location.content` 선택은 모두 하지 않고
   장소 `id`/`name`만 붙여 그대로 내려준다.
 
+> **백오피스 테스트 발행:** SPOT 관리 → 테스트 화면의 "SPOT 위치 테스트" 카드에서
+> zone/x/y를 임의로 지정해 `POST /admin/users/:id/spot-position/test`로 이 재발행
+> 로직을 그대로 태울 수 있다 (Vision 실제 발행 없이 테스트용).
+
 ---
 
 ## 관련 REST API
