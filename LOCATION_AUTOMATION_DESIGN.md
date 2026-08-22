@@ -6,7 +6,8 @@
 > (`/admin/{tasks|events|locations}/:id/automations`, `/admin/automations[/runs|/:id/fire]`) ·
 > 백오피스(태스크/이벤트/장소 상세 편집기, 로봇 연동 → 규칙 목록·실행 로그).
 > **미구현:** §4.4 `automation/fired` 토픽(FE 수요 미확인), §6-5 세션 종료 시 대기 액션 취소,
-> `leave`/`dwell` 트리거. 로봇팔·반려로봇은 스키마 확정 전까지 `params.topic` + payload JSON 자유 입력.
+> `leave`/`dwell` 트리거, §6-1 수동>자동 우선순위. 로봇팔·반려로봇은 스키마 확정 전까지 `params.topic` + payload JSON 자유 입력.
+> **2026-08-22 추가:** §4.3 디바이스 명령 큐(SQS FIFO, 완료 대기·타임아웃·액션 체인) 구현.
 >
 > 사용자가 특정 장소에 도착한 것을 Vision 위치 정보로 감지했을 때, **그 사용자에게 그 장소에
 > 배정된 태스크/이벤트**와 **보유 아이템**에 따라 SPOT · 로봇팔 · 반려로봇 · Hub 등에
@@ -183,10 +184,30 @@ vision/position/person 수신
 - 세션에 배정된 장소(`user_locations`)에 매핑된 `devices`(해당 `type`, `is_active=1`) 중 첫 번째.
 - 없으면 액션을 `skipped: no device`로 로그에 남기고 **다음 액션은 계속 진행**한다 (한 디바이스 부재가 전체 규칙을 막지 않도록).
 
-### 4.3 SPOT 큐와의 관계
+### 4.3 디바이스 명령 큐 (SQS FIFO) — 2026-08-22 구현
 
-- 자동화에서 나가는 SPOT 명령도 `SpotQueue`를 타므로 수동 명령(태블릿 `spot/command`, 선택지 `spot_action`)과 직렬화된다.
-- 우선순위 정책은 §6 참고.
+모든 디바이스 명령(SPOT·로봇팔·반려로봇·Hub, 자동화/태블릿/선택지 출처 불문)은
+`internal/mqttx/device_queue.go`의 **디바이스 명령 큐**를 거친다. 백엔드는
+`internal/devicequeue/` — `SQS_ENDPOINT`가 있으면 ministack **SQS FIFO**(`device-commands.fifo`
++ `-dlq.fifo`), 없으면 프로세스 내 메모리 큐(같은 계약).
+
+```
+Enqueue(job)  → SQS FIFO (MessageGroupId = 디바이스 키: spot:{robotId} | hub | robot_arm:{topic} | companion:{topic})
+consumer      → Receive → delay_ms 대기 → MQTT 발행 → 완료 신호 대기(timeout_ms) → DeleteMessage → job.next 적재
+```
+
+- **디바이스 단위 직렬화**: 같은 그룹은 앞 잡을 Delete하기 전까지 다음 잡이 나오지 않는다.
+  세션이 달라도 같은 SPOT이면 순서대로. (SQS는 한 Receive 배치 안에서 같은 그룹을 여러 개
+  내줄 수 있어 소비자도 그룹별 락으로 한 번 더 직렬화한다.)
+- **규칙 안 액션 체인**: 첫 액션만 큐에 넣고 `job.next`로 다음 액션을 실어, 앞 액션 완료 후
+  소비자가 다음을 적재한다 → 디바이스가 달라도 액션은 순차. `delay_ms` = "앞 액션 완료 후 대기".
+- **완료 신호**: SPOT `robot/{id}/ack` 종결 status · Hub `physicalai/hub/response.result` ·
+  로봇팔/반려로봇은 스키마 확정 전까지 `params.duration_ms`(기본 3초) 경과를 완료로 간주.
+- **타임아웃**: `arrival_automation_actions.timeout_ms`(기본 30초). 넘기면 `timeout`으로 기록하고
+  다음으로 진행. 가시성 타임아웃을 delay+timeout+여유로 늘려 재전달을 막고, 소비자가 두 번 죽으면 DLQ.
+- 액션 상태: `queued → dispatched → completed | timeout | failed` (+ `device_status`에 ack 원문)이
+  `automation_runs.action_results_json`에 갱신되고 백오피스 실행 로그·ministack 화면에서 보인다.
+- 우선순위(수동 > 자동)는 미구현 — 모두 같은 FIFO.
 
 ### 4.4 MQTT 토픽 (신규)
 
