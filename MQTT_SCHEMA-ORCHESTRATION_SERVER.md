@@ -1665,14 +1665,16 @@ pending / in_progress → skip
     },
     "stops": [
       {
+        "id": "019670ab-5555-7666-b001-000000000001",
         "kind": "waypoint",
         "place": "회사",
         "contexts": [
           { "context_id": "c1", "kind": "meeting_doc", "title": "오전 회의록", "payload": {} }
         ]
       },
-      { "kind": "charging", "place": "충전소", "fixed": true, "contexts": [] },
+      { "id": "019670ab-5555-7666-b001-000000000002", "kind": "charging", "place": "충전소", "contexts": [] },
       {
+        "id": "019670ab-5555-7666-b001-000000000003",
         "kind": "waypoint",
         "place": "마트",
         "contexts": [
@@ -1695,10 +1697,9 @@ pending / in_progress → skip
 |------|------|------|
 | `type` | string | 항상 `"plan"` |
 | `plan.persona.id` | string | 페르소나 UUID v7 |
-| `plan.stops[].stop_id` | string | **경유지 고유 ID** — `future_vehicle_stops.id` (UUID v7). 백오피스 미래차 플랜의 경유지와 1:1, 역방향 보고(도착/완료 등)에 이 값을 쓰면 된다 |
-| `plan.stops[].step` | integer | 플랜 내 순서 (1, 2, 3, 4 …) |
+| `plan.stops[].id` | string | **경유지 고유 ID** — `future_vehicle_stops.id` (UUID v7). 백오피스 미래차 플랜의 경유지와 1:1, 역방향 보고(도착/완료 등)에 이 값을 쓰면 된다 |
 | `plan.stops[].kind` | string | `waypoint` \| `charging` \| `destination` |
-| `plan.stops[].fixed` | boolean | true이면 순서 고정 (충전소 등) |
+| `plan.stops[].place` | string | 장소명 (회사, 충전소, 집 등). 배열 순서가 곧 경유 순서 |
 | `plan.stops[].contexts[].context_id` | string | 컨텍스트 참조 ID (c1, c2...) |
 | `plan.stops[].contexts[].kind` | string | `meeting_doc` \| `grocery` \| `schedule` \| ... |
 
