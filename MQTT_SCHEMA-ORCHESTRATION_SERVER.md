@@ -668,10 +668,12 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > - 페르소나 이름·summary
 > - `users.description` — CCTV 등 외부 시스템이 기록한 사용자 관찰 정보
 > - 동일 device + persona 페어의 이전 세션 태스크 완료 이력 (미완료 태스크 우선)
-> - **세션 생성 시 먼저 선택된 이벤트의 `description_llm`** — 장소별 태스크 선택보다
->   앞서 [이벤트 팝업](#8-이벤트-팝업)에서 이벤트 1개를 자동 선택하고, 그
->   description_llm을 태스크 선택 프롬프트의 `{{event_note}}`로 전달해 이벤트와
->   연관된 태스크가 뽑히도록 한다.
+> - **세션 생성 시 장소에 매핑된 이벤트의 `description_llm`** — 장소별 태스크 선택보다
+>   앞서 `user_locations`에 이벤트를 매핑한다. **STEP2(visit_order=2)에는 일반(normal)
+>   이벤트 1건, STEP3(visit_order=3)에는 돌발(sudden) 이벤트 1건**만 매핑하고
+>   STEP1·STEP4(집)에는 매핑하지 않는다. STEP2 일반 이벤트의 description_llm을
+>   태스크 선택 프롬프트의 `{{event_note}}`로 전달해 이벤트와 연관된 태스크가 뽑히도록
+>   한다. 실제 팝업 발행은 사용자가 그 장소에 도착했을 때([이벤트 팝업](#8-이벤트-팝업)).
 >
 > LLM 실패 시 미완료 우선 → `display_order` 순 rule-based로 fallback.
 
@@ -1527,13 +1529,14 @@ Content-Type: multipart/form-data
 ── 로그인 직후 서버가 자동 발행 ────────────────────────────────────────────
 6.  수신: orchestration/{sessionId}/point
           → 초기 포인트 지급 (app_settings: initial_point_balance, 기본 1,000pt)
-7.  수신: orchestration/{sessionId}/event
-          → 활성 이벤트가 있을 때만 — LLM이 세션에 어울리는 이벤트 1개를 자동
-            선택해 팝업 발행 (app_settings: event_selection_prompt).
-            돌발/일반 구분 없이 활성 이벤트 중, create-persona 요청의 디바이스에
-            매핑된 이벤트(events.device_id) + 미지정(전역) 이벤트가 후보이며
-            (다른 디바이스에 매핑된 이벤트는 후보에서 제외), 선택된 이벤트의
-            description_llm은 아래 dashboard 태스크 선택 시 {{event_note}} 컨텍스트로 사용됨
+7.  (내부) 장소별 이벤트 매핑 — 세션 생성 시 발행은 하지 않음
+          → STEP2(visit_order=2)에 일반(normal) 1건, STEP3(visit_order=3)에 돌발(sudden)
+            1건만 LLM이 선택해 user_locations.event_id에 매핑 (STEP1·4는 없음,
+            app_settings: event_selection_prompt). 후보는 create-persona 요청의
+            디바이스에 매핑된 이벤트(events.device_id) + 미지정(전역) 이벤트.
+            STEP2 이벤트의 description_llm은 아래 dashboard 태스크 선택 시
+            {{event_note}} 컨텍스트로 사용됨. 팝업(orchestration/{sessionId}/event)은
+            사용자가 해당 장소에 실제 도착했을 때 발행
 8.  수신: orchestration/{sessionId}/me
           → 사용자 정보 (retained)
 9. 수신: orchestration/{sessionId}/dashboard
