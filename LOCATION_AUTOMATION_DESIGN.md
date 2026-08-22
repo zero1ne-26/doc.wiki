@@ -2,9 +2,10 @@
 
 > 작성일: 2026-08-22 · 상태: **초안 (논의용)**
 >
-> 사용자가 특정 장소에 도착한 것을 Vision 위치 정보로 감지했을 때, SPOT · 로봇팔 ·
-> 반려로봇 · Hub 등에 **어드민이 미리 정의한 명령을 자동으로 내리는** 기능의
-> 데이터 모델 · 서버 실행 흐름 · 백오피스 화면 구조 제안.
+> 사용자가 특정 장소에 도착한 것을 Vision 위치 정보로 감지했을 때, **그 사용자에게 그 장소에
+> 배정된 태스크/이벤트**와 **보유 아이템**에 따라 SPOT · 로봇팔 · 반려로봇 · Hub 등에
+> 어드민이 미리 정의한 명령을 자동으로 내리는 기능의 데이터 모델 · 서버 실행 흐름 ·
+> 백오피스 화면 구조 제안.
 
 ## 목차
 
@@ -27,13 +28,29 @@
 - 현재 "장소 도착 시 자동으로 일어나는 일"은 **돌발 이벤트 발행 1가지**뿐이다.
 - 목표: 도착 시 **여러 디바이스(SPOT, 로봇팔, 반려로봇, Hub)에 명령을 순서대로 자동 발행**하고,
   그 규칙을 어드민이 백오피스에서 정의·확인·테스트할 수 있게 한다.
+- 핵심 전제: **"무엇을 자동 수행할지"는 장소 자체가 아니라 (사용자, 장소, 태스크 or 이벤트) 매핑이
+  결정한다.** 같은 "집"이라도 세션마다 배정된 태스크·이벤트가 다르고(`user_tasks`,
+  `user_locations.event_id`), 거기에 보유 아이템 유무가 더해져 수행 여부가 갈린다.
+
+### 1.1 판정 입력 요약
+
+```
+도착(세션 S, 장소 L)
+  ├─ S에게 L에 배정된 태스크   : user_tasks ⋈ tasks(location_id = L)   — 0..N개
+  ├─ S에게 L에 배정된 이벤트   : user_locations(S, L).event_id          — 0..1개
+  ├─ (보조) L 자체 규칙        : 태스크·이벤트와 무관하게 장소에 오면 항상
+  └─ S의 보유 아이템           : store_purchases(S)  (= orchestration/{S}/store/owned)
+        ↓
+  위 태스크/이벤트/장소에 붙은 자동화 규칙 중 조건(아이템 등)을 만족하는 것만 발화
+```
 
 ## 2. 현재 있는 것 (재활용)
 
 | 조각 | 위치 | 재활용 포인트 |
 |---|---|---|
 | **도착 감지** | `internal/mqttx/vision.go` `recordLocationChange()` → `maybePublishArrivalEvent()` | Vision의 연속 좌표를 "장소가 바뀐 순간 1회"로 이미 디바운스. 자동화 훅 포인트는 여기 한 곳 |
-| **SPOT 명령 정의 UI** | `task_options` / `event_options`의 `spot_action`, `spot_destination_mode`, `spot_params` + `backoffice/.../components/SpotOptionFields.tsx`, `spotOptions.ts` | "선택지를 고르면 SPOT 명령"이 이미 구현됨. 트리거만 "선택 → 도착"으로 바꾸면 같은 모델 |
+| **사용자 ↔ 장소 ↔ 태스크/이벤트 매핑** | `user_locations`(visit_order, `event_id`, `event_published_at`), `user_tasks`(task_id, status) + `tasks.location_id` | 세션 생성 시 이미 확정되는 매핑. 도착 시 "이 세션이 이 장소에서 할 태스크/이벤트"를 바로 조회 가능 |
+| **SPOT 명령 정의 UI** | `task_options` / `event_options`의 `spot_action`, `spot_destination_mode`, `spot_params` + `backoffice/.../components/SpotOptionFields.tsx`, `spotOptions.ts` | "선택지를 고르면 SPOT 명령"이 이미 구현됨. 트리거만 "선택 → 도착"으로 바꾸면 같은 모델. **태스크·이벤트 상세 화면에 이미 SPOT 연동 UI가 있으므로 도착 자동화도 같은 화면에 붙인다** |
 | **SPOT 디스패치** | `internal/mqttx/spot.go` `DispatchSpotCommand()`, `SpotQueue` | 세션 → 배정 장소 → `devices.type='spot'` resolve + 큐잉 + ack/plan 릴레이 전부 재사용 |
 | **디바이스 ↔ 장소 배정** | `devices` + 장소 배정, `SpotManagement`(waypoint label 매핑) | 로봇팔·반려로봇도 같은 방식으로 `devices.type`만 추가하면 resolve 가능 |
 | **Hub 명령 포맷** | [`MQTT_SCHEMA-HUB`](MQTT_SCHEMA-HUB) `physicalai/hub/request` `{session_id, scenario_id, command, target, payload, timestamp}` | 범용 포맷이 이미 확정 |
@@ -46,12 +63,14 @@
 
 ## 3. 데이터 모델
 
-### 3.1 `location_automations` — 장소별 규칙
+### 3.1 `arrival_automations` — 규칙 (주인은 태스크 / 이벤트 / 장소)
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | TEXT PK | UUID v7 |
-| `location_id` | TEXT FK → locations | 규칙이 붙는 장소 |
+| `owner_type` | TEXT | `task` · `event` · `location` — 규칙이 붙는 대상 종류 |
+| `owner_id` | TEXT | `tasks.id` / `events.id` / `locations.id` |
+| `task_status_filter` | TEXT | `owner_type='task'`일 때: `pending`(기본, 아직 안 한 태스크만) · `any` |
 | `name` | TEXT | 어드민 표시용 이름 (예: "집 도착 — 반려로봇 인사 + SPOT 추종") |
 | `trigger` | TEXT | `arrive` (1차 구현) · `leave` · `dwell` (향후) |
 | `dwell_seconds` | INTEGER | `trigger='dwell'`일 때 체류 기준 초 |
@@ -59,15 +78,19 @@
 | `fire_policy` | TEXT | `once_per_session` (기본) · `every_arrival` |
 | `cooldown_seconds` | INTEGER | `every_arrival`일 때 재발화 최소 간격 (기본 30) |
 | `is_active` | INTEGER | 0/1 |
-| `display_order` | INTEGER | 같은 장소 내 표시 순서 |
+| `display_order` | INTEGER | 같은 owner 내 표시 순서 |
 | `created_at`, `updated_at` | TIMESTAMP | |
 
-### 3.2 `location_automation_actions` — 규칙 1개 → 순서 있는 액션 N개
+> 장소는 `owner_type`으로 유도된다 — `task` → `tasks.location_id`, `event` → 그 세션의
+> `user_locations.event_id`가 가리키는 장소, `location` → 자기 자신. 규칙 테이블에 `location_id`를
+> 중복 저장하지 않는다 (태스크가 다른 장소로 옮겨져도 규칙이 따라가도록).
+
+### 3.2 `arrival_automation_actions` — 규칙 1개 → 순서 있는 액션 N개
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | TEXT PK | |
-| `automation_id` | TEXT FK → location_automations (ON DELETE CASCADE) | |
+| `automation_id` | TEXT FK → arrival_automations (ON DELETE CASCADE) | |
 | `device_type` | TEXT | `spot` · `robot_arm` · `companion` · `hub` |
 | `action` | TEXT | SPOT: `navigate_to`/`run_scenario`/`follow`/`return_home`/`stop` (기존 `SPOT_ACTIONS`). Hub: `command` 값. 로봇팔/반려로봇: 자유 문자열 |
 | `params_json` | TEXT(JSON) | SPOT: 기존 `spot_params`와 동일 구조 (`destination`은 실행 시 동적 계산). Hub: `{target, scenario_id, payload}`. 로봇팔/반려로봇: `{topic, payload}` |
@@ -82,18 +105,25 @@
 | `automation_id` | TEXT FK | |
 | `user_id` | TEXT | 세션 ID (`users.id`) |
 | `location_id` | TEXT | 발화 장소 |
+| `matched_owner_type`, `matched_owner_id` | TEXT | 어떤 태스크/이벤트 매핑 때문에 발화(또는 스킵)됐는지 |
 | `fired_at` | TIMESTAMP | Vision 메시지 timestamp 기준 |
 | `status` | TEXT | `fired` · `skipped` · `partial` · `failed` |
-| `skip_reason` | TEXT | `condition_unmet` · `missing_item` · `already_fired` · `cooldown` · `inactive` |
+| `skip_reason` | TEXT | `condition_unmet` · `missing_item` · `task_completed` · `already_fired` · `cooldown` · `inactive` · `no_device` |
 | `action_results_json` | TEXT(JSON) | `[{device_type, action, status, command_id, error, dispatched_at}]` — ack 릴레이 수신 시 갱신 |
 
 ### 3.4 ER 요약
 
 ```mermaid
 erDiagram
-  locations ||--o{ location_automations : has
-  location_automations ||--o{ location_automation_actions : contains
-  location_automations ||--o{ automation_runs : fired
+  tasks ||--o{ arrival_automations : "owner_type=task"
+  events ||--o{ arrival_automations : "owner_type=event"
+  locations ||--o{ arrival_automations : "owner_type=location"
+  users ||--o{ user_tasks : assigned
+  users ||--o{ user_locations : assigned
+  user_locations }o--o| events : event_id
+  tasks }o--|| locations : location_id
+  arrival_automations ||--o{ arrival_automation_actions : contains
+  arrival_automations ||--o{ automation_runs : fired
   users ||--o{ automation_runs : session
   devices }o--o{ locations : assigned
 ```
@@ -106,8 +136,13 @@ vision/position/person 수신
        └─ resolveSessionLocationForZone()           (기존)
             └─ recordLocationChange() == true       (기존: 장소가 바뀐 순간만 true)
                  ├─ maybePublishArrivalEvent()      (기존: 돌발 이벤트)
-                 └─ runLocationAutomations(session, loc, ts)   ← 신규
-                      1. 해당 장소의 활성 규칙을 display_order로 로드
+                 └─ runArrivalAutomations(session, loc, ts)   ← 신규
+                      1. 이 세션·장소의 매핑을 수집
+                           tasks  : user_tasks ⋈ tasks WHERE tasks.location_id = loc (status 필터 적용)
+                           event  : user_locations(user, loc).event_id
+                           location: loc 자체
+                         → (owner_type, owner_id) 목록으로 arrival_automations 활성 규칙 로드
+                           (정렬: location 규칙 → event 규칙 → task 규칙(visit/display 순))
                       2. 규칙별 조건 평가 (has_children / first_visit_only / persona / 보유 아이템)
                            보유 아이템: 세션의 구매 내역(store_purchases)에 required_product_ids가
                            전부(all) 또는 하나라도(any) 있어야 발화. 없으면 skipped: missing_item
@@ -118,6 +153,14 @@ vision/position/person 수신
                            robot_arm / companion → params_json.topic 으로 payload publish (스키마 확정 전 임시)
                       5. automation_runs 기록 (skipped 포함), ack/response 릴레이 수신 시 결과 갱신
 ```
+
+### 4.0 매핑 기반 선택 예시
+
+| 세션 | 장소 "집"에 배정된 것 | 보유 아이템 | 발화되는 규칙 |
+|---|---|---|---|
+| 지호 | 태스크 "조명 켜기" + 이벤트 "택배 도착" | 없음 | 이벤트 "택배 도착"의 규칙(로봇팔 전달)은 아이템 필요 → `missing_item` 스킵. 태스크 규칙(반려로봇 인사)만 발화 |
+| 수아 | 태스크 "조명 켜기" | 간식 세트 | 태스크 규칙 발화. 이벤트가 배정 안 됐으므로 이벤트 규칙은 후보에도 안 들어감 |
+| 민준 | 태스크 "조명 켜기"(이미 완료) | 간식 세트 | `task_status_filter=pending`이면 후보 제외 → 아무것도 발화 안 함 (장소 규칙이 있으면 그것만) |
 
 ### 4.1 보유 아이템 조건 평가
 
@@ -149,10 +192,18 @@ vision/position/person 수신
 
 ```
 사이드바
+├─ 태스크 관리 → 태스크 상세 (/tasks/:id)
+│       ├─ 기본 정보 / 선택지(옵션별 SPOT 연동)    (기존)
+│       └─ [NEW] 도착 자동화 섹션                  ← 규칙의 "주 편집 화면" ①
+├─ 이벤트 관리 → 이벤트 상세 (/events/:id)
+│       ├─ 기본 정보 / 선택지(옵션별 SPOT 연동)    (기존)
+│       └─ [NEW] 도착 자동화 섹션                  ← 규칙의 "주 편집 화면" ②
 ├─ 장소 관리
 │   └─ 장소 상세 (/locations/:id)
 │       ├─ 기본 정보 / 태스크 / 콘텐츠           (기존)
-│       └─ [NEW] 도착 자동화 탭                    ← 규칙의 "주 편집 화면"
+│       └─ [NEW] 도착 자동화 탭
+│             ├─ 장소 자체 규칙 (owner_type=location) 편집
+│             └─ 이 장소의 태스크·이벤트에 붙은 규칙 **읽기 전용 집계** (클릭 → 해당 상세로)
 │
 └─ 로봇 연동   ← 기존 "SPOT 관리" 네비 트리를 이름 바꿔 확장
     ├─ SPOT 장소 관리 (/spot-management)          (기존, waypoint 매핑)
@@ -161,18 +212,20 @@ vision/position/person 수신
     └─ 테스트 (/spot-test)                         (기존 + SPOT 위치 테스트)
 ```
 
-**왜 장소 상세를 주 편집 화면으로 두나** — 어드민의 사고 흐름이 "집에 도착하면 →
-반려로봇 인사 + SPOT 따라오기"처럼 **장소 중심**이고, 태스크·콘텐츠·돌발 이벤트도 이미
-장소 상세에 모여 있어 "이 장소에 오면 무슨 일이 일어나는가"가 한 화면에서 보인다.
-전체 목록은 "로봇팔이 어디어디서 움직이지?"를 역조회하는 보조 뷰.
+**왜 태스크/이벤트 상세를 주 편집 화면으로 두나** — 수행 여부를 가르는 건 "이 세션이 이
+장소에서 **무슨 태스크/이벤트**를 하느냐"이므로, 규칙은 그 태스크/이벤트의 속성이다.
+이미 태스크·이벤트 상세에 "선택지를 고르면 SPOT 명령"(`SpotOptionFields`)이 있어서, 바로
+옆에 "도착하면 자동으로" 섹션이 붙으면 어드민이 한 화면에서 **선택 시 동작 vs 도착 시 동작**을
+같이 설계할 수 있다. 장소 상세 탭은 "이 장소에서 일어날 수 있는 모든 자동화"를 한눈에 보는
+집계 + 장소 공통 규칙 편집용. 전체 목록은 디바이스 축 역조회용 보조 뷰.
 
-### 5.1 장소 상세 → 도착 자동화 탭
+### 5.1 태스크/이벤트 상세 → 도착 자동화 섹션 (장소 상세의 장소 규칙도 동일 컴포넌트)
 
 ```
-┌─ 도착 자동화 ──────────────────────────────────────────── [+ 규칙 추가] ─┐
+┌─ 도착 자동화  (이 태스크가 배정된 세션이 "집"에 도착하면) ──── [+ 규칙 추가] ─┐
 │                                                                           │
-│ ▾ 집 도착 — 반려로봇 인사 + SPOT 추종              [활성 ●]  [시험 발화 ▾] │
-│   트리거: 도착 · 조건: 아이 동반 무관 · 발화: 세션당 1회                    │
+│ ▾ 반려로봇 인사 + SPOT 추종                        [활성 ●]  [시험 발화 ▾] │
+│   트리거: 도착 · 대상: 미완료 태스크만 · 조건: 아이 동반 무관 · 세션당 1회   │
 │   필요 아이템: 없음                                                        │
 │   ┌────┬──────────┬──────────────┬───────────────────────┬────────┬──────┐ │
 │   │ 순서│ 디바이스  │ 명령         │ 파라미터               │ 지연   │      │ │
@@ -182,12 +235,14 @@ vision/position/person 수신
 │   └────┴──────────┴──────────────┴───────────────────────┴────────┴──────┘ │
 │   [+ 액션 추가]                                                            │
 │                                                                           │
-│ ▸ 집 도착 (아이 동반) — 로봇팔 간식 전달          [활성 ○]  [시험 발화 ▾] │
+│ ▸ (아이 동반) 로봇팔 간식 전달                     [활성 ○]  [시험 발화 ▾] │
 │   필요 아이템: 🛒 간식 세트 (all)                                          │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-- 규칙 카드: 이름 · 트리거 · 조건 요약 · **필요 아이템 칩**(스토어 상품 다중 선택, all/any) · 발화 정책 · 활성 토글 · **시험 발화**(활성 세션 선택 → 해당 세션으로 즉시 실행, `automation_runs`에 `manual=true`로 기록)
+- 섹션 헤더에 규칙이 발화되는 장소를 명시 (`tasks.location_id` / 이벤트는 "배정된 장소")
+- 규칙 카드: 이름 · 트리거 · (태스크) 상태 필터 · 조건 요약 · **필요 아이템 칩**(스토어 상품 다중 선택, all/any) · 발화 정책 · 활성 토글 · **시험 발화**(이 태스크/이벤트가 배정된 활성 세션만 목록에 뜸 → 선택 시 즉시 실행, `automation_runs`에 `manual=true`로 기록)
+- 같은 컴포넌트(`ArrivalAutomationEditor`)를 장소 상세 탭의 "장소 규칙"에도 재사용
 - 액션 테이블: 순서 변경(↑↓), 삭제, 행 클릭 시 인라인/모달 편집
 - 마지막 실행 결과 배지 (최근 run의 status) — 로그 화면으로 링크
 
@@ -195,14 +250,15 @@ vision/position/person 수신
 
 | 컬럼 | 설명 |
 |---|---|
-| 장소 | 클릭 → 장소 상세 자동화 탭 |
+| 주인 | `태스크 · 조명 켜기` / `이벤트 · 택배 도착` / `장소 · 집` 칩 — 클릭 → 해당 상세 |
+| 장소 | 유도된 장소 |
 | 규칙명 | |
 | 트리거 / 조건 | 요약 (필요 아이템 포함) |
 | 액션 | 디바이스 칩 나열 (`SPOT` `반려로봇` …) |
 | 활성 | 토글 (여기서도 바로 on/off) |
 | 최근 발화 | 시각 + 상태 배지 |
 
-필터: 장소 · 디바이스 타입 · 활성 여부.
+필터: 주인 종류(태스크/이벤트/장소) · 장소 · 디바이스 타입 · 활성 여부.
 
 ### 5.3 액션 편집 폼 (디바이스 타입별 분기)
 
@@ -217,10 +273,11 @@ vision/position/person 수신
 ### 5.4 자동화 실행 로그 (/automations/runs)
 
 ```
-시각        세션(페르소나)   장소    규칙                      상태      액션 결과
-13:36:23    지호 (abc123)    집      집 도착 — 반려로봇+SPOT   fired     반려로봇 ✓ · SPOT ACCEPTED→SUCCESS
-13:35:50    지호 (abc123)    마트    마트 도착 — 로봇팔        skipped   no device (robot_arm)
-13:34:10    수아 (def456)    집      집 도착 (아이) — 간식     skipped   missing_item (간식 세트)
+시각        세션(페르소나)   장소    주인                 규칙                  상태      액션 결과
+13:36:23    지호 (abc123)    집      태스크·조명 켜기      반려로봇+SPOT         fired     반려로봇 ✓ · SPOT ACCEPTED→SUCCESS
+13:36:23    지호 (abc123)    집      이벤트·택배 도착      로봇팔 간식 전달      skipped   missing_item (간식 세트)
+13:35:50    지호 (abc123)    마트    태스크·장보기         로봇팔 상품 전달      skipped   no device (robot_arm)
+13:20:01    민준 (ghi789)    집      태스크·조명 켜기      반려로봇+SPOT        skipped   task_completed (status filter)
 13:20:01    수아 (def456)    집      집 도착 — 반려로봇+SPOT   skipped   already_fired (once_per_session)
 ```
 
@@ -235,6 +292,8 @@ vision/position/person 수신
 | 1 | **수동 vs 자동 SPOT 명령 충돌** — 도착 규칙이 `follow`를 보낸 직후 사용자가 태블릿에서 `navigate_to`를 고르면? | **수동(사용자 선택) > 자동.** 자동 명령은 `stop` 외엔 진행 중 명령을 끊지 않고 큐 뒤에 붙는다. 역으로 수동 명령은 대기 중인 자동 명령을 건너뛸 수 있게 `SpotQueue`에 `source` 필드 추가 |
 | 2 | **`every_arrival` 폭주** — Vision이 집↔마트 경계에서 깜빡이면 도착이 연달아 찍힘 | 규칙별 `cooldown_seconds` 기본 30초. `once_per_session`을 기본값으로 |
 | 3 | **디바이스 부재** — 세션 장소에 해당 타입 디바이스가 없을 때 | 조용히 스킵하지 않고 `automation_runs`에 `skipped: no device`로 남김. 규칙 카드에 경고 배지 |
+| 3b | **태스크 완료 후 재도착** — 태스크를 마친 뒤 같은 장소에 다시 오면? | `task_status_filter=pending`(기본)이면 후보에서 빠짐 → 완료 후엔 발화 안 함. 완료 후에도 돌아가길 원하면 `any`. 이벤트는 `event_published_at`과 무관하게 도착마다 후보(fire_policy로 제어) |
+| 3c | **한 도착에 규칙 여러 개** — 태스크 2개 + 이벤트 1개가 각각 SPOT 명령을 갖고 있으면? | 전부 발화하되 순서는 location → event → task(visit/display 순). SPOT은 `SpotQueue`가 직렬화. 상충(`follow` vs `navigate_to`)은 어드민 책임으로 두고, 규칙 전체 목록에서 같은 장소·같은 디바이스에 규칙이 여러 개면 ⚠️ 배지 |
 | 4 | **`zone_id='home'` 특례** — 집은 라운드로빈 없이 마지막 인스턴스로 고정(기존) | 자동화도 동일 인스턴스 기준으로 `first_visit_only` 판단. 집-아침/집-저녁이 같은 규칙을 공유하려면 장소 인스턴스마다 규칙을 따로 두거나, 향후 "zone 단위 규칙" 옵션 검토 |
 | 5 | **세션 종료 시** | 세션 종료(`end-session`) 시 해당 세션의 대기 중 자동 액션(delay 중인 goroutine) 취소 |
 | 6 | **아이템 조건과 `once_per_session`** | `missing_item` 스킵은 발화로 치지 않음 → 구매 후 재도착 시 발화. 시험 발화는 아이템 조건을 **무시할지** 토글 제공 |
@@ -242,10 +301,10 @@ vision/position/person 수신
 
 ## 7. 단계별 구현 순서
 
-1. **마이그레이션 + sqlc** — §3 테이블 3개 (`-- +goose Up` 지시자 필수)
-2. **서버 실행 엔진** — `internal/mqttx/automation.go`: `runLocationAutomations()` + `recordLocationChange` 훅. SPOT만 먼저, 로봇팔/반려로봇/Hub는 generic publish
-3. **Admin REST** — `/admin/locations/:id/automations` CRUD, `/admin/automations`, `/admin/automations/runs`, `POST /admin/automations/:id/fire?user_id=` (시험 발화)
-4. **백오피스** — 장소 상세 "도착 자동화" 탭 (SpotOptionFields 재사용) → 전체 목록 → 실행 로그
+1. **마이그레이션 + sqlc** — §3 테이블 3개 (`-- +goose Up` 지시자 필수). 매핑 수집용 쿼리: `ListUserTasksAtLocation(user, location)`, 기존 `GetUserLocationByUserAndLocation` 재사용
+2. **서버 실행 엔진** — `internal/mqttx/automation.go`: `runArrivalAutomations()` + `recordLocationChange` 훅. 매핑 수집 → 규칙 로드 → 아이템/상태 조건 → 디스패치. SPOT만 먼저, 로봇팔/반려로봇/Hub는 generic publish
+3. **Admin REST** — `/admin/{tasks|events|locations}/:id/automations` CRUD(공통 핸들러, owner_type만 다름), `/admin/automations`, `/admin/automations/runs`, `POST /admin/automations/:id/fire?user_id=` (시험 발화)
+4. **백오피스** — `ArrivalAutomationEditor` 공용 컴포넌트 → 태스크 상세 → 이벤트 상세 → 장소 상세 탭(장소 규칙 + 집계) → 전체 목록 → 실행 로그
 5. **문서** — `MQTT_SCHEMA-ORCHESTRATION_SERVER`에 `automation/fired` 토픽, 이 문서 상태를 "확정"으로
 6. (스키마 확정 후) 로봇팔·반려로봇 타입드 폼 교체
 
@@ -255,4 +314,6 @@ vision/position/person 수신
 - [ ] `leave` / `dwell` 트리거 실제 수요 확인 — Vision이 "프레임에서 사라지면 발행 안 함" 특성이라 `leave`는 타임아웃 기반이 되어야 함
 - [ ] `orchestration/{sessionId}/automation/fired`를 태블릿이 실제로 쓸지 (FE 팀 확인)
 - [ ] 장소 인스턴스 단위 규칙 vs zone 단위 규칙 (§6-4)
+- [ ] 태스크 **선택지(option)별** 도착 자동화가 필요한지 — 현재는 태스크 단위. "이 선택지를 이미 고른 세션이 도착하면"은 `task_option_selections` 조건으로 확장 가능
+- [ ] 이벤트 규칙의 발화 시점 — 도착 즉시 vs 돌발 이벤트 팝업(`maybePublishArrivalEvent`) 직후. 로봇팔 전달처럼 "이벤트 연출"인 경우 팝업과 타이밍을 맞춰야 할 수 있음
 - [ ] 아이템 "소모" 여부 — 로봇팔이 간식을 전달하면 보유 목록에서 차감해야 하는지 (현재 `store/owned`는 누적 보유만 표현)
