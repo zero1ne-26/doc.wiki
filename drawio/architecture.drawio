@@ -1,0 +1,276 @@
+<mxfile host="app.diagrams.net" modified="2026-08-22T00:00:00.000Z" agent="orchestration-server" version="24.7.0" type="device">
+  <diagram id="zer01ne-system-architecture" name="시스템 아키텍처">
+    <mxGraphModel dx="1600" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="1169" background="#ffffff" math="0" shadow="0">
+      <mxCell id="0" />
+      <mxCell id="1" parent="0" />
+
+      <!-- ───────────── 제목 ───────────── -->
+      <mxCell id="title" value="제로원26 오케스트레이션 — 시스템 아키텍처 (2026-08-22)" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontStyle=1;fontSize=20;fontColor=#1F2937;" vertex="1" parent="1">
+        <mxGeometry x="40" y="20" width="700" height="36" as="geometry" />
+      </mxCell>
+      <mxCell id="subtitle" value="실선 = MQTT 토픽 · 점선 = HTTP/gRPC/SDK · 굵은 회색 = 프록시 경로.  모든 로봇 명령은 디바이스 명령 큐(SQS FIFO)를 거쳐 디바이스별로 직렬 실행된다." style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;fontColor=#6B7280;" vertex="1" parent="1">
+        <mxGeometry x="40" y="52" width="900" height="22" as="geometry" />
+      </mxCell>
+
+      <!-- ───────────── 외부 진입 (OCI) ───────────── -->
+      <mxCell id="grp-oci" value="외부 진입 — OCI VM (146.56.38.67)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F3F4F6;strokeColor=#9CA3AF;dashed=1;verticalAlign=top;fontStyle=1;fontColor=#374151;align=left;spacingLeft=10;arcSize=6;" vertex="1" parent="1">
+        <mxGeometry x="40" y="90" width="300" height="150" as="geometry" />
+      </mxCell>
+      <mxCell id="oci-nginx" value="nginx-proxy&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;:8090 HTTP · :8443 HTTPS(mkcert)&lt;br&gt;jscoule.site → Tailscale&lt;/font&gt;" style="shape=mxgraph.office.servers.web_server;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="150" y="118" width="60" height="70" as="geometry" />
+      </mxCell>
+
+      <!-- ───────────── 클라이언트 / 현장 디바이스 ───────────── -->
+      <mxCell id="grp-clients" value="현장 클라이언트 · 디바이스 (별도 팀 스키마)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF7ED;strokeColor=#FB923C;dashed=1;verticalAlign=top;fontStyle=1;fontColor=#9A3412;align=left;spacingLeft=10;arcSize=6;" vertex="1" parent="1">
+        <mxGeometry x="40" y="270" width="300" height="640" as="geometry" />
+      </mxCell>
+      <mxCell id="tablet" value="태블릿 FE&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;orchestration/{sessionId}/…&lt;/font&gt;" style="shape=mxgraph.office.devices.tablet_android;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="80" y="300" width="50" height="70" as="geometry" />
+      </mxCell>
+      <mxCell id="vision" value="Vision (카메라 트래킹)&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;vision/position/person·spot&lt;br&gt;vision/profile·emotion/person&lt;/font&gt;" style="shape=mxgraph.office.devices.webcam;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="205" y="300" width="50" height="70" as="geometry" />
+      </mxCell>
+      <mxCell id="spot" value="SPOT 로봇&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;robot/{robotId}/command·ack·state·plan&lt;/font&gt;" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#C7131F;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=11;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.robomaker;" vertex="1" parent="1">
+        <mxGeometry x="75" y="440" width="60" height="60" as="geometry" />
+      </mxCell>
+      <mxCell id="arm" value="로봇팔&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;스키마 미확정 (토픽 자유 입력)&lt;/font&gt;" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#C7131F;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=11;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.robomaker;" vertex="1" parent="1">
+        <mxGeometry x="200" y="440" width="60" height="60" as="geometry" />
+      </mxCell>
+      <mxCell id="companion" value="반려로봇&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;스키마 미확정&lt;/font&gt;" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#C7131F;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=11;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.robomaker;" vertex="1" parent="1">
+        <mxGeometry x="75" y="580" width="60" height="60" as="geometry" />
+      </mxCell>
+      <mxCell id="hub" value="Physical AI Hub&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;physicalai/hub/request·response&lt;/font&gt;" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#8C4FFF;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=11;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.iot_greengrass;" vertex="1" parent="1">
+        <mxGeometry x="200" y="580" width="60" height="60" as="geometry" />
+      </mxCell>
+      <mxCell id="futurecar" value="미래차&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;{sessionId}/future-car/request&lt;/font&gt;" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#8C4FFF;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=11;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.iot_car;" vertex="1" parent="1">
+        <mxGeometry x="75" y="720" width="60" height="60" as="geometry" />
+      </mxCell>
+      <mxCell id="backoffice-user" value="어드민 (백오피스)&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;React SPA /admin&lt;/font&gt;" style="shape=mxgraph.office.devices.laptop;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="200" y="725" width="60" height="50" as="geometry" />
+      </mxCell>
+
+      <!-- ───────────── mac-studio docker compose ───────────── -->
+      <mxCell id="grp-mac" value="mac-studio — docker compose (network: edge)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F0F9FF;strokeColor=#38BDF8;dashed=1;verticalAlign=top;fontStyle=1;fontColor=#0C4A6E;align=left;spacingLeft=10;arcSize=4;" vertex="1" parent="1">
+        <mxGeometry x="390" y="90" width="1220" height="820" as="geometry" />
+      </mxCell>
+
+      <!-- edge nginx -->
+      <mxCell id="edge-nginx" value="orchestration-nginx (edge)&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;:8090 → /api /admin /ws /mqtt-ws /s3 /jaeger /dozzle&lt;br&gt;auth_request = 백오피스 로그인 세션&lt;/font&gt;" style="shape=mxgraph.office.servers.web_server;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="430" y="120" width="60" height="70" as="geometry" />
+      </mxCell>
+
+      <!-- MQTT broker -->
+      <mxCell id="mosquitto" value="Mosquitto MQTT 브로커&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;:1883 · ws :9001 (/mqtt-ws)&lt;/font&gt;" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#3F8624;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=11;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.iot_core;" vertex="1" parent="1">
+        <mxGeometry x="430" y="430" width="70" height="70" as="geometry" />
+      </mxCell>
+
+      <!-- orchestration server container -->
+      <mxCell id="grp-server" value="orchestration-server (Go · Gin · :8080)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2563EB;strokeWidth=2;verticalAlign=top;fontStyle=1;fontColor=#1E3A8A;align=left;spacingLeft=10;arcSize=4;" vertex="1" parent="1">
+        <mxGeometry x="600" y="250" width="560" height="520" as="geometry" />
+      </mxCell>
+      <mxCell id="mod-mqttx" value="&lt;b&gt;mqttx 핸들러&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot;&gt;create-persona · signout · task/start·complete·skip&lt;br&gt;ai/request · store/purchase · event/option/select&lt;br&gt;spot/command · vision 수신 · hub/response&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DBEAFE;strokeColor=#60A5FA;align=left;spacingLeft=8;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="620" y="285" width="250" height="80" as="geometry" />
+      </mxCell>
+      <mxCell id="mod-rest" value="&lt;b&gt;Admin REST + WebSocket Hub&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot;&gt;/api/admin/** (세션 쿠키 인증)&lt;br&gt;/ws/mqtt 실시간 로그 · /docs AsyncAPI&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DBEAFE;strokeColor=#60A5FA;align=left;spacingLeft=8;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="890" y="285" width="250" height="80" as="geometry" />
+      </mxCell>
+      <mxCell id="mod-session" value="&lt;b&gt;세션 시딩&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot;&gt;장소 랜덤 배정(visit_order) · 태스크 LLM 선택&lt;br&gt;이벤트 매핑 STEP2 일반/STEP3 돌발 · 미래차 플랜&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EDE9FE;strokeColor=#A78BFA;align=left;spacingLeft=8;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="620" y="385" width="250" height="70" as="geometry" />
+      </mxCell>
+      <mxCell id="mod-vision" value="&lt;b&gt;Vision 처리&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot;&gt;zone_id→장소 매핑 · 위치/감정 이력&lt;br&gt;외모 분석→성별·설명·사용자 사진(에셋) LLM 선택&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EDE9FE;strokeColor=#A78BFA;align=left;spacingLeft=8;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="890" y="385" width="250" height="70" as="geometry" />
+      </mxCell>
+      <mxCell id="mod-event" value="&lt;b&gt;이벤트 발행 시점 (LLM)&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot;&gt;트리거: 장소 도착 · 태스크 상태 변경&lt;br&gt;보류 한도 초과 시 강제 발행&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF3C7;strokeColor=#FBBF24;align=left;spacingLeft=8;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="620" y="475" width="250" height="70" as="geometry" />
+      </mxCell>
+      <mxCell id="mod-automation" value="&lt;b&gt;도착 자동화 엔진&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot;&gt;태스크/이벤트/장소 규칙 · 보유 아이템 조건&lt;br&gt;액션 체인 → 디바이스 명령 큐&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF3C7;strokeColor=#FBBF24;align=left;spacingLeft=8;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="890" y="475" width="250" height="70" as="geometry" />
+      </mxCell>
+      <mxCell id="mod-queue" value="&lt;b&gt;디바이스 명령 큐 소비자&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot;&gt;SQS FIFO(그룹=디바이스) · 발행 → ack 대기(timeout) → 다음&lt;br&gt;SPOT ack · Hub response 가 완료 신호&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEE2E2;strokeColor=#F87171;align=left;spacingLeft=8;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="620" y="565" width="520" height="60" as="geometry" />
+      </mxCell>
+      <mxCell id="mod-llm" value="&lt;b&gt;LLM 클라이언트&lt;/b&gt; (llm_providers 우선순위·failover)&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot;&gt;태스크/이벤트/장소 선택 · 시간 산정 · 요약 · 이벤트 시점 · 에셋 선택 · STT&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ECFDF5;strokeColor=#34D399;align=left;spacingLeft=8;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="620" y="645" width="520" height="50" as="geometry" />
+      </mxCell>
+      <mxCell id="mod-otel" value="&lt;font style=&quot;font-size: 10px&quot;&gt;OpenTelemetry 트레이스 (OTLP gRPC) · slog → stdout · Discord 웹훅(에러)&lt;/font&gt;" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontColor=#6B7280;" vertex="1" parent="1">
+        <mxGeometry x="620" y="710" width="520" height="20" as="geometry" />
+      </mxCell>
+
+      <!-- backoffice static -->
+      <mxCell id="backoffice" value="orchestration-backoffice&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;nginx 정적 · React SPA (/admin)&lt;/font&gt;" style="shape=mxgraph.office.servers.web_server;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="430" y="250" width="60" height="70" as="geometry" />
+      </mxCell>
+      <mxCell id="tabletfe" value="tablet-fe&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;:3000 (호스트 80 프록시)&lt;/font&gt;" style="shape=mxgraph.office.servers.web_server;html=1;verticalLabelPosition=bottom;verticalAlign=top;align=center;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="430" y="600" width="60" height="70" as="geometry" />
+      </mxCell>
+
+      <!-- data stores -->
+      <mxCell id="grp-data" value="데이터" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#94A3B8;dashed=1;verticalAlign=top;fontStyle=1;fontColor=#334155;align=left;spacingLeft=10;arcSize=6;" vertex="1" parent="1">
+        <mxGeometry x="1200" y="250" width="390" height="330" as="geometry" />
+      </mxCell>
+      <mxCell id="postgres" value="PostgreSQL&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;goose 마이그레이션 (최신 088)&lt;br&gt;users · locations · tasks · events&lt;br&gt;arrival_automations · automation_runs&lt;br&gt;user_assets · app_settings …&lt;/font&gt;" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#3B48CC;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=11;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.rds;" vertex="1" parent="1">
+        <mxGeometry x="1235" y="285" width="60" height="60" as="geometry" />
+      </mxCell>
+      <mxCell id="ministack" value="ministack (:4566)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#94A3B8;verticalAlign=top;fontStyle=1;fontSize=11;fontColor=#334155;" vertex="1" parent="1">
+        <mxGeometry x="1370" y="280" width="200" height="280" as="geometry" />
+      </mxCell>
+      <mxCell id="s3" value="S3&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;persona-images · voice-recordings&lt;br&gt;user-assets/ · 장소 콘텐츠&lt;/font&gt;" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#277116;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=11;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.s3;" vertex="1" parent="1">
+        <mxGeometry x="1440" y="310" width="60" height="60" as="geometry" />
+      </mxCell>
+      <mxCell id="sqs" value="SQS FIFO&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;device-commands.fifo&lt;br&gt;+ -dlq.fifo&lt;/font&gt;" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#E7157B;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=11;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.sqs;" vertex="1" parent="1">
+        <mxGeometry x="1440" y="440" width="60" height="60" as="geometry" />
+      </mxCell>
+
+      <!-- external LLM -->
+      <mxCell id="llm-cloud" value="LLM 제공자&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot;&gt;OpenAI · Anthropic Claude · Gemini&lt;br&gt;(+ Mac Studio 로컬 LLM)&lt;/font&gt;" style="ellipse;shape=cloud;whiteSpace=wrap;html=1;fillColor=#ECFDF5;strokeColor=#34D399;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="1210" y="610" width="200" height="110" as="geometry" />
+      </mxCell>
+
+      <!-- observability -->
+      <mxCell id="grp-obs" value="모니터링" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FAFAF9;strokeColor=#A8A29E;dashed=1;verticalAlign=top;fontStyle=1;fontColor=#44403C;align=left;spacingLeft=10;arcSize=6;" vertex="1" parent="1">
+        <mxGeometry x="600" y="790" width="990" height="105" as="geometry" />
+      </mxCell>
+      <mxCell id="jaeger" value="Jaeger v2&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;OTLP :4317 · UI /jaeger · SPM&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#A8A29E;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="620" y="825" width="200" height="50" as="geometry" />
+      </mxCell>
+      <mxCell id="prometheus" value="Prometheus&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;spanmetrics scrape (내부 :9090)&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#A8A29E;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="850" y="825" width="200" height="50" as="geometry" />
+      </mxCell>
+      <mxCell id="dozzle" value="Dozzle&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;컨테이너 로그 tail/검색 · UI /dozzle&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#A8A29E;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="1080" y="825" width="200" height="50" as="geometry" />
+      </mxCell>
+      <mxCell id="discord" value="Discord 웹훅&lt;br&gt;&lt;font style=&quot;font-size: 10px&quot; color=&quot;#6b7280&quot;&gt;에러 레벨 로그 알림&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#A8A29E;fontSize=11;" vertex="1" parent="1">
+        <mxGeometry x="1310" y="825" width="200" height="50" as="geometry" />
+      </mxCell>
+
+      <!-- ───────────── 엣지 ───────────── -->
+      <!-- OCI → edge nginx -->
+      <mxCell id="e-oci" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6B7280;strokeWidth=3;endArrow=block;endFill=1;" edge="1" parent="1" source="oci-nginx" target="edge-nginx">
+        <mxGeometry relative="1" as="geometry" />
+      </mxCell>
+      <mxCell id="e-oci-lbl" value="Tailscale 100.114.2.89:8090" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#6B7280;" vertex="1" connectable="0" parent="e-oci">
+        <mxGeometry x="-0.1" y="-12" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+      </mxCell>
+      <!-- admin → oci -->
+      <mxCell id="e-admin" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6B7280;strokeWidth=3;endArrow=block;endFill=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="backoffice-user" target="oci-nginx">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="60" y="725" /><mxPoint x="60" y="153" /></Array></mxGeometry>
+      </mxCell>
+      <!-- edge nginx → server / backoffice / tablet-fe / s3 -->
+      <mxCell id="e-nginx-server" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6B7280;strokeWidth=2;dashed=1;endArrow=block;endFill=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="edge-nginx" target="mod-rest">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1015" y="155" /></Array></mxGeometry>
+      </mxCell>
+      <mxCell id="e-nginx-server-lbl" value="/api · /ws · /docs" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#6B7280;" vertex="1" connectable="0" parent="e-nginx-server">
+        <mxGeometry x="0.2" y="-10" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+      </mxCell>
+      <mxCell id="e-nginx-bo" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6B7280;strokeWidth=2;dashed=1;endArrow=block;endFill=1;" edge="1" parent="1" source="edge-nginx" target="backoffice">
+        <mxGeometry relative="1" as="geometry" />
+      </mxCell>
+      <mxCell id="e-nginx-s3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6B7280;strokeWidth=2;dashed=1;endArrow=block;endFill=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="edge-nginx" target="s3">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1470" y="155" /></Array></mxGeometry>
+      </mxCell>
+      <mxCell id="e-nginx-s3-lbl" value="/s3/ (정적 파일 프록시)" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#6B7280;" vertex="1" connectable="0" parent="e-nginx-s3">
+        <mxGeometry x="0.3" y="-10" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+      </mxCell>
+      <mxCell id="e-nginx-ws" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6B7280;strokeWidth=2;dashed=1;endArrow=block;endFill=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="edge-nginx" target="mosquitto">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="540" y="155" /><mxPoint x="540" y="400" /><mxPoint x="465" y="400" /></Array></mxGeometry>
+      </mxCell>
+      <mxCell id="e-nginx-ws-lbl" value="/mqtt-ws (ws :9001)" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=10;fontColor=#6B7280;" vertex="1" connectable="0" parent="e-nginx-ws">
+        <mxGeometry x="0.1" y="10" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+      </mxCell>
+
+      <!-- clients ↔ broker (MQTT) -->
+      <mxCell id="e-tablet" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#EA580C;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.25;" edge="1" parent="1" source="tablet" target="mosquitto">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="360" y="335" /><mxPoint x="360" y="448" /></Array></mxGeometry>
+      </mxCell>
+      <mxCell id="e-tablet-lbl" value="create-persona · task/* · ai/request · store · spot/command · event/option/select&#10;← me · dashboard · point · event · position · ai/response …" style="edgeLabel;html=1;align=left;verticalAlign=middle;resizable=0;points=[];fontSize=9;fontColor=#9A3412;" vertex="1" connectable="0" parent="e-tablet">
+        <mxGeometry x="-0.3" y="-14" relative="1" as="geometry"><mxPoint x="-40" y="-30" as="offset" /></mxGeometry>
+      </mxCell>
+      <mxCell id="e-vision" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#EA580C;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.4;" edge="1" parent="1" source="vision" target="mosquitto">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="370" y="335" /><mxPoint x="370" y="458" /></Array></mxGeometry>
+      </mxCell>
+      <mxCell id="e-spot" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#EA580C;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.55;" edge="1" parent="1" source="spot" target="mosquitto">
+        <mxGeometry relative="1" as="geometry" />
+      </mxCell>
+      <mxCell id="e-arm" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#EA580C;strokeWidth=2;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.65;" edge="1" parent="1" source="arm" target="mosquitto">
+        <mxGeometry relative="1" as="geometry" />
+      </mxCell>
+      <mxCell id="e-companion" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#EA580C;strokeWidth=2;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.75;" edge="1" parent="1" source="companion" target="mosquitto">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="380" y="610" /><mxPoint x="380" y="482" /></Array></mxGeometry>
+      </mxCell>
+      <mxCell id="e-hub" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#EA580C;strokeWidth=2;endArrow=block;endFill=1;startArrow=block;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.85;" edge="1" parent="1" source="hub" target="mosquitto">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="390" y="610" /><mxPoint x="390" y="489" /></Array></mxGeometry>
+      </mxCell>
+      <mxCell id="e-car" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#EA580C;strokeWidth=2;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.95;" edge="1" parent="1" source="futurecar" target="mosquitto">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="400" y="750" /><mxPoint x="400" y="496" /></Array></mxGeometry>
+      </mxCell>
+
+      <!-- broker ↔ server -->
+      <mxCell id="e-broker-server" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#16A34A;strokeWidth=3;endArrow=block;endFill=1;startArrow=block;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="mosquitto" target="mod-mqttx">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="560" y="465" /><mxPoint x="560" y="325" /></Array></mxGeometry>
+      </mxCell>
+      <mxCell id="e-broker-server-lbl" value="구독 orchestration/# · robot/+/# · vision/# · physicalai/hub/response" style="edgeLabel;html=1;align=left;verticalAlign=middle;resizable=0;points=[];fontSize=9;fontColor=#166534;rotation=-90;" vertex="1" connectable="0" parent="e-broker-server">
+        <mxGeometry x="0.1" relative="1" as="geometry"><mxPoint x="-8" y="-20" as="offset" /></mxGeometry>
+      </mxCell>
+      <mxCell id="e-queue-broker" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#DC2626;strokeWidth=2;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0.5;entryY=1;" edge="1" parent="1" source="mod-queue" target="mosquitto">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="465" y="595" /></Array></mxGeometry>
+      </mxCell>
+      <mxCell id="e-queue-broker-lbl" value="robot/{id}/command · physicalai/hub/request · 로봇팔/반려로봇 토픽 (직렬 발행)" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=9;fontColor=#991B1B;" vertex="1" connectable="0" parent="e-queue-broker">
+        <mxGeometry x="-0.2" y="12" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+      </mxCell>
+
+      <!-- server ↔ data -->
+      <mxCell id="e-db" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#334155;strokeWidth=2;dashed=1;endArrow=block;endFill=1;startArrow=block;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="mod-rest" target="postgres">
+        <mxGeometry relative="1" as="geometry" />
+      </mxCell>
+      <mxCell id="e-db-lbl" value="sqlc / database/sql" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=9;fontColor=#334155;" vertex="1" connectable="0" parent="e-db">
+        <mxGeometry x="0.1" y="-10" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+      </mxCell>
+      <mxCell id="e-s3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#334155;strokeWidth=2;dashed=1;endArrow=block;endFill=1;startArrow=block;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="mod-vision" target="s3">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1180" y="420" /><mxPoint x="1180" y="340" /></Array></mxGeometry>
+      </mxCell>
+      <mxCell id="e-s3-lbl" value="minio SDK: 업로드·음성·에셋" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=9;fontColor=#334155;" vertex="1" connectable="0" parent="e-s3">
+        <mxGeometry x="0.4" y="-10" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+      </mxCell>
+      <mxCell id="e-sqs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#DC2626;strokeWidth=2;dashed=1;endArrow=block;endFill=1;startArrow=block;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="mod-queue" target="sqs">
+        <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1180" y="595" /><mxPoint x="1180" y="470" /></Array></mxGeometry>
+      </mxCell>
+      <mxCell id="e-sqs-lbl" value="aws-sdk: Send / Receive(long poll) / Delete / Extend" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=9;fontColor=#991B1B;" vertex="1" connectable="0" parent="e-sqs">
+        <mxGeometry x="-0.2" y="12" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+      </mxCell>
+      <mxCell id="e-llm" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#059669;strokeWidth=2;dashed=1;endArrow=block;endFill=1;startArrow=block;startFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="mod-llm" target="llm-cloud">
+        <mxGeometry relative="1" as="geometry" />
+      </mxCell>
+      <mxCell id="e-llm-lbl" value="HTTPS (Chat Completions / Messages / Gemini)" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=9;fontColor=#065F46;" vertex="1" connectable="0" parent="e-llm">
+        <mxGeometry x="0.1" y="-10" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+      </mxCell>
+
+      <!-- observability edges -->
+      <mxCell id="e-otel" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#A8A29E;strokeWidth=2;dashed=1;endArrow=block;endFill=1;exitX=0.1;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="mod-otel" target="jaeger">
+        <mxGeometry relative="1" as="geometry" />
+      </mxCell>
+      <mxCell id="e-otel-lbl" value="OTLP gRPC :4317" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=9;fontColor=#57534E;" vertex="1" connectable="0" parent="e-otel">
+        <mxGeometry x="0.2" y="-10" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+      </mxCell>
+      <mxCell id="e-prom" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#A8A29E;strokeWidth=2;dashed=1;endArrow=block;endFill=1;" edge="1" parent="1" source="prometheus" target="jaeger">
+        <mxGeometry relative="1" as="geometry" />
+      </mxCell>
+      <mxCell id="e-prom-lbl" value="scrape :8889" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=9;fontColor=#57534E;" vertex="1" connectable="0" parent="e-prom">
+        <mxGeometry relative="1" as="geometry"><mxPoint y="-10" as="offset" /></mxGeometry>
+      </mxCell>
+      <mxCell id="e-dozzle" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#A8A29E;strokeWidth=2;dashed=1;endArrow=block;endFill=1;exitX=0.75;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="mod-otel" target="dozzle">
+        <mxGeometry relative="1" as="geometry" />
+      </mxCell>
+      <mxCell id="e-dozzle-lbl" value="docker.sock (stdout/stderr)" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=9;fontColor=#57534E;" vertex="1" connectable="0" parent="e-dozzle">
+        <mxGeometry x="0.2" y="-10" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+      </mxCell>
+      <mxCell id="e-discord" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#A8A29E;strokeWidth=2;dashed=1;endArrow=block;endFill=1;exitX=0.95;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="mod-otel" target="discord">
+        <mxGeometry relative="1" as="geometry" />
+      </mxCell>
+
+      <!-- legend -->
+      <mxCell id="legend" value="&lt;b&gt;핵심 흐름&lt;/b&gt;&lt;br&gt;① 태블릿 create-persona → 세션 시딩(장소/태스크/이벤트/미래차 플랜) → me·dashboard·point·store/owned 발행, vision/session/start&lt;br&gt;② Vision 좌표 → 장소 매핑 → position 재발행 · 도착 감지 → 이벤트 시점 LLM 판단 + 도착 자동화 규칙 → 디바이스 명령 큐&lt;br&gt;③ 큐 소비자가 SPOT/Hub/로봇팔/반려로봇에 순서대로 발행, ack/response 로 완료 → 다음 액션 · 실행 로그&lt;br&gt;④ Vision 외모 분석 → 성별·설명 · 에셋(사용자 사진) LLM 선택 → me 재발행&lt;br&gt;⑤ 어드민: 백오피스(React) → nginx → Admin REST · ministack(S3/SQS) · Jaeger · Dozzle" style="text;html=1;strokeColor=#CBD5E1;fillColor=#F8FAFC;align=left;verticalAlign=top;spacing=8;fontSize=10;fontColor=#334155;rounded=1;" vertex="1" parent="1">
+        <mxGeometry x="40" y="930" width="1550" height="100" as="geometry" />
+      </mxCell>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1565,68 +1565,109 @@ Content-Type: multipart/form-data
 
 ### 세션 흐름 요약
 
+> 시스템 전체 그림은 [drawio/architecture.drawio](https://github.com/zero1ne-26/doc/blob/master/drawio/architecture.drawio) 참고.
+
 ```
 ── 앱 기동 시 1회 (retained 구독) ─────────────────────────────────────────
-1. 구독: orchestration/ai-companion/list   → AI 동반자 전체 목록 (retained)
+1. 구독: orchestration/ai-companion/list   → AI 동반자 전체 목록 (retained, id는 UUID 문자열)
 2. 구독: orchestration/store/list          → 스토어 상품 목록 (retained)
 3. 구독: orchestration/devices/list        → 활성 디바이스 목록 (retained)
 
 ── 페르소나 생성 (로그인) ──────────────────────────────────────────────────
 4. 발행: orchestration/{deviceId}/create-persona
-         → { persona_id }
+         → { persona_id, intro_message?, user_meta_answers? }
 5. 수신: orchestration/{deviceId}/create-persona/response
          → { ok, session_id, persona } — session_id를 이후 모든 세션 토픽에 사용
+   (서버) vision/session/start { session_id } 발행 → Vision이 이 사람을 추적 시작
 
-── 로그인 직후 서버가 자동 발행 ────────────────────────────────────────────
+── 로그인 직후 서버가 자동 발행 (세션 시딩) ─────────────────────────────────
 6.  수신: orchestration/{sessionId}/point
           → 초기 포인트 지급 (app_settings: initial_point_balance, 기본 1,000pt)
-7.  (내부) 장소별 이벤트 매핑 — 세션 생성 시 발행은 하지 않음
-          → STEP2(visit_order=2)에 일반(normal) 1건, STEP3(visit_order=3)에 돌발(sudden)
-            1건만 LLM이 선택해 user_locations.event_id에 매핑 (STEP1·4는 없음,
-            app_settings: event_selection_prompt). 후보는 create-persona 요청의
-            디바이스에 매핑된 이벤트(events.device_id) + 미지정(전역) 이벤트.
-            STEP2 이벤트의 description_llm은 아래 dashboard 태스크 선택 시
-            {{event_note}} 컨텍스트로 사용됨. 팝업(orchestration/{sessionId}/event)은
-            사용자가 해당 장소에 실제 도착했을 때 발행
-8.  수신: orchestration/{sessionId}/me
-          → 사용자 정보 (retained)
-9. 수신: orchestration/{sessionId}/dashboard
-          → 장소·태스크 목록 (retained)
+7.  (내부) 장소 배정 + 이벤트 매핑 — 발행 없음
+          → 활성 장소를 랜덤 순서(visit_order 1..4)로 user_locations에 배정
+            (STEP1·4 = 집, STEP2·3 = 차량/공원/마트 중 두 곳, app_settings: location_selection_prompt)
+          → STEP2(visit_order=2)에 일반(normal) 1건, STEP3(visit_order=3)에 돌발(sudden) 1건만
+            LLM이 선택해 user_locations.event_id에 매핑 (STEP1·4는 없음,
+            app_settings: event_selection_prompt). 후보는 create-persona 디바이스에 매핑된
+            이벤트 + 전역 이벤트. STEP2 이벤트의 description_llm은 9번 태스크 선택 시
+            {{event_note}} 컨텍스트. 팝업 발행 시점은 22번(LLM 판단) 참고
+8.  수신: orchestration/{sessionId}/me  (retained)
+          → { image_url, username, has_children,
+              ai_companion: { id, title, prompt, avatar_url },
+              user_image?: { asset_id, image_url, name } }
+          ※ user_image는 Vision 외모 분석 후(18번)에 채워져 **같은 토픽으로 재발행**됨
+9.  수신: orchestration/{sessionId}/dashboard  (retained)
+          → 장소·태스크 목록
           ※ LLM이 장소당 N개 선택 (app_settings: tasks_per_location, 기본 3개)
-          ※ 사용자의 persona, 동일 device+persona 페어의 이전 세션 완료 이력, users.description, 7단계에서 선택된 이벤트 description_llm 기반 분석
-          ※ 각 태스크의 scheduled_time: 기본은 tasks.scheduled_time(공용 값). 단
-            tasks.scheduled_time_mode='llm'이고 app_settings.llm_task_time_enabled=1이면,
-            LLM이 estimated_duration_min + users.description(사용자 메타 정보)을 참고해 세션별로 정한
-            개인화 시각(user_task_schedules)이 우선 반영됨 (app_settings: task_time_prompt)
-10. 수신: orchestration/{sessionId}/store/owned
-          → 보유 상품 목록 (retained, 초기 빈 배열)
-11. 수신: orchestration/{sessionId}/future-car/request
-          → 미래차 플랜 (type: "plan") (retained) — 활성 플랜 존재 시에만
+          ※ 입력: persona, 동일 device+persona 이전 세션 완료 이력, users.description,
+            STEP2 이벤트 description_llm
+          ※ scheduled_time: tasks.scheduled_time 기본. scheduled_time_mode='llm' +
+            app_settings.llm_task_time_enabled=1이면 세션별 개인화 시각(user_task_schedules)
+10. 수신: orchestration/{sessionId}/store/owned   → 보유 상품 목록 (retained, 초기 빈 배열)
+11. 수신: orchestration/{sessionId}/future-car/request  (retained)
+          → 미래차 플랜 { type:"plan", plan:{ persona, stops:[{id, kind, place, contexts[]}] } }
+            — 활성 플랜 존재 시에만. stops[].id = 백오피스 경유지 UUID
 
-── 세션 중 (반복) ──────────────────────────────────────────────────────────
+── 세션 중 — 태블릿 요청/응답 ──────────────────────────────────────────────
 12. 발행: orchestration/{sessionId}/task/start
-    수신: orchestration/{sessionId}/task/start/response → { ok, status: "in_progress" }
-    수신: orchestration/{sessionId}/dashboard           → 상태 갱신 (retained)
-
-13. 발행: orchestration/{sessionId}/task/complete
-    수신: orchestration/{sessionId}/dashboard  → 완료 상태 반영 (retained)
-    수신: orchestration/{sessionId}/point      → +포인트 (app_settings: task_complete_point, 기본 100pt)
-
-14. 발행: orchestration/{sessionId}/ai/request  → type=text or voice
-    수신: orchestration/{sessionId}/ai/response       → AI 응답
-    수신: orchestration/{sessionId}/ai/suggestions    → 후속 제안 2개 (자동)
-
+    수신: …/task/start/response { ok, status:"in_progress" } · …/dashboard (retained)
+13. 발행: orchestration/{sessionId}/task/complete  (또는 task/skip — 포인트 미지급)
+    수신: …/dashboard (retained) · …/point (+app_settings.task_complete_point, 기본 100pt)
+    ※ 12·13은 22번 "이벤트 발행 시점 판단"의 트리거이기도 하다
+14. 발행: orchestration/{sessionId}/ai/request  → type=text | voice(/api/voice/upload 선행)
+    수신: …/ai/response · …/ai/suggestions (후속 제안 2개 자동)
 15. 발행: orchestration/{sessionId}/store/purchase
-    수신: orchestration/{sessionId}/point        → 차감 후 잔액
-    수신: orchestration/{sessionId}/store/owned  → 보유 목록 갱신 (retained)
+    수신: …/point (차감 후 잔액) · …/store/owned (retained)
+16. 발행: orchestration/{sessionId}/task/option/select · …/event/option/select
+    수신: …/task/option/select/response · …/event/option/select/response
+          { ok, command_id, status:"queued" | "no_spot_job" | "rejected" }
+          ※ 선택지에 spot_action이 있으면 SPOT 명령을 디바이스 명령 큐에 적재 (23번)
+17. 발행: orchestration/{sessionId}/spot/command { action, params }
+    수신: …/spot/command/response { ok, command_id, status:"queued" }
+          → 이후 …/spot/ack · …/spot/plan 으로 진행 상황 릴레이 (23번)
+
+── 세션 중 — Vision 연동 (서버 자동) ────────────────────────────────────────
+18. (Vision) vision/profile/person — 세션 시작 6~10초 후 1회
+    → users.gender 저장, 외모 요약을 users.description에 추가
+    → 에셋 관리 사진 풀에서 LLM이 1장 선택(app_settings: asset_selection_prompt)
+      → users.asset_id 저장 → 8번 …/me 재발행 (user_image 포함)
+19. (Vision) vision/position/person — 추적 중 계속
+    수신: orchestration/{sessionId}/position  (retained)
+          → { timestamp, x, y, location?: { id, name, cctv?, content? } }
+          ※ zone_id → 세션 배정 장소(미방문 인스턴스 우선, home은 마지막 인스턴스 고정) 매핑
+    (서버) 장소가 바뀐 순간 = "도착": user_location_history 기록 →
+          ┌ 22번 이벤트 발행 시점 판단 (trigger=arrival)
+          └ 도착 자동화 규칙 평가 (아래 24번)
+20. (Vision) vision/position/spot
+    수신: orchestration/{sessionId}/spot/position  (retained) → { timestamp, x, y, location?: {id, name} }
+21. (Vision) vision/emotion/person (0.5초 간격) → user_emotion_history 저장 (발행 없음)
+
+── 세션 중 — 서버 자동 판단/발행 ────────────────────────────────────────────
+22. 수신: orchestration/{sessionId}/event  — 이벤트 팝업 (retain 없음, 장소당 1회)
+          트리거: 장소 도착(19) · 태스크 시작/완료/건너뜀(12·13)
+          → 현재 장소에 매핑된 미발행 이벤트가 있으면 LLM이 "지금 띄울지" 판단
+            (app_settings: event_timing_prompt / event_timing_max_deferrals /
+             event_timing_llm_enabled=0이면 도착 즉시 발행)
+          → { event_id, title, type, category, description, options[], device? }
+23. 디바이스 명령 큐 (ministack SQS FIFO, 디바이스별 직렬화)
+          16·17·24에서 들어온 SPOT/Hub/로봇팔/반려로봇 명령을 앞 명령 완료(ack/timeout) 후
+          순서대로 발행: robot/{robotId}/command · physicalai/hub/request · …
+          완료 신호: robot/{robotId}/ack 종결 status · physicalai/hub/response
+    수신: orchestration/{sessionId}/spot/ack · …/spot/plan (릴레이)
+          orchestration/spot/{robotId}/state · waypoints · scenarios · estop (로봇 전역, retained)
+24. 도착 자동화 (19번 도착 시)
+          세션에 그 장소에서 배정된 태스크(user_tasks)·이벤트(user_locations.event_id)·장소 자체에
+          붙은 규칙(arrival_automations)을 모아 보유 아이템·태스크 상태·발화 정책으로 거른 뒤
+          액션 체인을 23번 큐에 적재. 결과는 automation_runs(백오피스 실행 로그)
 
 ── 세션 종료 ───────────────────────────────────────────────────────────────
-16. 발행: orchestration/{sessionId}/task/report/request
-          → 태스크 리포트 조회 요청 (빈 payload)
+25. 발행: orchestration/{sessionId}/task/report/request (빈 payload)
     수신: orchestration/{sessionId}/task/report/response
           → 완료/건너뜀/진행중/대기 분류 + AI 요약
-17. 발행: orchestration/{sessionId}/signout
-    수신: orchestration/{sessionId}/signout/response → { ok, status: "ended" }
+26. 발행: orchestration/{sessionId}/signout
+    수신: orchestration/{sessionId}/signout/response { ok, status:"ended" }
+    (서버) vision/session/end 발행 · …/me retained 삭제(빈 payload)
+    ※ 마지막 MQTT 행위 후 24시간 지나면 자동 종료 (expire-sessions job)
 ```
 
 **태스크 상태 전이**
