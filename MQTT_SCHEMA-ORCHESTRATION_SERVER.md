@@ -1082,18 +1082,8 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 **Topic:** `orchestration/persona/list`
 > Retained. 서버 시작 시 자동 발행. 구독 즉시 최신 목록 수신.
 
-**Payload**
-
-```json
-[
-  {
-    "id": 1,
-    "title": "New Journey Planner",
-    "summary": "한 줄 요약",
-    "avatar_url": "https://example.com/ari.png"
-  }
-]
-```
+**Payload** — [AI 동반자 전체 목록 스냅샷](#11-ai-동반자-전체-목록-스냅샷)과 완전히 동일
+(`id`는 UUID v7 **문자열**). 필드 설명은 §11 참고.
 
 ---
 
@@ -1103,18 +1093,27 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > Retained. 서버 시작 시 자동 발행. 구독 즉시 최신 목록 수신. `orchestration/persona/list`와
 > 동일한 페이로드를 동시에 발행한다.
 
-**Payload**
+**Payload** — AI 동반자 객체 배열
 
 ```json
 [
   {
-    "id": 1,
-    "title": "New Journey Planner",
-    "summary": "한 줄 요약",
+    "id": "019670ab-aaaa-7bbb-c001-dd1122334455",
+    "title": "Ari",
+    "summary": "New Journey Planner",
+    "prompt": "당신은 여행 플래너 Ari입니다. …",
     "avatar_url": "https://example.com/ari.png"
   }
 ]
 ```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `id` | string | AI 동반자 ID — **UUID v7 문자열** (정수 아님). `create-persona` 요청의 `persona_id`, `orchestration/{sessionId}/me`의 `ai_companion.id`와 같은 값 |
+| `title` | string | 이름/직책 (백오피스 "AI 동반자" 이름) |
+| `summary` | string | 한 줄 요약 |
+| `prompt` | string | LLM 시스템 프롬프트 원문 — 태블릿 표시용이 아니므로 UI에 노출하지 말 것 |
+| `avatar_url` | string | 아바타 이미지 URL (상대 경로 `/s3/...` 또는 절대 URL) |
 
 ---
 
