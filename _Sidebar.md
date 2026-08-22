@@ -27,6 +27,7 @@
 - [개발 일정·할 일 점검표 (단계별 진행 점검)](DEV_PLAN)
 - [로봇 Adapter 개발 온보딩 (HA·MQTT 계정 등록, 토픽 적용, 테스트 송수신, 상태 확인)](ROBOT_ADAPTER_ONBOARDING)
 - [LG ThinQ 가전 연동 (HA 통합 · REST 데이터 취득 · 제어)](LG_THINQ_INTEGRATION)
+- [장소 도착 자동화 (태스크/이벤트/장소 규칙 → SPOT·로봇팔·반려로봇·Hub 자동 명령)](LOCATION_AUTOMATION_DESIGN)
 
 ### 시퀀스 다이어그램
 - [SPOT · 로봇팔 연동 흐름](sequence)

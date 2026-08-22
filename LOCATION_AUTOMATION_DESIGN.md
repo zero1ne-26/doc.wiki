@@ -1,6 +1,12 @@
 # 장소 도착 자동화 (Location Automation) 설계
 
-> 작성일: 2026-08-22 · 상태: **초안 (논의용)**
+> 작성일: 2026-08-22 · 상태: **1차 구현 완료** (orchestration-server `6c0c7e0`, 마이그레이션 085)
+>
+> 구현 범위: §3 테이블 3개 · §4 실행 엔진(`internal/mqttx/arrival_automation.go`) · Admin REST
+> (`/admin/{tasks|events|locations}/:id/automations`, `/admin/automations[/runs|/:id/fire]`) ·
+> 백오피스(태스크/이벤트/장소 상세 편집기, 로봇 연동 → 규칙 목록·실행 로그).
+> **미구현:** §4.4 `automation/fired` 토픽(FE 수요 미확인), §6-5 세션 종료 시 대기 액션 취소,
+> `leave`/`dwell` 트리거. 로봇팔·반려로봇은 스키마 확정 전까지 `params.topic` + payload JSON 자유 입력.
 >
 > 사용자가 특정 장소에 도착한 것을 Vision 위치 정보로 감지했을 때, **그 사용자에게 그 장소에
 > 배정된 태스크/이벤트**와 **보유 아이템**에 따라 SPOT · 로봇팔 · 반려로봇 · Hub 등에
