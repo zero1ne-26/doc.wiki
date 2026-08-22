@@ -1682,6 +1682,7 @@ pending / in_progress → skip
         ]
       },
       {
+        "id": "019670ab-5555-7666-b001-000000000004",
         "kind": "destination",
         "place": "집",
         "contexts": [
