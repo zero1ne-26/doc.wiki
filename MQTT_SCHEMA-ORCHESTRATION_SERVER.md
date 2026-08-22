@@ -897,20 +897,33 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
   "ai_companion": {
     "id": "019670ab-aaaa-7bbb-c001-dd1122334455",
     "title": "Ari",
-    "summary": "New Journey Planner",
+    "prompt": "당신은 여행 플래너 Ari입니다. …",
     "avatar_url": "https://example.com/ari.png"
+  },
+  "user_image": {
+    "asset_id": "019670ab-eeee-7fff-a001-001122334455",
+    "image_url": "/s3/persona-images/user-assets/2026/08/….png",
+    "name": "20대 여성 캐주얼"
   }
 }
 ```
 
+> **재발행:** 세션 생성 시 1회 발행되고, 이후 `user_image`가 정해지거나 바뀌면(Vision 외모 분석 수신 →
+> LLM 선택, 어드민 재선택/수동 지정) 같은 토픽으로 **다시 발행**된다(retained 갱신). 클라이언트는
+> 첫 수신 이후에도 구독을 유지해야 사용자 사진을 받는다.
+
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `image_url` | string | AI 동반자 아바타 이미지 URL (`ai_companion.avatar_url`과 동일 — 하위 호환용) |
-| `ai_companion` | object | 이 세션에 배정된 **AI 동반자** — `create-persona/response`의 `persona`와 같은 값(프롬프트 제외). retained라 재접속·다른 클라이언트도 이 토픽만 구독하면 누가 배정됐는지 알 수 있다 |
+| `ai_companion` | object | 이 세션에 배정된 **AI 동반자**. retained라 재접속·다른 클라이언트도 이 토픽만 구독하면 누가 배정됐는지 알 수 있다 (`summary`는 내려주지 않음) |
 | `ai_companion.id` | string | AI 동반자 ID (UUID v7, `orchestration/ai-companion/list`의 `id`) |
 | `ai_companion.title` | string | 이름/직책 |
-| `ai_companion.summary` | string | 한 줄 요약 |
+| `ai_companion.prompt` | string | AI 시스템 프롬프트 원문 (`personas.prompt`) — 태블릿 측 LLM 호출용 |
 | `ai_companion.avatar_url` | string | 아바타 이미지 URL |
+| `user_image` | object \| 생략 | **사용자 대표 사진** — 백오피스 "에셋 관리"의 사진 풀(`user_assets`) 중 Vision 외모 분석(`vision/profile/person`: 성별·나이대·머리·안경·스타일)을 LLM이 각 에셋의 `description_llm`과 대조해 고른 1장. Vision 분석이 아직 안 왔거나 후보가 없으면 생략 |
+| `user_image.asset_id` | string | `user_assets.id` (UUID v7) |
+| `user_image.image_url` | string | 사진 URL |
+| `user_image.name` | string | 에셋 이름 (어드민 표시용) |
 | `username` | string | 사용자 이름 — `create-persona` 요청의 `intro_message`에서 LLM으로 추출되거나, 추출하지 못했으면(자기소개 미제공, 이름 미언급 등) `"여행자"` |
 | `has_children` | boolean | 자녀 유무 — `users.has_children` 값 그대로 (`create-persona` 요청의 `user_meta_answers` 중 `effect: "has_children"` 문항 응답으로 결정, 기본 `false`) |
 
