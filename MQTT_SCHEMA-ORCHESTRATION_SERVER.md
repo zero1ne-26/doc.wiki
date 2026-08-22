@@ -894,7 +894,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
   "image_url": "https://example.com/ari.png",
   "username": "홍길동",
   "has_children": false,
-  "companion": {
+  "ai_companion": {
     "id": "019670ab-aaaa-7bbb-c001-dd1122334455",
     "title": "Ari",
     "summary": "New Journey Planner",
@@ -905,8 +905,8 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
-| `image_url` | string | AI 동반자 아바타 이미지 URL (`companion.avatar_url`과 동일 — 하위 호환용) |
-| `companion` | object | 이 세션에 배정된 **AI 동반자** — `create-persona/response`의 `persona`와 같은 값(프롬프트 제외). retained라 재접속·다른 클라이언트도 이 토픽만 구독하면 누가 배정됐는지 알 수 있다 |
+| `image_url` | string | AI 동반자 아바타 이미지 URL (`ai_companion.avatar_url`과 동일 — 하위 호환용) |
+| `ai_companion` | object | 이 세션에 배정된 **AI 동반자** — `create-persona/response`의 `persona`와 같은 값(프롬프트 제외). retained라 재접속·다른 클라이언트도 이 토픽만 구독하면 누가 배정됐는지 알 수 있다 |
 | `companion.id` | string | AI 동반자 ID (UUID v7, `orchestration/ai-companion/list`의 `id`) |
 | `companion.title` | string | 이름/직책 |
 | `companion.summary` | string | 한 줄 요약 |
