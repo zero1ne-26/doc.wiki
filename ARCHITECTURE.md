@@ -6,6 +6,8 @@
 > 반려로봇 · Hub · 미래차)의 토픽 흐름까지 담겨 있다. draw.io 데스크톱/웹(app.diagrams.net)에서 열어 편집.
 > 세션 단위 토픽 순서는 [세션 흐름 요약](MQTT_SCHEMA-ORCHESTRATION_SERVER#세션-흐름-요약) 참고.
 
+![시스템 아키텍처](https://github.com/zero1ne-26/doc/wiki/drawio/architecture.png)
+
 ## 전체 구성도 (개요)
 
 ```mermaid
