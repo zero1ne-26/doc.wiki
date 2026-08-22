@@ -893,13 +893,24 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 {
   "image_url": "https://example.com/ari.png",
   "username": "홍길동",
-  "has_children": false
+  "has_children": false,
+  "companion": {
+    "id": "019670ab-aaaa-7bbb-c001-dd1122334455",
+    "title": "Ari",
+    "summary": "New Journey Planner",
+    "avatar_url": "https://example.com/ari.png"
+  }
 }
 ```
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
-| `image_url` | string | 페르소나 아바타 이미지 URL |
+| `image_url` | string | AI 동반자 아바타 이미지 URL (`companion.avatar_url`과 동일 — 하위 호환용) |
+| `companion` | object | 이 세션에 배정된 **AI 동반자** — `create-persona/response`의 `persona`와 같은 값(프롬프트 제외). retained라 재접속·다른 클라이언트도 이 토픽만 구독하면 누가 배정됐는지 알 수 있다 |
+| `companion.id` | string | AI 동반자 ID (UUID v7, `orchestration/ai-companion/list`의 `id`) |
+| `companion.title` | string | 이름/직책 |
+| `companion.summary` | string | 한 줄 요약 |
+| `companion.avatar_url` | string | 아바타 이미지 URL |
 | `username` | string | 사용자 이름 — `create-persona` 요청의 `intro_message`에서 LLM으로 추출되거나, 추출하지 못했으면(자기소개 미제공, 이름 미언급 등) `"여행자"` |
 | `has_children` | boolean | 자녀 유무 — `users.has_children` 값 그대로 (`create-persona` 요청의 `user_meta_answers` 중 `effect: "has_children"` 문항 응답으로 결정, 기본 `false`) |
 
