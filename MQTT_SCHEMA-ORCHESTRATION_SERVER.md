@@ -469,9 +469,11 @@
 > 선택지에 SPOT 작업이 없으면 `{ok:true, status:"no_spot_job"}`으로 응답한다(에러 아님).
 >
 > 선택지에 반려로봇(REX) 작업(admin이 설정한 `task_options.companion_capability`)도 있으면
-> SPOT 작업과 별개로(다른 큐 그룹이라 병렬) 즉시 큐잉·발행한다. 둘 다 있으면 응답의
-> `command_id`는 SPOT 것을 우선하고, SPOT 작업이 없고 반려로봇 작업만 있으면 반려로봇의
-> `command_id`를 대신 싣는다. 둘 다 없으면 `no_spot_job`을 그대로 유지한다(호환).
+> SPOT 작업과 별개로(다른 큐 그룹이라 병렬) 즉시 큐잉·발행한다. **반려로봇 잡은 SPOT 해석보다
+> 먼저 적재**되므로, SPOT 미배정·목적지 미매핑 등으로 SPOT이 `rejected`돼도 반려로봇 작업은
+> 그대로 실행된다. 둘 다 있으면 응답의 `command_id`는 SPOT 것을 우선하고, SPOT 작업이 없고
+> 반려로봇 작업만 있으면 반려로봇의 `command_id`를 대신 싣는다. 둘 다 없으면 `no_spot_job`을
+> 그대로 유지한다(호환).
 
 **서버 발행 토픽**
 
@@ -558,9 +560,11 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > 보내거나 큐 타임아웃(기본 30s)된 뒤 순서대로 CloudEvents envelope(`specversion: "1.0"`,
 > `type: "robot.command"`)으로 `robot/{robotId}/command`에 발행된다.
 >
-> 단, `capability: "stop"`은 큐를 우회해 `priority: "safety"`로 즉시 발행되고, 그 로봇 그룹에서
-> 실행 중이던 잡은 ack를 기다리지 않고 `cancelled_by_stop`으로 즉시 종료된다(`_priority` 파라미터로
-> 이 안전 우선순위를 우회할 수 없다).
+> 단, 태블릿·선택지에서 온 `capability: "stop"`은 큐를 우회해 `priority: "safety"`로 즉시 발행되고,
+> 그 로봇 그룹에서 실행 중이던 잡은 ack를 기다리지 않고 `cancelled_by_stop`으로 즉시 종료된다
+> (`_priority` 파라미터로 이 안전 우선순위를 우회할 수 없다). 반면 **장소 도착 자동화 규칙의
+> `stop`은 액션 체인의 자리를 지킨다** — 앞 액션이 끝난 뒤 발행돼야 취소 대상이 존재하기 때문이다.
+> 이 경우에도 서버는 stop의 ack를 기다리지 않고 발행 즉시 다음 액션으로 넘어간다.
 >
 > 상세 로봇 프로토콜(capability별 params, ack/state/fault/event/capabilities 스키마)은
 > [`MQTT_SCHEMA-COMPANION_ROBOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-COMPANION_ROBOT) 참고.
@@ -1563,8 +1567,11 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 | `timestamp` | string | REX가 기록한 시각 |
 
 > 원본은 CloudEvents 1.0 envelope(`specversion`/`type`/`source`/`id`/`time`/`subject`/`datacontenttype`/`data`)이며,
-> 서버는 `data` 필드만 벗겨 위 형태로 릴레이한다. SPOT과 같은 `robot/+/ack` 토픽을 공유하며, 페이로드
-> 최상위에 `specversion` 키가 있으면 REX(envelope) 경로로, 없으면 SPOT(평문) 경로로 분기한다.
+> 서버는 `data` 필드만 벗겨 위 형태로 릴레이한다. SPOT과 같은 `robot/+/ack` 토픽을 공유하며,
+> **`robot/{id}/...`의 `{id}`가 `COMPANION_ROBOT_ID`와 같으면 페이로드 형식과 무관하게 REX 경로**,
+> 아니면 최상위 `specversion` 유무(envelope=REX, 평문=SPOT)로 폴백 판별한다. SPOT 스키마도 envelope를
+> 규정하고 있어 형식만으로 가르면 SPOT 큐가 전부 타임아웃되기 때문이다. REX 경로에 envelope가 아닌
+> 페이로드가 오면 로그만 남기고 무시한다.
 
 ---
 
@@ -1578,8 +1585,10 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 [`MQTT_SCHEMA-COMPANION_ROBOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-COMPANION_ROBOT)
 참고). 특정 세션이 아니라 로봇 단위이므로 어떤 클라이언트든 활성 세션과 무관하게 구독할 수 있다.
 
-`state`는 SPOT과 같은 `robot/+/state` 토픽을 공유한다 — 페이로드에 `specversion`이 있으면 REX,
-없으면 SPOT(평문)으로 분기한다. `fault`/`event`/`capabilities`는 REX 전용 신규 구독이다.
+`state`는 SPOT과 같은 `robot/+/state` 토픽을 공유한다 — ack와 같은 규칙으로 `robot_id ==
+COMPANION_ROBOT_ID`면 REX, 아니면 `specversion` 유무로 폴백 분기한다. REX LWT(`offline`)처럼
+envelope가 아닌 페이로드도 REX 경로로 가며, 이때는 원문 그대로 릴레이한다.
+`fault`/`event`/`capabilities`는 REX 전용 신규 구독이다.
 
 ---
 
