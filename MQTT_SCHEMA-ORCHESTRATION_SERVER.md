@@ -21,6 +21,7 @@
    10. [SPOT 명령 요청](#10-spot-명령-요청)
    11. [태스크 선택지 선택 요청](#11-태스크-선택지-선택-요청)
    12. [이벤트 선택지 선택 요청](#12-이벤트-선택지-선택-요청)
+   13. [반려로봇(REX) 명령 요청](#13-반려로봇rex-명령-요청)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -42,6 +43,8 @@
    18. [SPOT 명령 응답/릴레이](#18-spot-명령-응답릴레이)
    19. [SPOT 로봇 전역 상태](#19-spot-로봇-전역-상태)
    20. [SPOT 현재 위치 (Vision 연동)](#20-spot-현재-위치-vision-연동)
+   21. [반려로봇(REX) 명령 응답/릴레이](#21-반려로봇rex-명령-응답릴레이)
+   22. [반려로봇(REX) 로봇 전역 상태](#22-반려로봇rex-로봇-전역-상태)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -60,7 +63,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-21 |
+| 최종 수정일 | 2026-08-23 |
 
 ---
 
@@ -82,6 +85,7 @@
 | `orchestration/{sessionId}/spot/command` | C→S | 1 | - | SPOT 명령 요청 |
 | `orchestration/{sessionId}/task/option/select` | C→S | 1 | - | 태스크 선택지 선택 요청 |
 | `orchestration/{sessionId}/event/option/select` | C→S | 1 | - | 이벤트 선택지 선택 요청 |
+| `orchestration/{sessionId}/companion/command` | C→S | 1 | - | 반려로봇(REX) 명령 요청 |
 
 ### SERVER → CLIENT
 
@@ -111,6 +115,12 @@
 | `orchestration/spot/{robotId}/scenarios` | S→C | 1 | O | SPOT 실행 가능 시나리오 목록 릴레이 |
 | `orchestration/spot/{robotId}/estop` | S→C | 2 | O | SPOT 비상정지 발생·해제 릴레이 |
 | `orchestration/{sessionId}/spot/position` | S→C | 1 | O | SPOT 로봇 현재 위치 (Vision `vision/position/spot` zone_id를 매핑한 장소) |
+| `orchestration/{sessionId}/companion/command/response` | S→C | 1 | X | 반려로봇(REX) 명령 큐 등록 결과/거부 사유 |
+| `orchestration/{sessionId}/companion/ack` | S→C | 1 | X | 반려로봇(REX) 명령 접수·완료 응답 릴레이 |
+| `orchestration/companion/{robotId}/state` | S→C | 1 | O | 반려로봇(REX) 전역 상태 릴레이 |
+| `orchestration/companion/{robotId}/fault` | S→C | 1 | O | 반려로봇(REX) 결함 상태 릴레이 |
+| `orchestration/companion/{robotId}/event` | S→C | 1 | X | 반려로봇(REX) 이벤트 릴레이 |
+| `orchestration/companion/{robotId}/capabilities` | S→C | 1 | O | 반려로봇(REX) 지원 capability 목록 릴레이 |
 
 ---
 
@@ -457,6 +467,11 @@
 > waypoint label(`device_locations.spot_waypoint_label`, 백오피스 "SPOT 장소 관리")을
 > destination으로 사용한다. 매핑이 없으면 `rejected`로 응답한다.
 > 선택지에 SPOT 작업이 없으면 `{ok:true, status:"no_spot_job"}`으로 응답한다(에러 아님).
+>
+> 선택지에 반려로봇(REX) 작업(admin이 설정한 `task_options.companion_capability`)도 있으면
+> SPOT 작업과 별개로(다른 큐 그룹이라 병렬) 즉시 큐잉·발행한다. 둘 다 있으면 응답의
+> `command_id`는 SPOT 것을 우선하고, SPOT 작업이 없고 반려로봇 작업만 있으면 반려로봇의
+> `command_id`를 대신 싣는다. 둘 다 없으면 `no_spot_job`을 그대로 유지한다(호환).
 
 **서버 발행 토픽**
 
@@ -465,7 +480,9 @@
 | `orchestration/{sessionId}/task/option/select/response` | X | `{ok, command_id, status, error}` — SPOT 명령 응답(10번 항목)과 동일 형태. SPOT과 무관한 선택지는 `status:"no_spot_job"` |
 
 SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명령 요청"과 동일하게
-`orchestration/{sessionId}/spot/ack`·`/plan`으로 릴레이된다.
+`orchestration/{sessionId}/spot/ack`·`/plan`으로 릴레이된다. 반려로봇(REX) 명령이 큐잉된
+경우는 "13. 반려로봇(REX) 명령 요청"과 동일하게 `orchestration/{sessionId}/companion/ack`로
+릴레이된다.
 
 ---
 
@@ -499,6 +516,10 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > 않았다면(잘못된 `event_id` 등) `rejected`로 응답한다. waypoint 매핑이 없어도
 > 동일하게 `rejected`. 선택지에 SPOT 작업이 없으면 `{ok:true, status:"no_spot_job"}`으로
 > 응답한다(에러 아님).
+>
+> 선택지에 반려로봇(REX) 작업(admin이 설정한 `event_options.companion_capability`)도 있으면
+> SPOT 작업과 별개로(다른 큐 그룹이라 병렬) 즉시 큐잉·발행한다. `command_id` 우선순위와
+> `no_spot_job` 처리는 "11. 태스크 선택지 선택 요청"과 동일하다.
 
 **서버 발행 토픽**
 
@@ -507,7 +528,51 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `orchestration/{sessionId}/event/option/select/response` | X | `{ok, command_id, status, error}` — SPOT 명령 응답(10번 항목)과 동일 형태. SPOT과 무관한 선택지는 `status:"no_spot_job"` |
 
 SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명령 요청"과 동일하게
-`orchestration/{sessionId}/spot/ack`·`/plan`으로 릴레이된다.
+`orchestration/{sessionId}/spot/ack`·`/plan`으로 릴레이된다. 반려로봇(REX) 명령이 큐잉된
+경우는 "13. 반려로봇(REX) 명령 요청"과 동일하게 `orchestration/{sessionId}/companion/ack`로
+릴레이된다.
+
+---
+
+### 13. 반려로봇(REX) 명령 요청
+
+**Topic:** `orchestration/{sessionId}/companion/command`
+
+**Payload**
+
+```json
+{
+  "capability": "greet",
+  "params": { "target": "user", "style": "warm", "_utterance_hint": "안녕하세요" }
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `capability` | string | Y | REX capability whitelist 값: `stop`\|`say`\|`converse`\|`remind`\|`express_emotion`\|`gesture`\|`greet`\|`approach`\|`look_at`\|`mimic_pose`\|`sit`\|`stand`\|`goto`\|`wander`\|`dock`\|`led`\|`dance`\|`project`\|`show` |
+| `params` | object | N | capability별 파라미터. 예약 키 `_priority`\|`_reason`\|`_utterance_hint`\|`_must_complete`는 서버가 꺼내 `robot/{id}/command` envelope의 `priority`/`context`로 옮기고 `data.params`에는 넣지 않는다 |
+
+> REX는 부스에 1대 고정(세션 배정 테이블 없음) — 대상 로봇은 환경변수 `COMPANION_ROBOT_ID`(기본
+> `REX`)로 고정된다. 명령은 **디바이스 명령 큐**(로봇 단위 직렬화, 그룹 키 `companion:{robotId}`)에
+> 적재되고(`status: "queued"`), 같은 로봇의 앞 명령이 종결 ack(`completed`\|`failed`\|`rejected`)를
+> 보내거나 큐 타임아웃(기본 30s)된 뒤 순서대로 CloudEvents envelope(`specversion: "1.0"`,
+> `type: "robot.command"`)으로 `robot/{robotId}/command`에 발행된다.
+>
+> 단, `capability: "stop"`은 큐를 우회해 `priority: "safety"`로 즉시 발행되고, 그 로봇 그룹에서
+> 실행 중이던 잡은 ack를 기다리지 않고 `cancelled_by_stop`으로 즉시 종료된다(`_priority` 파라미터로
+> 이 안전 우선순위를 우회할 수 없다).
+>
+> 상세 로봇 프로토콜(capability별 params, ack/state/fault/event/capabilities 스키마)은
+> [`MQTT_SCHEMA-COMPANION_ROBOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-COMPANION_ROBOT) 참고.
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{sessionId}/companion/command/response` | X | 큐 등록 결과(`{ok, command_id, status: "queued"}`) 또는 거부 사유(`invalid payload`\|`invalid capability`\|`dispatch failed`) |
+
+명령이 실제로 큐잉된 경우, 이후 진행 상황은 `orchestration/{sessionId}/companion/ack`로
+릴레이된다 ("21. 반려로봇(REX) 명령 응답/릴레이" 참고).
 
 ---
 
@@ -1450,6 +1515,74 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 
 ---
 
+### 21. 반려로봇(REX) 명령 응답/릴레이
+
+**Topic:** `orchestration/{sessionId}/companion/command/response`, `.../companion/ack`
+
+"13. 반려로봇(REX) 명령 요청"에서 발행한 명령에 대한 응답/진행 상황 릴레이.
+
+**`command/response` Payload**
+
+```json
+{ "ok": true, "command_id": "01a02e5e-e98a-78e1-bbde-fa8bbe7b4be4", "status": "queued" }
+```
+
+```json
+{ "ok": false, "status": "rejected", "error": "invalid capability" }
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `ok` | boolean | 성공 여부 |
+| `command_id` | string | 큐에 적재된 명령 ID (UUID v7). 거부 시 생략 |
+| `status` | string | `queued` \| `rejected` |
+| `error` | string | 거부 사유 (거부 시에만) |
+
+**`ack` Payload** (REX가 보낸 CloudEvents envelope의 `data`만 벗겨 그대로 릴레이)
+
+```json
+{
+  "session_id": "sess-1",
+  "command_id": "01a02e5e-e98a-78e1-bbde-fa8bbe7b4be4",
+  "robot_id": "REX",
+  "status": "completed",
+  "reason": null,
+  "result": null,
+  "timestamp": "2026-08-23T11:30:00.000Z"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `session_id` | string | 명령을 보낸 세션 ID |
+| `command_id` | string | 대응하는 명령 ID |
+| `robot_id` | string | 로봇 ID (`COMPANION_ROBOT_ID`, 기본 `REX`) |
+| `status` | string | `accepted`\|`started`\|`completed`\|`failed`\|`rejected`. `completed`/`failed`/`rejected`만 종결로 간주해 디바이스 명령 큐를 진행시킨다. `accepted`/`started`는 릴레이만 하고 큐는 그대로 대기 |
+| `reason` | string\|null | 상태 설명 (실패 사유 등) |
+| `result` | object\|null | capability별 결과 데이터 (있으면) |
+| `timestamp` | string | REX가 기록한 시각 |
+
+> 원본은 CloudEvents 1.0 envelope(`specversion`/`type`/`source`/`id`/`time`/`subject`/`datacontenttype`/`data`)이며,
+> 서버는 `data` 필드만 벗겨 위 형태로 릴레이한다. SPOT과 같은 `robot/+/ack` 토픽을 공유하며, 페이로드
+> 최상위에 `specversion` 키가 있으면 REX(envelope) 경로로, 없으면 SPOT(평문) 경로로 분기한다.
+
+---
+
+### 22. 반려로봇(REX) 로봇 전역 상태
+
+**Topic:** `orchestration/companion/{robotId}/state` (retained), `.../fault` (retained),
+`.../event` (retained 아님), `.../capabilities` (retained)
+
+세션과 무관한 REX 전역 상태·결함·이벤트·capability 목록을, CloudEvents envelope의 `data`만
+벗겨 그대로 릴레이한다 (`robot/{robotId}/state`·`/fault`·`/event`·`/capabilities` 원본,
+[`MQTT_SCHEMA-COMPANION_ROBOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-COMPANION_ROBOT)
+참고). 특정 세션이 아니라 로봇 단위이므로 어떤 클라이언트든 활성 세션과 무관하게 구독할 수 있다.
+
+`state`는 SPOT과 같은 `robot/+/state` 토픽을 공유한다 — 페이로드에 `specversion`이 있으면 REX,
+없으면 SPOT(평문)으로 분기한다. `fault`/`event`/`capabilities`는 REX 전용 신규 구독이다.
+
+---
+
 ## 관련 REST API
 
 ### 1. 음성 파일 업로드
@@ -1554,7 +1687,7 @@ Content-Type: multipart/form-data
 | 항목 | 내용 |
 |------|------|
 | QoS | 모든 토픽 QoS 1 |
-| Retained | `orchestration/persona/list`, `orchestration/ai-companion/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned`, `orchestration/{sessionId}/point` |
+| Retained | `orchestration/persona/list`, `orchestration/ai-companion/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned`, `orchestration/{sessionId}/point`, `orchestration/companion/{robotId}/state`, `orchestration/companion/{robotId}/fault`, `orchestration/companion/{robotId}/capabilities` |
 | 세션 종료 시 | `orchestration/{sessionId}/me`에 빈 페이로드로 retained 삭제 |
 | MQTT 브로커 | 기본 `tcp://127.0.0.1:1883` |
 | 구독 패턴 | `orchestration/#` |
