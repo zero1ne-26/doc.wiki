@@ -6,9 +6,28 @@
 
 - 대상 구현: `zer01ne-future-car-server` 브랜치 `main-2026`
 - 배포: Mac Studio (Tailscale) · FastAPI + paho-mqtt
-- 최종 수정일: 2026-08-23 (태스크 완료·passthrough·step4 질문 없음)
+- 최종 수정일: 2026-08-23 (상호작용 지도·구현 스펙 링크 추가)
 
 ---
+
+## 한눈에 — 미래차는 누구와 무엇을 주고받나
+
+```
+            plan · dashboard · me · ai/response            enter · exit
+   OC  ───────────────────────────────────────▶  미래차  ◀──────────────  태블릿
+   OC  ◀──────────────────────────────────────  미래차  ──────────────▶  태블릿
+            ai/request(질문) · task/complete · [ai/mode]     state · route · step · error
+```
+
+| 상대 | 미래차가 **받는** 것 | 미래차가 **보내는** 것 |
+|---|---|---|
+| **OC** | `plan`(페르소나·장소 카탈로그) · `dashboard`(차 앞뒤 장소·태스크) · `me`(동행자 프롬프트) · `ai/response`(관람객 발화) | `ai/request`(태블릿 채팅에 띄울 질문) · `task/complete` · `ai/mode`(제안) |
+| **태블릿** | `enter` · `exit` | `state` · `route` · `step` · `error` |
+
+즉 **데이터는 OC 에서 받고, 조작은 태블릿에서 받고, 결과는 양쪽에 보낸다.** OC 와의 상호작용이 적은 게 아니라
+"받는 것 4, 보내는 것 2~3" 으로 오히려 OC 쪽이 더 많다. 태블릿과는 요청 2종·응답 4종이 전부다.
+
+**구현 스펙(담당자 전달용)**: [OC](FUTURE_CAR-SPEC-OC) · [tablet-fe](FUTURE_CAR-SPEC-TABLET)
 
 ## 목차
 

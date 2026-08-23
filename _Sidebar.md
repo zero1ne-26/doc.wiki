@@ -9,6 +9,8 @@
    - [로봇팔](MQTT_SCHEMA-ROBOT_ARM)
    - [오케스트레이션 서버](MQTT_SCHEMA-ORCHESTRATION_SERVER)
    - [Future Car](MQTT_SCHEMA-FUTURE_CAR)
+     - [↳ OC 구현 스펙](FUTURE_CAR-SPEC-OC)
+     - [↳ tablet-fe 구현 스펙](FUTURE_CAR-SPEC-TABLET)
    - [Hub](MQTT_SCHEMA-HUB)
    - [Vision](MQTT_SCHEMA-VISION)
 6. [배포](DEPLOYMENT)
