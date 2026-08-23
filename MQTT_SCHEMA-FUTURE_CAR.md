@@ -143,25 +143,21 @@ OC 가 `plan` 을 `retain=true` 로 발행합니다. 그러면 **미래차 서�
 이 질문이 태블릿 채팅에 뜨고, 관람객이 답하면 그 답이 step1 생성의 재료가 된다.
 → 진행 흐름은 [7장](#7-상태머신-phase) 참고.
 
-### 3-2-1. 미래차가 보내는 `ai/request` — `passthrough` (⬜ OC 구현 요청)
+### 3-2-1. 여정 중 태블릿 채팅 — 세션 모드 (⬜ 제안, OC·태블릿 합의 필요)
 
-미래차가 태블릿 채팅에 띄우려는 문장(출발 질문, 각 step 의 question)은 **LLM 답변이 아니라 그대로 표시돼야 하는 문장**이다.
-지금은 `"… 이 문장을 바꾸지 말고 그대로 출력해줘"` 지시문을 붙여 LLM 이 읊게 하는데, 이러면 (1) 지시문이 대화 기록에 남아
-이후 답변을 오염시키고, (2) 후속 제안 2개가 매번 생성되고, (3) 페르소나 말투가 문장을 바꿀 수 있다.
+미래차 여정 동안 OC 의 AI 동반자와 미래차가 **따로 노는** 문제를 풀기 위한 제안이다.
+상세는 `docs/2026-08-23-oc-session-mode-proposal.md`. 요지:
 
-**요청하는 계약**: `ai/request` 에 `passthrough: true` 가 있으면 OC 는 **LLM·히스토리·suggestions 를 전부 건너뛰고**
-`ai/response` 에 `{ ok: true, context_id, message: text }` 를 그대로 발행한다(transcript 는 비워도 된다).
+- 새 토픽 **`orchestration/{sessionId}/ai/mode`** (retained). 미래차가 `enter` 직후 `{"mode":"car","ttl_sec":1800}`,
+  `exit` 직후 `{"mode":"chat"}` 를 발행한다.
+- **car 모드**에서 OC 는 관람객 발화에 **STT 만** 하고(`message` 빈 문자열) LLM 답변·후속 제안을 생략한다.
+  미래차가 보내는 `passthrough: true` 요청은 LLM 없이 `text` 를 그대로 `message` 로 발행한다.
+- 안전장치: TTL 만료·`exit`·`signout` 세 겹으로 모드가 풀린다(안 풀리면 채팅이 영구 먹통).
+- 태블릿은 `message == ""` 이면 AI 말풍선을 그리지 않는다. 그 외 변경 없음.
+- `passthrough` 는 모드와 무관하게 항상 "LLM 없이 그대로" 다. 미래차는 **이미 이 플래그를 보내고 있다.**
 
-```json
-{ "context_id": "<미래차가 생성>", "type": "text", "passthrough": true, "text": "출발 할까요?" }
-```
-
-미래차는 **이미 이 플래그를 보내고 있다**(Go 는 모르는 필드를 무시하므로 해롭지 않다). OC 가 구현하면 미래차 env
-`OC_AI_PASSTHROUGH=true` 한 줄로 지시문이 빠진다.
-
-> ⬜ **추가 검토 — 여정 중 관람객 발화에 대한 OC 답변**: 관람객이 미래차의 질문에 답하면 OC 의 LLM 도 그 답에 응답한다.
-> 미래차 연출과 무관한 답이라 "두 AI 가 따로 논다"고 보일 수 있다. 해결하려면 OC 에 세션 단위 모드(예: `enter`~`exit` 동안
-> LLM 답변 생략, STT 만 수행)가 필요하다. passthrough 와 별개의 결정이라 여기 적어만 둔다.
+**합의 전까지** 미래차는 지금처럼 지시문("이 문장을 바꾸지 말고 그대로 출력해줘")을 동봉한다.
+가장 먼저 정할 것: 여정 중 관람객이 AI 동반자에게 일반 질문을 해도 답이 없어도 되는가.
 
 ### 3-3. `advance` · `start` (폐기 — 인바운드 별칭으로만 남음)
 
@@ -513,8 +509,7 @@ orchestration/{session_id}/future-car/request       QoS 1 · retain=false
 - ✅ **`enter` 발행 주체 — 태블릿으로 확정**(2026-08-20). 미래차는 누가 보내든 받지만, 계약상 발행 주체는 태블릿입니다.
 - ⬜ **`exit` 이후 다음 공간 전환 신호** — 주체/토픽 미확정. 미래차는 `state.next_place` 로 "다음 장소가 어디인지"까지만 알려줍니다.
 - ⬜ **명칭 정합** — 정본은 `future-car`/`exit`. 일부 내부 문서에 `futurecar`/`disembark` 가 남아 있으면 정리 필요.
-- ⬜ **OC: `ai/request.passthrough`** — 3-2-1 참고. 미래차는 이미 플래그를 보내고 있다.
-- ⬜ **OC: 여정 중 관람객 발화에 LLM 답변 생략 모드** — 3-2-1 의 추가 검토.
+- ⬜ **OC·태블릿: 세션 모드(`ai/mode`) + `passthrough`** — 3-2-1 과 `docs/2026-08-23-oc-session-mode-proposal.md`.
 - ⬜ **AsyncAPI 반영** — 위 RESPONSE 3종(`state`·`step`·`error`)을 `Orchestration MQTT API` 의 `future-car` 채널에 반영.
 - ℹ️ **`reaction` 폐기 여부** — 계약에만 남아있고 발행하지 않습니다. 유지할지 지울지 결정 필요.
 - ℹ️ **인증 없음** — `/mqtt/publish` 로 전시 중인 여정을 조작할 수 있습니다. Tailscale 망 안이라 우선순위는 낮으나, 외부 노출 시 대응 필요.
