@@ -49,7 +49,7 @@
 | 14 | RESPONSE 타입 | 3종 | **+ `route`** (이번 구간의 출발/도착 stop_id) |
 | 15 | `state.next` | `advance` \| `exit` | **`exit` 하나.** 마지막 스텝 도착 때만 실린다 |
 | 16 | 구독 토픽 | request · dashboard | **+ `ai/response` · `me`** |
-| 17 | 차량 태스크 | 제목만 소재로 사용 | **여정 안에서 전부 수행**하고 `task/complete` 로 완료 발행 |
+| 17 | 차량 태스크 | 제목만 소재로 사용 | **step 당 1개씩 서버가 배정·수행**하고 `task/complete` 로 완료 발행 |
 | 18 | step4 질문 | 있음 | **없음.** 마지막 step 뒤에는 질문을 띄우지 않는다 |
 | 19 | `ai/request` | 지시문 동봉 | **`passthrough: true`** 플래그 추가 (OC 구현 요청 중) |
 
@@ -215,7 +215,7 @@ OC 가 방문자의 **모든** 장소(집/공원/마트/차 …)와 태스크를
 |---|---|
 | `locations[].name` | **차량 장소 판별 기준.** 이름이 `차` 로 시작하면 차량으로 본다 |
 | `locations[].visit_order` | 정렬 키. 차 바로 **앞/뒤 장소**를 `prev_place`/`next_place` 로 뽑는다 |
-| `locations[].tasks[]` | 차에 걸린 태스크. `id`·`title`·`type`·`description`(첫 줄)·`status` 를 추려 스텝 생성에 넣는다. **여정(step1~4) 안에서 `status=pending` 인 것을 전부 수행**하고, 관람객이 그 연출을 본 뒤(렌더 완료) `task/complete` 를 발행한다. step4 가 끝날 때 남은 것은 일괄 완료한다. OC 의 dashboard 재발행으로 `status` 가 `done` 으로 바뀌어 돌아온다 |
+| `locations[].tasks[]` | 차에 걸린 태스크. `id`·`title`·`type`·`description`(첫 줄)·`status` 를 추려 스텝 생성에 넣는다. **step 당 정확히 1개** — 서버가 `status=pending` 인 것 중 첫 번째를 그 step 에 배정해 연출에 녹이고, 관람객이 본 뒤(렌더 완료) `task/complete` 를 발행한다. 4 step 이라 태스크가 3개면 한 step 은 태스크 없이 가고, 5개면 하나는 남는다(몰아서 처리하지 않음). OC 의 dashboard 재발행으로 `status` 가 `done` 으로 바뀌어 돌아온다 |
 
 ### 판별 규칙과 그 이유
 
@@ -345,7 +345,7 @@ POST http://creator-mac-studio.tail69930a.ts.net:8100/ambient/step-rendered
 이 보고를 받으면 서버가 **세 가지**를 한다:
 
 1. `phase=arrived` 로 올리고 `state` 발행 (step 4 면 `next=exit`)
-2. 그 스텝이 수행한 **차량 태스크를 `task/complete` 로 발행** (step 4 면 남은 것 전부)
+2. 그 스텝에 배정된 **차량 태스크를 `task/complete` 로 발행** (step 당 1개, 몰아서 처리 없음)
 3. **그 스텝의 `question` 을 `ai/request` 로 발행** → 태블릿 채팅에 다음 질문이 뜬다. **step 4 는 발행하지 않는다** — 다음 step 이 없어 답이 와도 갈 곳이 없다
 4. 재생 중 미뤄둔 관람객 발화가 있으면 **곧바로 다음 스텝 생성**을 시작
 
