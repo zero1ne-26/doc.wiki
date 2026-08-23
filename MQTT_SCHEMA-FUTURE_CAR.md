@@ -6,7 +6,7 @@
 
 - 대상 구현: `zer01ne-future-car-server` 브랜치 `main-2026`
 - 배포: Mac Studio (Tailscale) · FastAPI + paho-mqtt
-- 최종 수정일: 2026-08-21 (발화 기반 진행 반영)
+- 최종 수정일: 2026-08-23 (태스크 완료·passthrough·step4 질문 없음)
 
 ---
 
@@ -49,6 +49,9 @@
 | 14 | RESPONSE 타입 | 3종 | **+ `route`** (이번 구간의 출발/도착 stop_id) |
 | 15 | `state.next` | `advance` \| `exit` | **`exit` 하나.** 마지막 스텝 도착 때만 실린다 |
 | 16 | 구독 토픽 | request · dashboard | **+ `ai/response` · `me`** |
+| 17 | 차량 태스크 | 제목만 소재로 사용 | **여정 안에서 전부 수행**하고 `task/complete` 로 완료 발행 |
+| 18 | step4 질문 | 있음 | **없음.** 마지막 step 뒤에는 질문을 띄우지 않는다 |
+| 19 | `ai/request` | 지시문 동봉 | **`passthrough: true`** 플래그 추가 (OC 구현 요청 중) |
 
 ---
 
@@ -78,6 +81,7 @@
 | ME | `orchestration/{sessionId}/me` | OC → 전체 | 1 | retain=true | `ai_companion.prompt` — 스텝 생성 프롬프트 앞에 붙일 인격. **구독만** |
 | AI REQUEST | `orchestration/{sessionId}/ai/request` | 미래차 → OC | 1 | false | 태블릿 채팅에 띄울 **질문**을 미래차가 발행. OC 가 LLM 을 거쳐 아래로 응답 |
 | AI RESPONSE | `orchestration/{sessionId}/ai/response` | OC → 전체 | 1 | false | `transcript` = **관람객 발화**(STT). 미래차는 구독해 스텝 생성 재료로 쓴다 |
+| TASK COMPLETE | `orchestration/{sessionId}/task/complete` | 미래차 → OC | 1 | false | `{"task_id"}` — 차량 태스크 완료. 태블릿이 보내는 것과 동일 페이로드. OC 가 `dashboard`·`point` 재발행 |
 
 구독은 전부 와일드카드다 — `session_id` 는 토픽에서 추출한다.
 
@@ -139,6 +143,26 @@ OC 가 `plan` 을 `retain=true` 로 발행합니다. 그러면 **미래차 서�
 이 질문이 태블릿 채팅에 뜨고, 관람객이 답하면 그 답이 step1 생성의 재료가 된다.
 → 진행 흐름은 [7장](#7-상태머신-phase) 참고.
 
+### 3-2-1. 미래차가 보내는 `ai/request` — `passthrough` (⬜ OC 구현 요청)
+
+미래차가 태블릿 채팅에 띄우려는 문장(출발 질문, 각 step 의 question)은 **LLM 답변이 아니라 그대로 표시돼야 하는 문장**이다.
+지금은 `"… 이 문장을 바꾸지 말고 그대로 출력해줘"` 지시문을 붙여 LLM 이 읊게 하는데, 이러면 (1) 지시문이 대화 기록에 남아
+이후 답변을 오염시키고, (2) 후속 제안 2개가 매번 생성되고, (3) 페르소나 말투가 문장을 바꿀 수 있다.
+
+**요청하는 계약**: `ai/request` 에 `passthrough: true` 가 있으면 OC 는 **LLM·히스토리·suggestions 를 전부 건너뛰고**
+`ai/response` 에 `{ ok: true, context_id, message: text }` 를 그대로 발행한다(transcript 는 비워도 된다).
+
+```json
+{ "context_id": "<미래차가 생성>", "type": "text", "passthrough": true, "text": "출발 할까요?" }
+```
+
+미래차는 **이미 이 플래그를 보내고 있다**(Go 는 모르는 필드를 무시하므로 해롭지 않다). OC 가 구현하면 미래차 env
+`OC_AI_PASSTHROUGH=true` 한 줄로 지시문이 빠진다.
+
+> ⬜ **추가 검토 — 여정 중 관람객 발화에 대한 OC 답변**: 관람객이 미래차의 질문에 답하면 OC 의 LLM 도 그 답에 응답한다.
+> 미래차 연출과 무관한 답이라 "두 AI 가 따로 논다"고 보일 수 있다. 해결하려면 OC 에 세션 단위 모드(예: `enter`~`exit` 동안
+> LLM 답변 생략, STT 만 수행)가 필요하다. passthrough 와 별개의 결정이라 여기 적어만 둔다.
+
 ### 3-3. `advance` · `start` (폐기 — 인바운드 별칭으로만 남음)
 
 **둘 다 쓰지 마세요.** 스텝 진행은 버튼이 아니라 **관람객 발화**가 이끈다(7장).
@@ -191,7 +215,7 @@ OC 가 방문자의 **모든** 장소(집/공원/마트/차 …)와 태스크를
 |---|---|
 | `locations[].name` | **차량 장소 판별 기준.** 이름이 `차` 로 시작하면 차량으로 본다 |
 | `locations[].visit_order` | 정렬 키. 차 바로 **앞/뒤 장소**를 `prev_place`/`next_place` 로 뽑는다 |
-| `locations[].tasks[].title` | 차에 걸린 태스크 제목 → 스텝 생성 프롬프트 입력 |
+| `locations[].tasks[]` | 차에 걸린 태스크. `id`·`title`·`type`·`description`(첫 줄)·`status` 를 추려 스텝 생성에 넣는다. **여정(step1~4) 안에서 `status=pending` 인 것을 전부 수행**하고, 관람객이 그 연출을 본 뒤(렌더 완료) `task/complete` 를 발행한다. step4 가 끝날 때 남은 것은 일괄 완료한다. OC 의 dashboard 재발행으로 `status` 가 `done` 으로 바뀌어 돌아온다 |
 
 ### 판별 규칙과 그 이유
 
@@ -321,8 +345,9 @@ POST http://creator-mac-studio.tail69930a.ts.net:8100/ambient/step-rendered
 이 보고를 받으면 서버가 **세 가지**를 한다:
 
 1. `phase=arrived` 로 올리고 `state` 발행 (step 4 면 `next=exit`)
-2. **그 스텝의 `question` 을 `ai/request` 로 발행** → 태블릿 채팅에 다음 질문이 뜬다
-3. 재생 중 미뤄둔 관람객 발화가 있으면 **곧바로 다음 스텝 생성**을 시작
+2. 그 스텝이 수행한 **차량 태스크를 `task/complete` 로 발행** (step 4 면 남은 것 전부)
+3. **그 스텝의 `question` 을 `ai/request` 로 발행** → 태블릿 채팅에 다음 질문이 뜬다. **step 4 는 발행하지 않는다** — 다음 step 이 없어 답이 와도 갈 곳이 없다
+4. 재생 중 미뤄둔 관람객 발화가 있으면 **곧바로 다음 스텝 생성**을 시작
 
 > ⚠️ 예전에는 "버튼을 켜도 된다"는 신호였지만, 이제 **이 보고가 안 오면 여정이 그 자리에서 멈춘다.** 질문이 안 뜨니 관람객이 답할 수 없고, 답이 없으니 다음 스텝이 안 만들어진다.
 
@@ -488,6 +513,8 @@ orchestration/{session_id}/future-car/request       QoS 1 · retain=false
 - ✅ **`enter` 발행 주체 — 태블릿으로 확정**(2026-08-20). 미래차는 누가 보내든 받지만, 계약상 발행 주체는 태블릿입니다.
 - ⬜ **`exit` 이후 다음 공간 전환 신호** — 주체/토픽 미확정. 미래차는 `state.next_place` 로 "다음 장소가 어디인지"까지만 알려줍니다.
 - ⬜ **명칭 정합** — 정본은 `future-car`/`exit`. 일부 내부 문서에 `futurecar`/`disembark` 가 남아 있으면 정리 필요.
+- ⬜ **OC: `ai/request.passthrough`** — 3-2-1 참고. 미래차는 이미 플래그를 보내고 있다.
+- ⬜ **OC: 여정 중 관람객 발화에 LLM 답변 생략 모드** — 3-2-1 의 추가 검토.
 - ⬜ **AsyncAPI 반영** — 위 RESPONSE 3종(`state`·`step`·`error`)을 `Orchestration MQTT API` 의 `future-car` 채널에 반영.
 - ℹ️ **`reaction` 폐기 여부** — 계약에만 남아있고 발행하지 않습니다. 유지할지 지울지 결정 필요.
 - ℹ️ **인증 없음** — `/mqtt/publish` 로 전시 중인 여정을 조작할 수 있습니다. Tailscale 망 안이라 우선순위는 낮으나, 외부 노출 시 대응 필요.
