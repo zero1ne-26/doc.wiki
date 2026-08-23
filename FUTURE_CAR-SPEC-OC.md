@@ -1,7 +1,7 @@
 # [OC 구현 스펙] 미래차 연동 — 세션 모드 · passthrough
 
 - 작성: 미래차 팀, 2026-08-23 · 대상 코드: `orchestration-server` `64065c7`
-- 미래차가 OC 에 요청하는 변경은 **이 문서의 2·3·4 절**이다. 1 절은 이미 동작 중인 것(참고).
+- 미래차가 OC 에 요청하는 변경은 **3 절(세션 모드) 하나**다. 2 절은 OC 작업이 없고 "동의"만 필요하다. 1 절은 이미 동작 중인 것(참고).
 - 계약 정본: 위키 `MQTT_SCHEMA-FUTURE_CAR` §3-2-1
 
 ---
@@ -14,61 +14,30 @@
 | OC → 미래차 | `dashboard` (retained) | `mqttx/location_tasks.go` | 차 장소의 `tasks[]` 를 여정 태스크로 쓴다. `status` 로 완료 여부 판단 |
 | OC → 미래차 | `me` (retained) | `mqttx/create_persona.go` `PersonaDisplayPayload.ai_companion.prompt` | 스텝 생성 시스템 프롬프트 **앞**에 붙인다 |
 | OC → 미래차 | `ai/response` | `mqttx/ai_chat.go` | `transcript` = 관람객 발화. 미래차가 구독해 스텝 생성 재료로 쓴다 |
-| 미래차 → OC | `ai/request` `{type:"text", passthrough:true, text}` | `mqttx/ai_chat.go` | 지금은 `passthrough` 를 **무시**하고 LLM 이 답한다(그래서 미래차가 지시문을 덧붙임) |
+| 미래차 → 태블릿 | `ai/response` `{ok, context_id, message}` · `ai/suggestions` | (OC 코드 없음) | **미래차가 직접 발행**한다(2장). OC 는 구독하지 않는 토픽이라 영향 없음 |
+| 미래차 → OC | `ai/mode` (retained) | 신규 — 3장 | `{"mode":"car","ttl_sec":1800}` / `{"mode":"chat"}` 를 이미 발행 중(OC 가 구독하기 전까지는 retained 로 남을 뿐) |
 | 미래차 → OC | `task/complete` `{task_id}` | `mqttx/task_complete.go` | 태블릿과 동일 페이로드. OC 가 `dashboard`·`point` 재발행 |
 
 ---
 
-## 2. 변경 A — `ai/request.passthrough` (LLM 없이 그대로)
+## 2. A′ — 미래차 문장은 미래차가 `ai/response` 에 직접 쓴다 (OC 작업 없음, 동의만)
 
-**파일**: `internal/mqttx/ai_chat.go`
+미래차가 태블릿 채팅에 띄우는 문장("출발 할까요?", 각 step 의 질문)은 LLM 답변이 아니라 **정해진 문장**이다.
+OC 를 거치면 LLM 이 문장을 바꾸고, 지시문이 대화 기록에 남고, 세션당 1건 락에 우리 요청이 조용히 드롭됐다.
+그래서 **미래차가 `orchestration/{sid}/ai/response` 에 직접 발행**한다(브로커 ACL 상 `future-car` 계정은 `orchestration/#` 쓰기 가능).
 
-### 2-1. 요청 구조체
+| 미래차가 발행 | 페이로드 | 태블릿 동작 |
+|---|---|---|
+| `ai/response` | `{ "ok": true, "context_id": "<미래차 생성>", "message": "출발 할까요?" }` | `chat-store.receiveAiResponse` 가 모르는 `context_id` 의 `message` 를 AI 말풍선으로 추가 — **이미 그렇게 동작** |
+| `ai/suggestions` | `{ "context_id": "<같은 값>", "suggestions": ["네, 출발해요!", "잠깐만요"] }` | 답 후보 칩 표시 — 이미 그렇게 동작. 탭하면 `ai/request type=text` 로 나가 `transcript` 가 된다 |
 
-```go
-type AiChatRequest struct {
-    ContextID   string `json:"context_id"`
-    Type        string `json:"type"`
-    FileKey     string `json:"file_key"`
-    Audio       string `json:"audio"`
-    Text        string `json:"text"`
-    Passthrough bool   `json:"passthrough"`   // 신규. true 면 LLM·히스토리(user 턴)·suggestions 생략
-}
-```
+**OC 가 할 일은 없다.** 이 두 토픽은 OC 가 구독하지 않는다. 다만 계약상 OC 가 발행자인 토픽에 미래차가 같이 쓰는
+것이므로 **동의**가 필요하다(AsyncAPI 문서·모니터링 관점). 거절하면 대안으로 `ai/request` 에 `passthrough: true`
+(LLM·히스토리·suggestions 생략하고 `text` 를 그대로 `message` 로)를 구현해 달라고 요청한다 — 미래차는 env 한 줄
+(`OC_CHAT_PUBLISH=request`)로 그 경로로 돌아간다.
 
-### 2-2. 분기 위치 — `req.Type == ""` 보정 직후, 시스템 프롬프트 조립 **전**
-
-```go
-if req.Passthrough {
-    if strings.TrimSpace(req.Text) == "" {
-        publishAiError(svc, responseTopic, req.ContextID, "text is required")
-        return
-    }
-    // 대화 기록: assistant 턴으로만 저장한다 — 나중에 일반 채팅으로 돌아왔을 때 LLM 이
-    // "차가 이런 말을 했다"를 맥락으로 알 수 있게. user 턴은 없다(사용자가 한 말이 아니므로).
-    _ = queries.InsertAiMessage(ctx, db.InsertAiMessageParams{
-        ID: uuidv7.New(), UserID: sessionID, ContextID: req.ContextID + "-assistant",
-        Role: "assistant", Type: "text", Content: req.Text,
-    })
-    resp := AiChatResponse{OK: true, ContextID: req.ContextID, Message: req.Text}   // Transcript 비움
-    data, _ := json.Marshal(resp)
-    _ = svc.Publish(responseTopic, data, 1, false)
-    return   // PublishAiSuggestions 호출 안 함
-}
-```
-
-- `aiChatLock` 은 그대로 통과한다(순서 보장). LLM 이 없어 수 ms 안에 풀린다.
-- 히스토리 저장 여부는 열린 질문(6장). 저장하지 않기로 하면 `InsertAiMessage` 한 줄만 뺀다.
-
-### 2-3. 동작 정의
-
-| 입력 | 출력 `ai/response` |
-|---|---|
-| `{passthrough:true, type:"text", text:"출발 할까요?"}` | `{ok:true, context_id, message:"출발 할까요?"}` — `transcript` 없음 |
-| `{passthrough:true, text:""}` | `{ok:false, context_id, error:"text is required"}` |
-| `passthrough` 없음/false | 지금과 동일 |
-
-`passthrough` 는 **모드(3장)와 무관하게 항상** 이렇게 동작한다.
+미래차가 직접 쓰는 메시지는 OC 의 `ai_messages` 히스토리에 남지 않는다. 여정 뒤 일반 채팅에서 "차가 한 말"을
+맥락으로 쓰고 싶다면 OC 가 `ai/response` 를 구독해 assistant 턴으로 저장하는 방법이 있다 — 선택.
 
 ---
 
@@ -120,7 +89,7 @@ func RegisterAiModeHandler(svc *Service, store *AiModeStore) error {
 `server.go` 의 핸들러 등록 줄에 `RegisterAiModeHandler(mqttService, aiModeStore)` 추가.
 `RegisterAiChatHandler` 에 `aiModeStore` 인자를 넘긴다.
 
-### 3-3. `ai_chat.go` 의 car 모드 분기 — passthrough 분기 **다음**, LLM 호출 **전**
+### 3-3. `ai_chat.go` 의 car 모드 분기 — 시스템 프롬프트 조립 **전**, LLM 호출 **전**
 
 ```go
 if aiModeStore.IsCar(sessionID) {
@@ -159,7 +128,6 @@ if aiModeStore.IsCar(sessionID) {
 |---|---|---|---|---|
 | 태블릿 `type=voice` | `{ok, context_id, transcript}` (`message:""`) | ✗ | user 턴 | ✗ |
 | 태블릿 `type=text` | `{ok, context_id, transcript:text}` (`message:""`) | ✗ | user 턴 | ✗ |
-| 미래차 `passthrough:true` | `{ok, context_id, message:text}` | ✗ | assistant 턴 | ✗ |
 | chat 모드(기본) | **지금과 동일** | ✓ | user+assistant | ✓ |
 
 ---
@@ -168,7 +136,7 @@ if aiModeStore.IsCar(sessionID) {
 
 1. `ai/mode` 없이 태블릿 텍스트 → 지금과 동일(회귀 없음)
 2. `{"mode":"car"}` 발행 → 태블릿 텍스트 → `message:""`, `ai/suggestions` 미발행
-3. car 모드에서 `passthrough:true` → `message` 가 `text` 와 **바이트 단위로 동일**
+3. car 모드에서 미래차가 직접 쓴 `ai/response` 가 태블릿에 그대로 보임(OC 무관)
 4. `{"mode":"chat"}` → 2 의 요청이 다시 LLM 답변을 받음
 5. `ttl_sec:5` 로 car → 6초 뒤 태블릿 텍스트 → LLM 답변 받음(TTL)
 6. car 모드 중 `signout` → retained `ai/mode` 가 비어 있음(MQTTX 로 재구독해 확인)
@@ -180,7 +148,7 @@ if aiModeStore.IsCar(sessionID) {
 
 | 변경 | 파일 | 크기 |
 |---|---|---|
-| A passthrough | `ai_chat.go` | 분기 1개 (~20줄) |
+| A′ 직접 발행 | (OC 없음) | 동의만. 대안 passthrough 면 `ai_chat.go` 분기 ~20줄 |
 | B 토픽·상태 | `topics.go`, `ai_mode.go`(신규), `server.go` | ~80줄 |
 | B car 분기 | `ai_chat.go` | ~30줄 + **STT 전용 경로 분리**(voice) |
 | B 해제 | `end_session.go` | 2줄 |
@@ -190,6 +158,6 @@ if aiModeStore.IsCar(sessionID) {
 ## 6. 열린 질문 (미래차 팀 의견 병기)
 
 - car 모드에서 관람객 user 턴을 히스토리에 **저장할지** → 저장 (리플렉션·요약 맥락)
-- passthrough 문장을 assistant 턴으로 **저장할지** → 저장 (여정 뒤 채팅이 "차가 한 말"을 앎)
+- 미래차가 직접 쓴 문장을 OC 가 구독해 assistant 턴으로 **저장할지** → 선택(하면 여정 뒤 채팅이 "차가 한 말"을 앎)
 - `ttl_sec` 기본값/상한 → 30분 / 2시간
 - 여정 중 관람객의 일반 질문에 답이 없어도 되는가 → **연출 의도로 확인 필요** (이 스펙의 전제)

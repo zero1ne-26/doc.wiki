@@ -15,7 +15,7 @@
 | 태블릿 → 미래차 | `orchestration/{sid}/future-car/request` | `{"type":"enter"}` (탑승) · `{"type":"exit"}` (하차). **이게 전부** |
 | 미래차 → 태블릿 | `orchestration/{sid}/future-car/response` | `state`(상태) · `route`(구간) · `step`(연출 데이터, 태블릿은 무시) · `error` |
 
-채팅(`ai/request`·`ai/response`)은 **이미 쓰고 있는 그대로**다 — 미래차가 띄우는 질문도, 관람객 답도 같은 채널로 흐른다. 세션 모드(OC 스펙 참고)가 들어와도 태블릿 채팅 코드는 바뀌지 않는다(아래 4장).
+채팅(`ai/request`·`ai/response`·`ai/suggestions`)은 **이미 쓰고 있는 그대로**다 — 미래차가 띄우는 질문과 답 후보 칩도, 관람객 답도 같은 채널로 흐른다. 미래차가 `ai/response`·`ai/suggestions` 에 직접 쓰지만 태블릿 코드는 바뀌지 않는다(아래 4장).
 
 ---
 
@@ -157,8 +157,8 @@ const bubble = text ? [{ …AI 버블… }] : []   // 표시할 내용이 없으
 ```
 
 로 처리하므로 **빈 AI 말풍선이 생기지 않고 typing 표시만 꺼진다.** `transcript` 로 사용자 버블이 채워지는 것도 그대로.
-미래차가 `passthrough` 로 보낸 문장은 태블릿이 요청한 `context_id` 가 아니라 `isCurrent=false` 로 들어와 AI 버블로 그려진다 — 의도한 동작.
-`ai/suggestions` 는 car 모드에서 안 오므로 칩이 뜨지 않는다(`sendUserMessage` 가 비움).
+미래차가 `ai/response` 에 직접 쓴 질문은 태블릿이 요청한 `context_id` 가 아니라 `isCurrent=false` 로 들어와 AI 버블로 그려진다 — 의도한 동작.
+미래차가 같은 `context_id` 로 `ai/suggestions` 도 쓰므로 답 후보 칩이 뜬다(`receiveSuggestions`). 칩을 탭하면 `sendText` → `ai/request type=text` → OC 가 `transcript` 로 되돌려 미래차 재료가 된다. 차 안에서는 OC 의 제안이 오지 않으므로(car 모드) 칩은 미래차 것만 보인다.
 
 ---
 
