@@ -1683,7 +1683,7 @@ ack/DeviceQueue 상태와는 연동하지 않는다(§ 확인 필요 사항 참�
 | 필드 | 타입 | 설명 |
 |---|---|---|
 | `tasks` | array | 세션이 지금까지 시작/완료/건너뛴 태스크들의 최신 요약. 최근 갱신된 항목이 배열 맨 앞 |
-| `tasks[].task_id` | string | `tasks.id` — 같은 값이 오면 새 항목이 아니라 기존 항목 교체 |
+| `tasks[].task_id` | string | `tasks.id`(UUID v7 PK) 그대로 — 같은 값이 오면 새 항목이 아니라 기존 항목 교체 |
 | `tasks[].title`/`situation`/`ai_judgment`/`result` | string | LLM이 생성한 한 문장씩(15~30자) |
 
 리스트는 **서버 프로세스 메모리**에만 쌓인다(DB 저장 안 함) — 서버 재시작 시 초기화되고
