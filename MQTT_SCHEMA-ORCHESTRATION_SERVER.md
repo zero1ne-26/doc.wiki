@@ -1643,39 +1643,51 @@ envelope가 아닌 페이로드도 REX 경로로 가며, 이때는 원문 그대
 반려로봇이 하는 일로 표현할 뿐이다.
 
 **자동 발행 — 트리거:** 태스크 시작(`task/start`) / 완료(`task/complete`) / 건너뛰기
-(`task/skip`) 처리 직후, 해당 태스크에 대해 서버가 LLM으로 4개 문장 + 진행률 라벨을 생성해
-발행한다. `companion_behavior`(반려로봇 자율 행동 판단)와는 완전히 독립된 기능이며, 로봇
+(`task/skip`) 처리 직후, 해당 태스크에 대해 서버가 LLM으로 4개 문장을 생성해 **세션의 누적
+태스크 리스트 안에서 그 태스크 항목만 갱신(upsert)**하고, 리스트 전체를 다시 발행한다.
+`companion_behavior`(반려로봇 자율 행동 판단)와는 완전히 독립된 기능이며, 로봇
 ack/DeviceQueue 상태와는 연동하지 않는다(§ 확인 필요 사항 참고 — 이후 옵션 선택 경로에
 `task_id` 연결이 정비되면 재검토).
 
 **LLM 입력:** 페르소나 요약, 현재 장소명, 진행 중인 태스크 제목·설명, 같은 장소의 태스크
-목록, 트리거 종류(started/completed/skipped).
+목록, 트리거 종류(started/completed/skipped). 태스크의 `device_id`가 `devices.type='spot'`에
+매핑돼 있으면 "SPOT이 하는 일", 그 외(매핑 없음 포함)에는 기본값 "반려로봇이 하는 일"이라는
+힌트를 프롬프트에 넣는다 — 이 구분은 별도 응답 필드가 아니라 생성되는 문장 안에 자연스럽게
+녹아든다(예: "SPOT이 ~").
 
-**응답 payload:**
+**응답 payload:** `session_id`는 토픽 경로에 이미 있으므로 넣지 않는다. 누적 리스트이므로
+같은 `task_id`가 시작 시점엔 "지금 하고 있는 일"로, 완료/건너뜀 시점엔 같은 항목이 "무엇이
+어떻게 됐는지"로 **교체**된다(새 항목 추가 아님).
 
 ```json
 {
-  "session_id": "01973...",
-  "task_id": "01966e3d-...",
-  "robot_label": "SPOT",
-  "title": "제로원님의 저녁을 위해 SPOT이 마트에서 장을 보고 있어요.",
-  "situation": "저녁에 필요한 추가 식재료가 있어요.",
-  "ai_judgment": "SPOT이 마트로 이동해 식재료를 구입해 집으로 배송해요.",
-  "result": "SPOT이 마트로 이동하고 있어요.",
-  "progress_label": "AI 활동",
-  "progress_percent": 62,
-  "trigger": "task_started",
-  "updated_at": "2026-08-24T09:10:00Z"
+  "tasks": [
+    {
+      "task_id": "01966e3d-...",
+      "title": "제로원님의 저녁을 위해 SPOT이 마트에서 장을 보고 있어요.",
+      "situation": "저녁에 필요한 추가 식재료가 있어요.",
+      "ai_judgment": "SPOT이 마트로 이동해 식재료를 구입해 집으로 배송해요.",
+      "result": "SPOT이 마트로 이동하고 있어요."
+    },
+    {
+      "task_id": "01966e3d-...(다른 태스크)",
+      "title": "...",
+      "situation": "...",
+      "ai_judgment": "...",
+      "result": "..."
+    }
+  ]
 }
 ```
 
 | 필드 | 타입 | 설명 |
 |---|---|---|
-| `robot_label` | string | `"반려로봇"` \| `"SPOT"` — 태스크의 `device_id`가 `devices.type='spot'`이면 SPOT, 그 외 기본값 반려로봇 |
-| `title`/`situation`/`ai_judgment`/`result` | string | LLM이 생성한 한 문장씩(15~30자) |
-| `progress_label` | string | 진행바 라벨, LLM이 짧게(2~6자) 생성 (예: "AI 활동", "긴급 보충") |
-| `progress_percent` | int | `task_completed`/`task_skipped`면 100. `task_started`면 `estimated_duration_min` 대비 경과 비율(99 캡), 소요시간 미설정이면 0 |
-| `trigger` | string | `task_started` \| `task_completed` \| `task_skipped` |
+| `tasks` | array | 세션이 지금까지 시작/완료/건너뛴 태스크들의 최신 요약. 최근 갱신된 항목이 배열 맨 앞 |
+| `tasks[].task_id` | string | `tasks.id` — 같은 값이 오면 새 항목이 아니라 기존 항목 교체 |
+| `tasks[].title`/`situation`/`ai_judgment`/`result` | string | LLM이 생성한 한 문장씩(15~30자) |
+
+리스트는 **서버 프로세스 메모리**에만 쌓인다(DB 저장 안 함) — 서버 재시작 시 초기화되고
+다음 트리거부터 다시 쌓인다.
 
 **설정값** (`app_settings`, 관리자 CRUD로 노출):
 
