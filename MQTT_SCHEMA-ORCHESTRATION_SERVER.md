@@ -46,6 +46,7 @@
    20. [SPOT 현재 위치 (Vision 연동)](#20-spot-현재-위치-vision-연동)
    21. [반려로봇(REX) 명령 응답/릴레이](#21-반려로봇rex-명령-응답릴레이)
    22. [반려로봇(REX) 로봇 전역 상태](#22-반려로봇rex-로봇-전역-상태)
+   23. [태스크 진행 상태 내레이션](#23-태스크-진행-상태-내레이션)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -123,6 +124,7 @@
 | `orchestration/companion/{robotId}/fault` | S→C | 1 | O | 반려로봇(REX) 결함 상태 릴레이 |
 | `orchestration/companion/{robotId}/event` | S→C | 1 | X | 반려로봇(REX) 이벤트 릴레이 |
 | `orchestration/companion/{robotId}/capabilities` | S→C | 1 | O | 반려로봇(REX) 지원 capability 목록 릴레이 |
+| `orchestration/{sessionId}/task/narration` | S→C | 1 | O | 태스크 진행 상태 내레이션 (태스크 시작/완료/건너뜀 시 LLM 생성) |
 
 ---
 
@@ -1625,6 +1627,69 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 COMPANION_ROBOT_ID`면 REX, 아니면 `specversion` 유무로 폴백 분기한다. REX LWT(`offline`)처럼
 envelope가 아닌 페이로드도 REX 경로로 가며, 이때는 원문 그대로 릴레이한다.
 `fault`/`event`/`capabilities`는 REX 전용 신규 구독이다.
+
+---
+
+### 23. 태스크 진행 상태 내레이션
+
+**Topic:** `orchestration/{sessionId}/task/narration` (retained)
+
+**설계 근거 — 로봇 축이 아니라 태스크 축:** 반려로봇(REX)·SPOT은 부스에 각 1대뿐이고 로봇당
+한 번에 job 하나만 실행한다. 그런데 태스크의 `device_id`는 실제 로봇 명령 발송과 무관한
+순수 표시용 메타데이터라(실제 로봇 구동은 태스크/이벤트 **선택지**의 `spot_action`/
+`companion_capability`나 `arrival_automations`가 별도로 담당) 이 토픽은 "지금 어떤 로봇이
+움직이는가"가 아니라 **"지금 사용자가 진행 중인 태스크가 무엇인가"**를 서술한다. 그 태스크가
+`devices.type = 'spot'`에 매핑돼 있으면 SPOT이 하는 일로, 그 외(매핑 없음 포함)에는 기본값인
+반려로봇이 하는 일로 표현할 뿐이다.
+
+**자동 발행 — 트리거:** 태스크 시작(`task/start`) / 완료(`task/complete`) / 건너뛰기
+(`task/skip`) 처리 직후, 해당 태스크에 대해 서버가 LLM으로 4개 문장 + 진행률 라벨을 생성해
+발행한다. `companion_behavior`(반려로봇 자율 행동 판단)와는 완전히 독립된 기능이며, 로봇
+ack/DeviceQueue 상태와는 연동하지 않는다(§ 확인 필요 사항 참고 — 이후 옵션 선택 경로에
+`task_id` 연결이 정비되면 재검토).
+
+**LLM 입력:** 페르소나 요약, 현재 장소명, 진행 중인 태스크 제목·설명, 같은 장소의 태스크
+목록, 트리거 종류(started/completed/skipped).
+
+**응답 payload:**
+
+```json
+{
+  "session_id": "01973...",
+  "task_id": "01966e3d-...",
+  "robot_label": "SPOT",
+  "title": "제로원님의 저녁을 위해 SPOT이 마트에서 장을 보고 있어요.",
+  "situation": "저녁에 필요한 추가 식재료가 있어요.",
+  "ai_judgment": "SPOT이 마트로 이동해 식재료를 구입해 집으로 배송해요.",
+  "result": "SPOT이 마트로 이동하고 있어요.",
+  "progress_label": "AI 활동",
+  "progress_percent": 62,
+  "trigger": "task_started",
+  "updated_at": "2026-08-24T09:10:00Z"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `robot_label` | string | `"반려로봇"` \| `"SPOT"` — 태스크의 `device_id`가 `devices.type='spot'`이면 SPOT, 그 외 기본값 반려로봇 |
+| `title`/`situation`/`ai_judgment`/`result` | string | LLM이 생성한 한 문장씩(15~30자) |
+| `progress_label` | string | 진행바 라벨, LLM이 짧게(2~6자) 생성 (예: "AI 활동", "긴급 보충") |
+| `progress_percent` | int | `task_completed`/`task_skipped`면 100. `task_started`면 `estimated_duration_min` 대비 경과 비율(99 캡), 소요시간 미설정이면 0 |
+| `trigger` | string | `task_started` \| `task_completed` \| `task_skipped` |
+
+**설정값** (`app_settings`, 관리자 CRUD로 노출):
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `task_narration_llm_enabled` | `false` | 기능 전체 on/off — 신기능이라 기본 꺼둠 |
+| `task_narration_prompt` | (기본 템플릿) | 관리자 재정의 가능 |
+
+**에러 처리:** LLM 에러/JSON 파싱 실패/태스크 조회 실패 — 전부 로그만 남기고 조용히 스킵,
+강제 폴백 없음(부가 연출이므로 안 하는 게 잘못하는 것보다 낫다). DB에 이력을 남기지 않고
+retained MQTT로 마지막 상태만 유지한다.
+
+**확인 필요 사항:** 모든 태스크의 시작/완료/건너뜀마다 생성할지, 일부 태스크에만 적용할지는
+운영해보며 재검토 예정 (현재는 전체 적용 + 기본 꺼짐 설정으로 시작).
 
 ---
 
