@@ -22,6 +22,7 @@
    11. [태스크 선택지 선택 요청](#11-태스크-선택지-선택-요청)
    12. [이벤트 선택지 선택 요청](#12-이벤트-선택지-선택-요청)
    13. [반려로봇(REX) 명령 요청](#13-반려로봇rex-명령-요청)
+   14. [세션 모드 설정](#14-세션-모드-설정)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -63,7 +64,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-23 |
+| 최종 수정일 | 2026-08-24 |
 
 ---
 
@@ -86,6 +87,7 @@
 | `orchestration/{sessionId}/task/option/select` | C→S | 1 | - | 태스크 선택지 선택 요청 |
 | `orchestration/{sessionId}/event/option/select` | C→S | 1 | - | 이벤트 선택지 선택 요청 |
 | `orchestration/{sessionId}/companion/command` | C→S | 1 | - | 반려로봇(REX) 명령 요청 |
+| `orchestration/{sessionId}/ai/mode` | C→S | 1 | O | 세션 모드 설정 (미래차가 발행, car/chat) |
 
 ### SERVER → CLIENT
 
@@ -577,6 +579,40 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 
 명령이 실제로 큐잉된 경우, 이후 진행 상황은 `orchestration/{sessionId}/companion/ack`로
 릴레이된다 ("21. 반려로봇(REX) 명령 응답/릴레이" 참고).
+
+---
+
+### 14. 세션 모드 설정
+
+**Topic:** `orchestration/{sessionId}/ai/mode` (retained)
+
+**Payload**
+
+```json
+{ "mode": "car", "ttl_sec": 1800 }
+```
+또는
+```json
+{ "mode": "chat" }
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `mode` | string | Y | `car`\|`chat` |
+| `ttl_sec` | number | N | `mode="car"`일 때만 의미 있음. 이 시간(초) 동안 car 모드 유지 — 생략/0 이하면 기본 30분, 2시간을 넘으면 2시간으로 clamp |
+
+> 미래차가 주행 중임을 알리는 세션 모드. **`car` 모드**일 때는 관람객이 음성으로
+> 말해도(`ai/request` `type=voice`) STT까지만 처리하고 LLM 답변·답변 제안 2개
+> (`ai/suggestions`)는 생략한다 — 응답의 `message`는 빈 문자열("")로 오며 user
+> 발화(transcript)만 히스토리에 저장된다. `text` 타입 요청에는 영향 없음.
+> **`chat` 모드(기본)**에서는 지금과 동일하게 LLM 답변·suggestions가 정상 발행된다.
+>
+> car 모드는 다음 세 가지 경우에 chat으로 해제된다: ① `ttl_sec` 경과, ② 클라이언트가
+> `{"mode":"chat"}`을 다시 발행, ③ 세션 종료(`signout`) — 이때 서버가 이 토픽의
+> retained 메시지를 빈 payload로 발행해 지운다. 서버 재시작 시에는 모드가 복원되지
+> 않고 모든 세션이 chat으로 취급된다(메모리 전용 상태).
+>
+> 별도 응답 토픽은 없다(fire-and-forget, retained 저장만).
 
 ---
 
