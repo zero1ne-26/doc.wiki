@@ -1505,10 +1505,39 @@ Vision 메시지 자체의 `timestamp`. 조회는 두 가지:
 **Topic:** `orchestration/spot/{robotId}/state` (retained), `.../waypoints` (retained),
 `.../scenarios` (retained), `.../estop` (retained, QoS 2)
 
-세션과 무관한 SPOT 로봇 전역 상태를 그대로 릴레이한다 (`robot/{robotId}/state` 등,
+세션과 무관한 SPOT 로봇 전역 상태를 릴레이한다 (`robot/{robotId}/state` 등,
 [`MQTT_SCHEMA-SPOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-SPOT) §5, §6
-페이로드와 동일). 특정 세션이 아니라 로봇 단위이므로 어떤 클라이언트든 활성 세션과
-무관하게 구독할 수 있다.
+페이로드 기준). 특정 세션이 아니라 로봇 단위이므로 어떤 클라이언트든 활성 세션과
+무관하게 구독할 수 있다. `waypoints`·`scenarios`·`estop`은 원문 그대로이고, **`state`만
+아래 필드 하나를 서버가 추가**한다.
+
+#### `orchestration/spot/{robotId}/state` — 1Hz, retained
+
+SPOT 원문(§5)에 `target_location_id`를 얹는다. 원본 필드는 하나도 바꾸지 않는다.
+
+```jsonc
+{
+  "connection": "online",
+  "timestamp": "2026-08-08T04:12:03Z",
+  "fsm_state": "NAVIGATING",
+  "battery_pct": 54,
+  "commands_accepted": true,
+  "current_waypoint_label": "p1",
+  "target_waypoint_label": "p2",        // SPOT 원문
+  "target_location_id": "01J...",       // ★ 서버 추가 — target_waypoint_label을 이 로봇의 장소 매핑으로 해석한 locations.id
+  "map_id": "map_0807_2112",
+  "faults": []
+  // ... 나머지 SPOT §5 필드 그대로
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `target_location_id` | string \| null | `target_waypoint_label`을 SPOT 관리 페이지에서 매핑한 장소(`device_locations.spot_waypoint_label` → `locations.id`)로 해석한 값. 이동 중이 아니거나(`target_waypoint_label` null) 매핑된 장소가 없으면 `null`. 필드는 항상 존재한다. |
+
+- 해석 기준: `devices.robot_id = {robotId}` (type=spot)에 배정된 장소 중 `spot_waypoint_label`이 일치하는 첫 행.
+- 태블릿·백오피스는 이 값으로 "SPOT이 어느 장소로 가는 중인지"를 장소 이름/지도와 바로 연결할 수 있다 (`orchestration/{sessionId}/spot/position`은 Vision 기반 현재 위치, 이 필드는 SPOT이 보고한 목적지).
+- 페이로드가 JSON 객체가 아니면(브로커 LWT 등) 가공 없이 원문을 릴레이한다.
 
 ---
 
