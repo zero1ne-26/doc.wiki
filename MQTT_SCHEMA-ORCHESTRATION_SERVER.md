@@ -1009,15 +1009,19 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
   },
   "user_image": {
     "asset_id": "019670ab-eeee-7fff-a001-001122334455",
-    "image_url": "/s3/persona-images/user-assets/2026/08/….png",
-    "name": "20대 여성 캐주얼"
+    "image_url": "/s3/persona-images/user-assets/2026/08/…-joy.png",
+    "name": "20대 여성 캐주얼",
+    "emotion": "joy"
   }
 }
 ```
 
-> **재발행:** 세션 생성 시 1회 발행되고, 이후 `user_image`가 정해지거나 바뀌면(Vision 외모 분석 수신 →
-> LLM 선택, 어드민 재선택/수동 지정) 같은 토픽으로 **다시 발행**된다(retained 갱신). 클라이언트는
-> 첫 수신 이후에도 구독을 유지해야 사용자 사진을 받는다.
+> **재발행:** 세션 생성 시 1회 발행되고, 이후 `user_image`가 정해지거나 바뀌면 같은 토픽으로
+> **다시 발행**된다(retained 갱신). 바뀌는 경우: ① Vision 외모 분석 수신 → LLM 에셋 선택, 어드민
+> 재선택/수동 지정, ② **관람객 표정 변화** — `vision/emotion/person`(0.5초 간격)의 **최근 3초
+> 최빈값**이 바뀌면 `user_image.image_url`을 그 표정에 등록된 사진으로 바꿔 재발행한다(동점이면 직전
+> 표정 유지, 표정 사진이 없으면 기본 사진·`emotion: "default"`). 클라이언트는 첫 수신 이후에도 구독을
+> 유지해야 사용자 사진을 받는다. 서버 재시작 시 표정 기억은 초기화된다(다음 표정 샘플부터 다시 판단).
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
@@ -1028,6 +1032,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `ai_companion.prompt` | string | AI 시스템 프롬프트 원문 (`personas.prompt`) — 태블릿 측 LLM 호출용 |
 | `ai_companion.avatar_url` | string | 아바타 이미지 URL |
 | `user_image` | object \| 생략 | **사용자 대표 사진** — 백오피스 "에셋 관리"의 사진 풀(`user_assets`) 중 Vision 외모 분석(`vision/profile/person`: 성별·나이대·머리·안경·스타일)을 LLM이 각 에셋의 `description_llm`과 대조해 고른 1장. Vision 분석이 아직 안 왔거나 후보가 없으면 생략 |
+| `user_image.emotion` | string | `image_url`이 어떤 표정 사진인지 — `default`(대표 사진) \| `joy` \| `surprise` \| `neutral` \| `anger`. 에셋마다 백오피스에서 표정별 사진을 등록하며, 등록되지 않은 표정이면 `default` |
 | `user_image.asset_id` | string | `user_assets.id` (UUID v7) |
 | `user_image.image_url` | string | 사진 URL |
 | `user_image.name` | string | 에셋 이름 (어드민 표시용) |
