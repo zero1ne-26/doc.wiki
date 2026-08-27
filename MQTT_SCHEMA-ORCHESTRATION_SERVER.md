@@ -1012,7 +1012,14 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
     "image_url": "/s3/persona-images/user-assets/2026/08/…-joy.png",
     "name": "20대 여성 캐주얼",
     "emotion": "joy"
-  }
+  },
+  "user_images": [
+    { "type": "default",  "image_url": "/s3/persona-images/user-assets/2026/08/….png" },
+    { "type": "joy",      "image_url": "/s3/persona-images/user-assets/2026/08/…-joy.png" },
+    { "type": "surprise", "image_url": "/s3/persona-images/user-assets/2026/08/…-surprise.png" },
+    { "type": "neutral",  "image_url": "/s3/persona-images/user-assets/2026/08/…-neutral.png" },
+    { "type": "anger",    "image_url": "/s3/persona-images/user-assets/2026/08/…-anger.png" }
+  ]
 }
 ```
 
@@ -1033,6 +1040,9 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `ai_companion.avatar_url` | string | 아바타 이미지 URL |
 | `user_image` | object \| 생략 | **사용자 대표 사진** — 백오피스 "에셋 관리"의 사진 풀(`user_assets`) 중 Vision 외모 분석(`vision/profile/person`: 성별·나이대·머리·안경·스타일)을 LLM이 각 에셋의 `description_llm`과 대조해 고른 1장. Vision 분석이 아직 안 왔거나 후보가 없으면 생략 |
 | `user_image.emotion` | string | `image_url`이 어떤 표정 사진인지 — `default`(대표 사진) \| `joy` \| `surprise` \| `neutral` \| `anger`. 에셋마다 백오피스에서 표정별 사진을 등록하며, 등록되지 않은 표정이면 `default` |
+| `user_images` | array \| 생략 | 같은 에셋의 **사진 전체를 type별로** 담은 배열. 클라이언트가 표정 전환을 직접 처리하고 싶을 때(미리 프리로드 등) 쓴다. `user_image`가 생략되면 함께 생략 |
+| `user_images[].type` | string | `default`(대표 사진, 항상 첫 원소) \| `joy` \| `surprise` \| `neutral` \| `anger`. 백오피스에 등록된 표정만 포함되며 순서는 default, joy, surprise, neutral, anger |
+| `user_images[].image_url` | string | 사진 URL |
 | `user_image.asset_id` | string | `user_assets.id` (UUID v7) |
 | `user_image.image_url` | string | 사진 URL |
 | `user_image.name` | string | 에셋 이름 (어드민 표시용) |
