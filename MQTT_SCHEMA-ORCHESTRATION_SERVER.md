@@ -788,6 +788,10 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 >   한다. 실제 팝업 발행은 사용자가 그 장소에 도착했을 때([이벤트 팝업](#8-이벤트-팝업)).
 >
 > LLM 실패 시 미완료 우선 → `display_order` 순 rule-based로 fallback.
+>
+> **장소별 상황 요약:** 태스크 시딩이 끝나면 LLM이 장소마다 `short_summary`(≤10자)를 만들어 저장하고
+> 이 토픽을 **한 번 더 발행**한다 — 첫 발행에는 `short_summary`가 비어 있을 수 있으니 클라이언트는
+> retained 갱신을 그대로 반영하면 된다.
 
 > **`tasks[].type`에 따라 태스크 항목의 스키마 자체가 다르다.** `basic`/`detailed`
 > 등 일반 타입은 `description`+`options[]`(`{id, label, required_product}`)를 쓰지만,
@@ -806,6 +810,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
     {
       "id": "019670ab-0001-7001-c001-000100010001",
       "name": "본사 로비",
+      "short_summary": "방문 등록중",
       "visit_order": 1,
       "cctv": {
         "id": "019670ab-cccc-7ddd-e003-ff3344556677",
@@ -885,6 +890,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `locations` | array | 활성 장소 목록 (visit_order 오름차순) |
 | `locations[].id` | string | 장소 ID (UUID v7) |
 | `locations[].name` | string | 장소명 |
+| `locations[].short_summary` | string | 이 장소에서 사용자가 **지금 무엇을 하는 상황인지** 한 줄 요약(**10글자 이내**, 예: 집 → "출근 준비중", 본사 로비 → "방문 등록중"). 세션 생성 시 장소별 태스크 시딩 직후 LLM이 장소명·선택된 태스크 제목·사용자 정보로 장소마다 1개 생성해 `user_locations.short_summary`에 저장(세션당 1회, 이후 발행에서 그대로 재사용). 프롬프트는 앱 설정 `location_short_summary_prompt`(`{{persona_name}} {{persona_summary}} {{user_description}} {{location_list}}`). LLM 실패·생성 전이면 빈 문자열 |
 | `locations[].visit_order` | integer | 사용자별 랜덤 방문 순서 |
 | `locations[].cctv` | object\|null | 매핑된 CCTV 디바이스 (없으면 필드 생략, has_children 미수집 세션의 폴백용) |
 | `locations[].cctv.id` | string | CCTV 디바이스 ID (UUID v7) |
