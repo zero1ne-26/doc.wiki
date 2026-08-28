@@ -46,7 +46,7 @@
 - [6. 비-MQTT 인바운드 — 렌더 완료 보고 · 관람객 발화](#6-비-mqtt-인바운드--렌더-완료-보고--관람객-발화)
 - [7. 상태머신 (phase)](#7-상태머신-phase)
 - [8. 전체 흐름 — 탑승 직전부터 하차까지](#8-전체-흐름--탑승-직전부터-하차까지)
-- [9. tablet-fc 연동 가이드](#9-tablet-fc-연동-가이드)
+- [9. tablet-fe 연동 가이드](#9-tablet-fe-연동-가이드)
 - [10. QoS · retain · 기타 설정](#10-qos--retain--기타-설정)
 - [11. 남은 합의 항목](#11-남은-합의-항목)
 
@@ -70,13 +70,13 @@
 | 10 | 에러 통지 | 없음 | `error` 타입 + 코드 4종 |
 | 11 | **진행 트리거** | 태블릿 `advance` 버튼 | **관람객 발화** — 차량 마이크 STT → `POST /ambient/utterance`. `advance` 폐기 — 태블릿은 `enter`·`exit` 만 보낸다 |
 | 12 | 스텝 생성 시점 | plan 수신 직후 4개 일괄 | **발화가 도착할 때 하나씩.** 미리 만들지 않는다 |
-| 13 | 태블릿 채팅 | 무관 | 미래차가 `ai/request` 로 질문을 띄우고 `ai/response` 를 구독한다 |
+| 13 | 태블릿 채팅 | 무관 | 미래차가 `ai/response`·`ai/suggestions` 에 질문과 답 후보를 **직접 발행**한다(3-2-1). 관람객의 답은 차량 마이크로 받는다 |
 | 14 | RESPONSE 타입 | 3종 | **+ `route`** (이번 구간의 출발/도착 stop_id) |
 | 15 | `state.next` | `advance` \| `exit` | **`exit` 하나.** 마지막 스텝 도착 때만 실린다 |
 | 16 | 구독 토픽 | request · dashboard | **+ `ai/response` · `me`** |
 | 17 | 차량 태스크 | 제목만 소재로 사용 | **`type=basic` 만** step 당 1개씩 AI 가 골라 수행. 스텝 발행 시 `task/start`, 렌더 완료 시 `task/complete`(서버는 완료분을 빼서 중복 방지). 그 외 타입(돋보기 모달형)은 태블릿에서 관람객이 완료 — 미래차는 손대지 않는다 |
 | 18 | step4 질문 | 있음 | **없음.** 마지막 step 뒤에는 질문을 띄우지 않는다 |
-| 19 | `ai/request` | 지시문 동봉 | **`passthrough: true`** 플래그 추가 (OC 구현 요청 중) |
+| 19 | `ai/request` | 지시문 동봉 | **쓰지 않는다.** 질문은 `ai/response` 직접 발행(A′). `passthrough` 는 OC 가 직접 발행을 거절했을 때의 대안으로만 남김(env `OC_CHAT_PUBLISH=request`) |
 
 ---
 
@@ -106,7 +106,7 @@
 | ME | `orchestration/{sessionId}/me` | OC → 전체 | 1 | retain=true | `ai_companion.prompt` — 스텝 생성 프롬프트 앞에 붙일 인격. **구독만** |
 | AI RESPONSE | `orchestration/{sessionId}/ai/response` | OC → 전체 **+ 미래차 → 태블릿** | 1 | false | OC 발행분: `transcript` = 관람객 발화(STT) → 미래차가 스텝 재료로. **미래차 발행분**: `message` = 채팅에 띄울 질문(A′) |
 | AI SUGGESTIONS | `orchestration/{sessionId}/ai/suggestions` | 미래차 → 태블릿 | 1 | false | 미래차 질문에 대한 답 후보 칩 2개 |
-| AI MODE | `orchestration/{sessionId}/ai/mode` | 미래차 → OC | 1 | **true** | `enter` 직후 `{"mode":"car","ttl_sec":1800}`, `exit` 직후 `{"mode":"chat"}` (OC 구현 대기) |
+| AI MODE | `orchestration/{sessionId}/ai/mode` | 미래차 → OC | 1 | **true** | `enter` 직후 `{"mode":"car","ttl_sec":1800}`, `exit` 직후 `{"mode":"chat"}`. **OC 구현 완료(2026-08-24)** — car 동안 `type=voice` 는 STT 만, `signout` 시 retained 삭제 |
 | TASK START | `orchestration/{sessionId}/task/start` | 미래차 → OC | 1 | false | `{"task_id"}` — 스텝 발행(주행 시작) 시 그 스텝의 `basic` 태스크를 진행 중으로. OC 가 `dashboard` 를 `in_progress` 로 재발행 → 태블릿 카드 "진행 중". `TASK_START_ENABLED=false` 로 끌 수 있다 |
 | TASK COMPLETE | `orchestration/{sessionId}/task/complete` | 미래차 → OC | 1 | false | `{"task_id"}` — 렌더 완료 시 같은 태스크를 완료로. 태블릿이 보내는 것과 동일 페이로드. OC 가 `dashboard`·`point` 재발행(응답 토픽 없음) |
 
@@ -166,9 +166,9 @@ OC 가 `plan` 을 `retain=true` 로 발행합니다. 그러면 **미래차 서�
 
 응답: `state · phase=waiting` (`next` 없음)
 
-그리고 미래차가 **곧바로 `ai/request` 로 고정 질문 "출발 할까요?" 를 발행**한다.
-이 질문이 태블릿 채팅에 뜨고, 관람객이 답하면 그 답이 step1 생성의 재료가 된다.
-→ 진행 흐름은 [7장](#7-상태머신-phase) 참고.
+그리고 미래차가 **곧바로 `ai/response` 에 고정 질문 "출발 할까요?"** 와 `ai/suggestions` 답 후보 2개를 발행하고(3-2-1),
+`ai/mode {car}` 를 retained 로 올린다. 질문은 태블릿 채팅에 뜨고, 관람객이 **차에 대고** 답하면 그 답이 step1 생성의 재료가 된다(6-2).
+→ 진행 흐름은 [7장](#7-상태머신-phase)·[8장](#8-전체-흐름--탑승-직전부터-하차까지) 참고.
 
 ### 3-2-1. 여정 중 태블릿 채팅 — 미래차 직접 발행 + 세션 모드
 
@@ -181,10 +181,11 @@ OC 가 `plan` 을 `retain=true` 로 발행합니다. 그러면 **미래차 서�
 OC 는 이 토픽을 구독하지 않으므로 영향 없지만, 계약상 OC 가 발행자인 토픽이라 **동의**를 구한다.
 거절 시 대안: `ai/request` 에 `passthrough:true`(LLM 없이 그대로) 구현 요청 — 미래차는 env 한 줄로 그 경로로 돌아간다.
 
-**B — 세션 모드 `ai/mode` (OC 구현 요청, 미래차는 이미 발행 중)**
+**B — 세션 모드 `ai/mode` (OC 구현 완료 2026-08-24, 미래차 발행 중)**
 `enter` 직후 `{"mode":"car","ttl_sec":1800}`, `exit` 직후 `{"mode":"chat"}` (retained).
-car 동안 OC 는 관람객 발화에 **STT 는 하되 LLM 답변·후속 제안을 생략**한다(`message:""`). 안전장치: TTL 만료·`exit`·`signout` 세 겹.
-상세: `docs/spec-oc-future-car.md` §3. 전제 확인 필요 — 여정 중 관람객의 일반 질문에 답이 없어도 되는가.
+car 동안 OC 는 관람객 **음성** 발화(`type=voice`)에 **STT 는 하되 LLM 답변·후속 제안을 생략**한다(`transcript` 만, `message` 없음). 안전장치: TTL 만료·`exit`·`signout`(retained 삭제) 세 겹.
+⚠️ OC 의 car 분기는 `type=text`(칩 탭·타이핑)에는 걸리지 않는다 — 그래서 **태블릿이 미래차 모드 동안 입력을 잠그는 것**(9-2-1)이 1차 방어고, `ai/mode` 는 2차다.
+2026-08-28 정책으로 관람객 발화는 차량 마이크로만 받으므로, 여정 중 태블릿 AI 와의 대화는 없다.
 
 ### 3-3. `advance` · `start` (폐기 — 인바운드 별칭으로만 남음)
 
@@ -369,7 +370,7 @@ POST http://creator-mac-studio.tail69930a.ts.net:8100/ambient/step-rendered
 
 1. `phase=arrived` 로 올리고 `state` 발행 (step 4 면 `next=exit`)
 2. 그 스텝에서 AI 가 고른 **차량 태스크를 `task/complete` 로 발행** (step 당 1개, 몰아서 처리 없음. 시작은 스텝 발행 때 `task/start` 로 이미 알렸다)
-3. **그 스텝의 `question` 을 `ai/request` 로 발행** → 태블릿 채팅에 다음 질문이 뜬다. **step 4 는 발행하지 않는다** — 다음 step 이 없어 답이 와도 갈 곳이 없다
+3. **그 스텝의 `question` 을 `ai/response` 에, `answer_suggestions` 를 `ai/suggestions` 에 발행** → 태블릿 채팅에 다음 질문과 답 후보가 뜬다. **step 4 는 발행하지 않는다** — 다음 step 이 없어 답이 와도 갈 곳이 없다
 4. 재생 중 미뤄둔 관람객 발화가 있으면 **곧바로 다음 스텝 생성**을 시작
 
 > ⚠️ 예전에는 "버튼을 켜도 된다"는 신호였지만, 이제 **이 보고가 안 오면 여정이 그 자리에서 멈춘다.** 질문이 안 뜨니 관람객이 답할 수 없고, 답이 없으니 다음 스텝이 안 만들어진다.
@@ -524,7 +525,9 @@ stateDiagram-v2
 
 ---
 
-## 9. tablet-fc 연동 가이드
+## 9. tablet-fe 연동 가이드
+
+> tablet-fe `60d353c` 기준 **1·2·3 은 구현돼 있다**(`future-car-store`, `TaskCompleteDialog` 의 enter/exit). 남은 것은 **9-2-1 입력 잠금**이다.
 
 ### 9-1. 구독
 
@@ -533,29 +536,34 @@ orchestration/{session_id}/future-car/response      QoS 1
 ```
 
 `session_id` 는 페르소나 생성 시 발급받은 값이다. 태블릿이 여러 대면 반드시 자기 세션으로 고정한다.
-`state` 는 retain=true 라 늦게 붙어도 마지막 상태를 즉시 받는다.
+`state` 는 retain=true 라 늦게 붙어도 마지막 상태를 즉시 받는다. `route`·`step`·`error` 는 retain 이 없다.
 
-**`ai/request` · `ai/response` 는 이미 태블릿 채팅이 쓰고 있는 토픽이다.** 미래차가 `ai/request` 로 질문을 보내면 OC 가 평소처럼 `ai/response` 로 답하고, 그게 채팅에 뜬다 — **태블릿은 이 부분에 아무것도 추가할 필요가 없다.**
+**채팅은 추가 구독이 필요 없다.** 미래차가 `orchestration/{sid}/ai/response` 에 `{ok, context_id, message}` 로 질문을,
+`ai/suggestions` 에 `{context_id, suggestions[]}` 로 답 후보를 **직접 발행**한다 — 태블릿이 이미 구독하는 토픽이고,
+모르는 `context_id` 의 `message` 를 AI 말풍선으로, `suggestions` 를 칩으로 그리는 기존 로직이 그대로 동작한다.
 
-### 9-2. 버튼 — exit 하나
-
-```
-type == "state" 이고 next == "exit"  →  exit 버튼 ON
-그 외 모든 메시지                    →  exit 버튼 OFF
-```
-
-`advance` 버튼은 **없앤다.** 다음 스텝은 관람객이 채팅 질문에 답하면 자동으로 진행된다.
+### 9-2. 상태 → 화면
 
 | 받은 메시지 | 태블릿 |
 |---|---|
-| `state · phase=idle` | 버튼 OFF |
-| `state · phase=waiting` | 버튼 OFF. 곧 채팅에 "출발 할까요?" 가 뜬다 |
-| `route` | 구간 표시 갱신 (`from_stop_id` → `to_stop_id`) |
-| `step · phase=driving` | 버튼 OFF (미래차 재생 중) |
-| `state · phase=arrived` (step 1~3) | 버튼 OFF. 곧 채팅에 다음 질문이 뜬다 |
-| `state · phase=arrived · next=exit` | **exit 버튼 ON** |
-| `state · phase=done` | 버튼 OFF |
-| `error` | 5-3-1 표에 따라 처리 |
+| `state · phase=idle` | 새 여정. 지난 구간·에러 비우기 |
+| `state · phase=waiting` | 탑승됨. 곧 채팅에 "출발 할까요?" 가 뜬다. **입력 잠금 시작**(9-2-1) |
+| `route` | 구간 표시 갱신 (`from_stop_id` → `to_stop_id`, 없으면 `place`·이전 구간 유지) |
+| `step · phase=driving` | 미래차 재생 중 — `data` 는 무시, `phase`·`step` 만 취한다 |
+| `state · phase=arrived` (step 1~3) | 곧 채팅에 다음 질문이 뜬다. 관람객은 **차에 대고** 답한다 |
+| `state · phase=arrived · next=exit` | **하차 가능**(`canExit`). 관람객이 차를 떠나 다음 장소로 이동을 확정하면 `exit` |
+| `state · phase=done` | 여정 끝. **입력 잠금 해제** |
+| `error` | 5-3-1 표에 따라 처리 (`JOURNEY_ENDED` 는 표시하지 않음) |
+
+`advance` 버튼은 **없다.** 다음 스텝은 관람객이 차에 말하면 자동으로 진행된다.
+
+### 9-2-1. 미래차 모드 입력 잠금 (⬜ 미구현 — 2026-08-28 정책)
+
+`phase ∈ {waiting, driving, arrived}` 인 동안 **채팅 텍스트 입력·마이크·제안 칩 탭을 잠근다.** 미래차가 띄운 질문과 칩은
+**표시만** 한다(칩 `disabled`). 안내 문구 예: "차량 안에서는 차에 직접 말씀해 주세요". `phase=done`(또는 `idle`) 에서 푼다.
+
+이유: 스텝 진행은 차량 마이크로만 한다. 태블릿에서 답하면 OC 의 AI 동반자가 따로 답을 해 차와 태블릿이 "따로 노는" 상황이 생기고
+(OC `ai/mode=car` 는 음성만 막는다), 미래차도 그 답을 스텝 재료로 받아 버린다.
 
 ### 9-3. 발행
 
@@ -565,31 +573,35 @@ orchestration/{session_id}/future-car/request       QoS 1 · retain=false
 
 | 언제 | 페이로드 |
 |---|---|
-| 관람객 탑승 | `{"type":"enter"}` |
-| exit 버튼 | `{"type":"exit"}` |
+| 다음 목적지가 차량이고 이동을 확정할 때(탑승) | `{"type":"enter"}` |
+| 지금 장소가 차량이고 다음 장소로 이동을 확정할 때(하차) | `{"type":"exit"}` |
 
-**이게 전부다.** `advance`·`start` 는 폐기됐다(받아주긴 하지만 `deprecated` 로 기록된다). `plan` 은 OC 가 발행한다.
+**이게 전부다.** `advance`·`start` 는 폐기됐다(받아주긴 하지만 `deprecated` 로 기록되고 강제 진행된다). `plan` 은 OC 가 발행한다.
+중복 발행 가드: `enter` 는 `phase` 가 미수신/`idle` 일 때만, `exit` 는 `waiting`·`driving`·`arrived` 에서만.
 
 ⚠️ `retain=false` 로 발행한다. 태블릿 요청을 retain 하면 미래차 서버 재시작 시 브로커가 재전송하는데, 서버는 retained REQUEST 를 전부 버리므로 조용히 무시된다.
 
 ### 9-4. 반드시 지켜야 할 것
 
-1. **`step.data` 를 해석하지 마라.** 미래차 화면 전용 연출 데이터다. 태블릿이 볼 필드는 `type`·`step`·`phase`·`next` 와 `route` 의 `stop_id` 뿐이다.
+1. **`step.data` 를 해석하지 마라.** 미래차 화면 전용 연출 데이터다. 태블릿이 볼 필드는 `type`·`step`·`phase`·`next` 와 `route` 의 `stop_id`·`place` 뿐이다.
 2. **`null` 필드는 생략되어 온다.** `next` 키의 **존재 여부**로 판단하라(`next === null` 비교 금지). `route` 의 `stop_id` 도 마찬가지.
 3. **채팅 질문은 미래차가 띄운다.** 태블릿이 "다음으로" 안내 문구를 따로 만들지 마라 — 이중으로 뜬다.
-4. **관람객이 답하지 않으면 진행되지 않는다.** 현장 스태프가 답하도록 가이드한다(설계 전제).
+4. **미래차 모드에서는 입력을 잠근다**(9-2-1). 관람객이 답하지 않으면 진행되지 않는다 — 현장 스태프가 차에 말하도록 가이드한다(설계 전제).
+5. **차량 태스크 카드는 손대지 않는다.** `type=basic` 태스크의 `in_progress`→`completed` 는 미래차가 `task/start`·`task/complete` 로 바꾸고 OC 가 `dashboard` 로 내려준다. 그 외 타입(돋보기 모달)은 지금처럼 관람객이 태블릿에서 완료한다.
 
 ### 9-5. 연동 테스트
 
 | 주소 | 용도 |
 |---|---|
-| `http://creator-mac-studio.tail69930a.ts.net:8100/mqtt` | 주고받은 MQTT 원문을 시간순으로 확인 + 수동 발행 |
-| `POST …:8100/ambient/utterance` | 관람객 발화 흉내 — 이걸로 여정을 한 스텝씩 돌려볼 수 있다 |
+| `http://creator-mac-studio.tail69930a.ts.net:8100/mqtt` | 주고받은 MQTT 원문을 시간순으로 확인 + 수동 발행 (DB 이력 토글로 재시작 전 것도) |
+| `POST …:8100/ambient/utterance` `{session_id, transcript, source:"debug"}` | 관람객 발화 흉내 — 차량 화면 없이 여정을 한 스텝씩 돌려볼 수 있다 |
+| `GET …:8100/ambient/session/{session_id}` | 세션 스냅샷(phase·step·완료 태스크·수집 발화) |
+| `GET …:8100/logs?session_id=…` | 서버 진행 로그(DB) |
 | `http://creator-mac-studio.tail69930a.ts.net:8100/docs` | REST API (Swagger) |
 
 > 전시망(Tailscale) 안에서만 열린다. 미래차 서버 주소가 바뀌면 이 표를 갱신할 것.
 
-태블릿 구현 전에 `/mqtt` 에서 `enter` 를 누르고 `/ambient/utterance` 로 발화를 넣어 **어떤 메시지가 어떤 순서로 나가는지 먼저 눈으로 확인**하길 권한다.
+`/mqtt` 에서 `enter` 를 누르고 `/ambient/utterance` 로 발화를 넣으면 **어떤 메시지가 어떤 순서로 나가는지** 8-2 그대로 눈으로 확인할 수 있다.
 
 ---
 
@@ -612,10 +624,13 @@ orchestration/{session_id}/future-car/request       QoS 1 · retain=false
 
 ## 11. 남은 합의 항목
 
-- ✅ **`enter` 발행 주체 — 태블릿으로 확정**(2026-08-20). 미래차는 누가 보내든 받지만, 계약상 발행 주체는 태블릿입니다.
-- ⬜ **`exit` 이후 다음 공간 전환 신호** — 주체/토픽 미확정. 미래차는 `state.next_place` 로 "다음 장소가 어디인지"까지만 알려줍니다.
-- ⬜ **명칭 정합** — 정본은 `future-car`/`exit`. 일부 내부 문서에 `futurecar`/`disembark` 가 남아 있으면 정리 필요.
-- ⬜ **OC: 세션 모드(`ai/mode`) 구현 + `ai/response` 에 미래차가 직접 쓰는 것 동의** — 3-2-1, `docs/spec-oc-future-car.md`.
-- ⬜ **AsyncAPI 반영** — 위 RESPONSE 3종(`state`·`step`·`error`)을 `Orchestration MQTT API` 의 `future-car` 채널에 반영.
-- ℹ️ **`reaction` 폐기 여부** — 계약에만 남아있고 발행하지 않습니다. 유지할지 지울지 결정 필요.
-- ℹ️ **인증 없음** — `/mqtt/publish` 로 전시 중인 여정을 조작할 수 있습니다. Tailscale 망 안이라 우선순위는 낮으나, 외부 노출 시 대응 필요.
+- ✅ **`enter` 발행 주체 — 태블릿**(2026-08-20). tablet-fe 구현 완료(`TaskCompleteDialog`).
+- ✅ **OC 세션 모드 `ai/mode`** — OC 구현 완료(2026-08-24). `ai/response` 직접 발행은 OC 가 구독하지 않는 토픽이라 영향 없음(정식 동의는 받아 둘 것).
+- ⬜ **tablet-fe: 미래차 모드 입력 잠금**(9-2-1) — 2026-08-28 정책. 이게 없으면 태블릿 답변이 스텝 재료로 섞여 들어간다.
+- ⬜ **이벤트(돌발 팝업)와 차의 관계 — 미정.** OC 는 `task/start`·`task/complete` 를 이벤트 발행 판단 트리거로 쓰므로 차 스텝 중 태블릿에 팝업이 뜰 수 있다. 차가 반응하려면 `orchestration/{sid}/event` 구독이 필요한데, 페이로드에 **장소 참조가 없어** OC 에 `location_id` 추가(또는 `dashboard.locations[].event` 요약)를 요청해야 한다.
+- ⬜ **충전소 하드웨어 연동** — `route.to_place=charging_station` 인 스텝의 렌더 완료 = 충전소 도착. 어느 브로커·토픽·페이로드로 알릴지 담당 팀과 미정.
+- ⬜ **`exit` 이후 다음 공간 전환 신호** — 주체/토픽 미확정. 미래차는 `state.next_place` 로 "다음 장소가 어디인지"까지만 알려준다.
+- ⬜ **운영 규칙**: 차가 완료해야 하는 차 태스크는 백오피스에서 `type=basic` 으로 등록한다(타입이 곧 완료 주체 스위치).
+- ⬜ **AsyncAPI 반영** — RESPONSE 4종(`state`·`route`·`step`·`error`)을 `Orchestration MQTT API` 의 `future-car` 채널에 반영.
+- ℹ️ **`reaction` 폐기 여부** — 계약에만 남아있고 발행하지 않는다.
+- ℹ️ **인증 없음** — `/mqtt/publish`·`/ambient/utterance` 로 전시 중인 여정을 조작할 수 있다. Tailscale 망 안이라 우선순위는 낮으나, 외부 노출 시 대응 필요.
