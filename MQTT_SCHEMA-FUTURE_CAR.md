@@ -6,23 +6,29 @@
 
 - 대상 구현: `zer01ne-future-car-server` 브랜치 `main-2026`
 - 배포: Mac Studio (Tailscale) · FastAPI + paho-mqtt
-- 최종 수정일: 2026-08-23 (상호작용 지도·구현 스펙 링크 추가)
+- 최종 수정일: 2026-08-28 (차량 마이크 STT 트리거 · task/start · basic 만 수행 · 8장 전체 흐름 서술)
 
 ---
 
 ## 한눈에 — 미래차는 누구와 무엇을 주고받나
 
 ```
-            plan · dashboard · me · ai/response            enter · exit
+            plan · dashboard · me                          enter · exit
    OC  ───────────────────────────────────────▶  미래차  ◀──────────────  태블릿
    OC  ◀──────────────────────────────────────  미래차  ──────────────▶  태블릿
-            task/complete · ai/mode                    state · route · step · error · ai/response(질문) · ai/suggestions
+            task/start · task/complete · ai/mode        state · route · step · error · ai/response(질문) · ai/suggestions
+                                                   ▲
+                                      차량 마이크(STT) — 관람객 발화가 스텝을 이끈다
 ```
 
 | 상대 | 미래차가 **받는** 것 | 미래차가 **보내는** 것 |
 |---|---|---|
-| **OC** | `plan`(페르소나·장소 카탈로그) · `dashboard`(차 앞뒤 장소·태스크) · `me`(동행자 프롬프트) · `ai/response`(관람객 발화) | `task/complete` · `ai/mode` |
+| **OC** | `plan`(페르소나·장소 카탈로그) · `dashboard`(차 앞뒤 장소·태스크) · `me`(동행자 프롬프트) | `task/start` · `task/complete` · `ai/mode` |
 | **태블릿** | `enter` · `exit` | `state` · `route` · `step` · `error` · **`ai/response`·`ai/suggestions`(채팅 질문과 답 후보 — 직접 발행)** |
+| **관람객(차량 마이크)** | 발화(STT → `POST /ambient/utterance`) — **스텝 진행 트리거** | — |
+
+> **2026-08-28 정책**: 스텝 진행은 **차량 화면에 연결한 마이크**로만 한다. 미래차 모드(`enter`~`exit`) 동안 태블릿은
+> 마이크·타이핑·제안 칩을 **잠근다**(tablet-fe 작업). `ai/response.transcript` 구독은 남아 있지만 정식 경로가 아니다.
 
 즉 **데이터는 OC 에서 받고, 조작은 태블릿에서 받고, 결과는 양쪽에 보낸다.** OC 와의 상호작용이 적은 게 아니라
 "받는 것 4, 보내는 것 2~3" 으로 오히려 OC 쪽이 더 많다. 태블릿과는 요청 2종·응답 4종이 전부다.
@@ -37,9 +43,9 @@
 - [3. REQUEST (`future-car/request`)](#3-request-future-carrequest)
 - [4. DASHBOARD (`orchestration/{sessionId}/dashboard`)](#4-dashboard-orchestrationsessioniddashboard)
 - [5. RESPONSE (`future-car/response`)](#5-response-future-carresponse)
-- [6. 비-MQTT 인바운드 — 렌더 완료 보고](#6-비-mqtt-인바운드--렌더-완료-보고)
+- [6. 비-MQTT 인바운드 — 렌더 완료 보고 · 관람객 발화](#6-비-mqtt-인바운드--렌더-완료-보고--관람객-발화)
 - [7. 상태머신 (phase)](#7-상태머신-phase)
-- [8. 시퀀스 예시](#8-시퀀스-예시)
+- [8. 전체 흐름 — 탑승 직전부터 하차까지](#8-전체-흐름--탑승-직전부터-하차까지)
 - [9. tablet-fc 연동 가이드](#9-tablet-fc-연동-가이드)
 - [10. QoS · retain · 기타 설정](#10-qos--retain--기타-설정)
 - [11. 남은 합의 항목](#11-남은-합의-항목)
@@ -62,13 +68,13 @@
 | 8 | retained `request` | 언급 없음 | **retain 재전송분은 무시.** 서버 재시작 시 과거 세션 대량 재생성을 막기 위함 (아래 3장 ⚠️) |
 | 9 | `state` 필드 | — | **`prev_place` · `next_place` 추가** (대기 화면이 "어디서 왔는지"를 표시) |
 | 10 | 에러 통지 | 없음 | `error` 타입 + 코드 4종 |
-| 11 | **진행 트리거** | 태블릿 `advance` 버튼 | **관람객 발화**(`ai/response.transcript`). `advance` 폐기 — 태블릿은 `enter`·`exit` 만 보낸다 |
+| 11 | **진행 트리거** | 태블릿 `advance` 버튼 | **관람객 발화** — 차량 마이크 STT → `POST /ambient/utterance`. `advance` 폐기 — 태블릿은 `enter`·`exit` 만 보낸다 |
 | 12 | 스텝 생성 시점 | plan 수신 직후 4개 일괄 | **발화가 도착할 때 하나씩.** 미리 만들지 않는다 |
 | 13 | 태블릿 채팅 | 무관 | 미래차가 `ai/request` 로 질문을 띄우고 `ai/response` 를 구독한다 |
 | 14 | RESPONSE 타입 | 3종 | **+ `route`** (이번 구간의 출발/도착 stop_id) |
 | 15 | `state.next` | `advance` \| `exit` | **`exit` 하나.** 마지막 스텝 도착 때만 실린다 |
 | 16 | 구독 토픽 | request · dashboard | **+ `ai/response` · `me`** |
-| 17 | 차량 태스크 | 제목만 소재로 사용 | **step 당 1개씩 AI 가 골라 수행**(서버는 완료분을 빼서 중복 방지)하고 `task/complete` 로 완료 발행 |
+| 17 | 차량 태스크 | 제목만 소재로 사용 | **`type=basic` 만** step 당 1개씩 AI 가 골라 수행. 스텝 발행 시 `task/start`, 렌더 완료 시 `task/complete`(서버는 완료분을 빼서 중복 방지). 그 외 타입(돋보기 모달형)은 태블릿에서 관람객이 완료 — 미래차는 손대지 않는다 |
 | 18 | step4 질문 | 있음 | **없음.** 마지막 step 뒤에는 질문을 띄우지 않는다 |
 | 19 | `ai/request` | 지시문 동봉 | **`passthrough: true`** 플래그 추가 (OC 구현 요청 중) |
 
@@ -101,7 +107,8 @@
 | AI RESPONSE | `orchestration/{sessionId}/ai/response` | OC → 전체 **+ 미래차 → 태블릿** | 1 | false | OC 발행분: `transcript` = 관람객 발화(STT) → 미래차가 스텝 재료로. **미래차 발행분**: `message` = 채팅에 띄울 질문(A′) |
 | AI SUGGESTIONS | `orchestration/{sessionId}/ai/suggestions` | 미래차 → 태블릿 | 1 | false | 미래차 질문에 대한 답 후보 칩 2개 |
 | AI MODE | `orchestration/{sessionId}/ai/mode` | 미래차 → OC | 1 | **true** | `enter` 직후 `{"mode":"car","ttl_sec":1800}`, `exit` 직후 `{"mode":"chat"}` (OC 구현 대기) |
-| TASK COMPLETE | `orchestration/{sessionId}/task/complete` | 미래차 → OC | 1 | false | `{"task_id"}` — 차량 태스크 완료. 태블릿이 보내는 것과 동일 페이로드. OC 가 `dashboard`·`point` 재발행 |
+| TASK START | `orchestration/{sessionId}/task/start` | 미래차 → OC | 1 | false | `{"task_id"}` — 스텝 발행(주행 시작) 시 그 스텝의 `basic` 태스크를 진행 중으로. OC 가 `dashboard` 를 `in_progress` 로 재발행 → 태블릿 카드 "진행 중". `TASK_START_ENABLED=false` 로 끌 수 있다 |
+| TASK COMPLETE | `orchestration/{sessionId}/task/complete` | 미래차 → OC | 1 | false | `{"task_id"}` — 렌더 완료 시 같은 태스크를 완료로. 태블릿이 보내는 것과 동일 페이로드. OC 가 `dashboard`·`point` 재발행(응답 토픽 없음) |
 
 구독은 전부 와일드카드다 — `session_id` 는 토픽에서 추출한다.
 
@@ -231,7 +238,7 @@ OC 가 방문자의 **모든** 장소(집/공원/마트/차 …)와 태스크를
 |---|---|
 | `locations[].name` | **차량 장소 판별 기준.** 이름이 `차` 로 시작하면 차량으로 본다 |
 | `locations[].visit_order` | 정렬 키. 차 바로 **앞/뒤 장소**를 `prev_place`/`next_place` 로 뽑는다 |
-| `locations[].tasks[]` | 차에 걸린 태스크. `id`·`title`·`type`·`description`(첫 줄)·`status` 를 추려 스텝 생성에 넣는다. **step 당 1개 — 어느 것을 할지는 AI 가 고른다.** 서버는 아직 안 끝난 태스크만(`tasks_remaining`) 매 턴 넘기고, AI 가 그중 하나를 `task_key` 로 보고하면 관람객이 그 연출을 본 뒤(렌더 완료) `task/complete` 를 발행하고 다음 턴의 목록에서 뺀다 — 그래서 같은 태스크가 두 번 가지 않는다. 4 step 이라 3개면 한 step 은 태스크 없이, 5개면 하나는 남는다(몰아서 처리하지 않음). OC 의 dashboard 재발행으로 `status` 가 `done` 으로 바뀌어 돌아온다 |
+| `locations[].tasks[]` | 차에 걸린 태스크. `id`·`title`·`type`·`description`·`status` 를 추린다. `description` 은 planning 메타(`planning_task_id: …` 같은 `key: value` 줄)를 걷어낸 **첫 문장**만 쓴다. **`type=basic` 만 미래차가 수행한다**(태블릿에 조작 UI 가 없는 타입 — 그 외는 돋보기 모달에서 관람객이 완료). **step 당 1개 — 어느 것을 할지는 AI 가 고른다.** 서버는 아직 안 끝난 basic 태스크만(`tasks_remaining`) 매 턴 넘기고, AI 가 그중 하나를 `task_key` 로 보고하면 스텝 발행 때 `task/start`, 관람객이 연출을 본 뒤(렌더 완료) `task/complete` 를 발행하고 다음 턴 목록에서 뺀다. 4 step 이라 basic 이 1개면 나머지 step 은 태스크 없이 간다(몰아서 처리하지 않음). `status` 는 OC 재발행으로 `in_progress`→`completed` 로 돌아오며, `completed`·`skip` 만 "끝남" 으로 본다 |
 
 ### 판별 규칙과 그 이유
 
@@ -345,7 +352,7 @@ OC 가 방문자의 **모든** 장소(집/공원/마트/차 …)와 태스크를
 
 ---
 
-## 6. 비-MQTT 인바운드 — 렌더 완료 보고 · 발화 주입
+## 6. 비-MQTT 인바운드 — 렌더 완료 보고 · 관람객 발화
 
 ### 6-1. 렌더 완료 보고 — 여정의 심장
 
@@ -361,7 +368,7 @@ POST http://creator-mac-studio.tail69930a.ts.net:8100/ambient/step-rendered
 이 보고를 받으면 서버가 **세 가지**를 한다:
 
 1. `phase=arrived` 로 올리고 `state` 발행 (step 4 면 `next=exit`)
-2. 그 스텝에서 AI 가 고른 **차량 태스크를 `task/complete` 로 발행** (step 당 1개, 몰아서 처리 없음)
+2. 그 스텝에서 AI 가 고른 **차량 태스크를 `task/complete` 로 발행** (step 당 1개, 몰아서 처리 없음. 시작은 스텝 발행 때 `task/start` 로 이미 알렸다)
 3. **그 스텝의 `question` 을 `ai/request` 로 발행** → 태블릿 채팅에 다음 질문이 뜬다. **step 4 는 발행하지 않는다** — 다음 step 이 없어 답이 와도 갈 곳이 없다
 4. 재생 중 미뤄둔 관람객 발화가 있으면 **곧바로 다음 스텝 생성**을 시작
 
@@ -369,22 +376,26 @@ POST http://creator-mac-studio.tail69930a.ts.net:8100/ambient/step-rendered
 
 서버가 걸러내는 것: 이미 다음 스텝으로 넘어간 뒤 도착한 **지각 보고**, 같은 스텝 **중복 보고**, `exit` 이후 보고 → 전부 무시.
 
-### 6-2. 발화 주입 (디버그)
+### 6-2. 관람객 발화 (차량 마이크 STT) — 스텝 진행의 정식 유입구
 
-태블릿·OC 없이 관람객 발화를 흉내낸다. 진행 버튼이 사라져 `/mqtt` 수동 발행만으로는 여정을 돌릴 수 없어 필요하다.
+차량 화면(`/ambient`)이 마이크로 받아 STT 한 관람객 발화를 보낸다. 화면은 **관람객 차례**(대기 화면, 스텝 렌더 완료 뒤 ~ 다음
+`step` 수신 전, 서버 `error` 뒤)에만 마이크를 열고, 재생 중에는 닫는다(우리 TTS 를 받아 적는 자기수신 방지).
 
 ```
-POST /ambient/utterance      { "session_id": "...", "transcript": "커피 마시고 싶어요" }
+POST /ambient/utterance      { "session_id": "...", "transcript": "커피 마시고 싶어요", "source": "car-stt" }
+                             → { "ok": true, "result": "collected" }       (closed / empty 면 ok:false)
 GET  /ambient/utterance/{session_id}      ← 지금까지 수집된 발화 목록
 ```
 
-실제 `ai/response` 수신과 **같은 판정 경로**를 탄다 — 수집 창(enter~exit)이 닫혀 있으면 똑같이 버려진다.
+`ai/response` 수신과 **같은 판정 경로**를 탄다 — 수집 창(enter~exit)이 닫혀 있으면 똑같이 버려진다. 수집되면 곧바로
+다음 스텝 생성이 시작되고, 화면은 서버가 수집했다는 응답을 받으면 그 창에서는 더 듣지 않는다(중복 트리거 방지).
+`/mqtt` 나 curl 로 흉내낼 때는 `source:"debug"` 로 보내면 트래픽 로그에서 구분된다.
 
 ---
 
 ## 7. 상태머신 (phase)
 
-**진행은 태블릿 버튼이 아니라 관람객 발화가 이끈다.** 태블릿이 보내는 것은 `enter`·`exit` 둘뿐이다.
+**진행은 태블릿 버튼이 아니라 관람객 발화가 이끈다** — 차량 마이크 STT(6-2). 태블릿이 보내는 것은 `enter`·`exit` 둘뿐이고, 미래차 모드 동안 태블릿 입력은 잠긴다.
 
 ```mermaid
 stateDiagram-v2
@@ -399,42 +410,117 @@ stateDiagram-v2
 
 - **스텝은 미리 만들지 않는다.** 발화가 도착한 그 시점에 LLM 이 다음 스텝 하나를 만든다(수 초). 그동안 미래차 화면은 **직전 스텝 화면이 그대로 유지**되다가 새 `step` 이 오면 이어 재생한다 — 대기 화면·스피너는 없다.
 - **재생 중(`driving`)에 발화가 오면 버리지 않고 미룬다.** 렌더 완료 시 곧바로 다음 생성이 시작된다.
-- 발화 수집 창은 **`enter` 이후 ~ `exit` 이전**. 그 밖의 채팅은 여정과 무관하므로 무시한다.
-- 미래차가 `ai/request` 로 보낸 질문은 OC 가 `transcript` 에 **그대로 되돌려** 준다. 미래차는 자기가 발행한 `context_id` 로 이를 걸러낸다 — 태블릿은 신경 쓸 필요 없다.
+- 발화 수집 창은 **`enter` 이후 ~ `exit` 이전**. 그 밖의 발화·채팅은 여정과 무관하므로 무시한다.
+- `ai/response.transcript` 구독은 남아 있다(태블릿 잠금 전 테스트·비상용). 미래차 자신이 발행한 질문은 `context_id` 로 걸러낸다.
 - `next` 가 실리는 곳은 **step 4 `arrived` 의 `exit`** 뿐이다.
 
 ---
 
-## 8. 시퀀스 예시
+## 8. 전체 흐름 — 탑승 직전부터 하차까지
 
-한 여정에서 태블릿이 발행하는 것은 **`enter` 1회 + `exit` 1회**뿐이다. 나머지는 관람객의 말이 이끈다.
+> 이 절만 읽어도 한 여정이 어떻게 굴러가는지 알 수 있게 쓴다. 세부 스키마는 3~6장을 참조.
+
+등장인물은 넷이다.
+
+| 누구 | 역할 | 이 문서에서의 표기 |
+|---|---|---|
+| **OC** (orchestration-server) | 페르소나·장소·태스크의 정본. `plan`·`dashboard`·`me` 를 주고, 미래차가 보내는 `task/start`·`task/complete`·`ai/mode` 를 받는다 | OC |
+| **태블릿** (tablet-fe) | 관람객이 들고 다니는 화면. 차에 탈 때 `enter`, 내릴 때 `exit` 를 보낸다. **차 안에서는 입력이 잠긴다** | 태블릿 |
+| **미래차 서버** (이 문서의 주인공, Mac Studio `:8100`) | 발화를 재료로 스텝을 LLM 생성해 화면에 밀어 넣고, 태스크 완료와 채팅 질문을 발행한다 | 서버 |
+| **미래차 화면** (`/ambient`, 차 안 디스플레이 + **마이크**) | 스텝을 재생하고, 재생이 끝나면 서버에 보고하고, 관람객 차례에 마이크를 열어 STT 한 발화를 서버로 보낸다 | 화면 |
+
+관람객은 태블릿을 들고 차에 타고, 차 안에서는 **차에 대고 말한다.** 스텝은 그 말이 이끈다.
+
+### 8-0. 여정이 시작되기 전에 이미 갖춰져 있는 것
+
+1. 관람객이 태블릿에서 페르소나를 만들면 OC 가 `plan`·`dashboard`·`me` 를 **retained** 로 발행한다. 서버는 `plan` 을 받는 순간 세션(`session_id`)을 만들고 `state phase=idle` 을 발행한다(5-1).
+2. 서버는 `dashboard` 에서 **차 장소**(`name` 이 "차"로 시작)의 앞뒤 장소(P0/P4)와 태스크를 뽑아 둔다(4장). 태스크 중 **`type=basic` 만 차가 수행할 후보**다 — 태블릿에 조작 UI 가 없어 서버가 완료해야 하는 타입. 그 외(`vehicle_ready`·`detailed`·`quote_briefing` …)는 태블릿 돋보기 모달에서 관람객이 완료하므로 차는 건드리지 않는다.
+3. `me.ai_companion.prompt` 는 스텝 생성 프롬프트 맨 앞에 붙는 인격(동행자)이다.
+4. 화면은 WS(`/ws/futurecar`)로 서버에 붙어 있다. 새 plan(`state idle`)이 오면 그 세션을 따라간다.
+
+### 8-1. 단계별 — 누가 무엇을 쏘고, 각자 무엇을 하나
+
+| # | 시점 · 트리거 | 서버가 하는 일 | 서버가 내보내는 것 | 화면 | 태블릿 | OC |
+|---|---|---|---|---|---|---|
+| ① | **탑승** — 태블릿이 "차로 이동"을 확정하며 `enter` 발행 | 발화 수집 창 **열기**, `phase=waiting` | `state waiting` · `ai/mode {car, ttl 1800}`(retained) · `ai/response message="출발 할까요?"` + `ai/suggestions` 칩 2개 | 대기 화면. **마이크 열림**("듣고 있어요") | 채팅에 "출발 할까요?" 표시. **입력 잠금**(미래차 모드) | car 모드 저장 — 이후 음성 발화는 STT 만 |
+| ② | **관람객이 차에 말함** | 화면이 STT 한 문장을 `POST /ambient/utterance` 로 받음 → 창 안이면 **수집** → 즉시 step 1 생성 시작 | (없음 — 생성 중) | 마이크 **정지**("잠시만요"). 대기 화면 유지 | — | — |
+| ③ | **스텝 생성 완료** (LLM 수 초) | 컨텍스트(페르소나·앞뒤 장소·누적 발화·남은 basic 태스크·동행자 프롬프트) → LLM JSON. `route` 확정(P0/P4 는 dashboard 우선, stop_id 는 plan 카탈로그 매핑), `task_key` 검증 | `route` → `step`(연출 데이터) → **`task/start {task_id}`**(그 스텝에 basic 태스크를 골랐을 때) | `step` 재생 시작. **마이크 닫힘**(우리 TTS 자기수신 방지) | 구간(from→to) 표시. basic 카드 **"진행 중"** | `dashboard` 를 `in_progress` 로 재발행. 이벤트 타이밍 판단(task_started 트리거) |
+| ④ | **렌더 완료** — 화면이 `POST /ambient/step-rendered` | `phase=arrived`. step 4 면 `next=exit`. 그 스텝의 basic 태스크 **`task/complete`**. step 1~3 이면 그 스텝의 `question` 을 채팅에 | `state arrived` · `task/complete {task_id}` · `ai/response message=question` + `ai/suggestions` | 마지막 장면 유지. **마이크 열림**(step 1~3) | 카드 **"완료"**, 채팅에 다음 질문 | `dashboard completed`·`point` 재발행. 이벤트 타이밍 판단(task_completed 트리거) |
+| ⑤ | ②~④ 반복 (step 2 → 3 → 4) | 발화 하나 = 스텝 하나. 미리 만들지 않는다 | | | | |
+| ⑥ | **step 4 렌더 완료** | `phase=arrived next=exit`. 질문 없음. 태스크 완료만 | `state arrived step=4 next=exit` · `task/complete` | **엔딩 화면**("체험이 모두 끝났습니다"). 마이크 **안 열림** | 하차(차를 떠나 다음 장소로 이동) 확정 가능 | |
+| ⑦ | **하차** — 태블릿이 `exit` 발행 | 창 **닫기**, `phase=done` | `state done` · `ai/mode {chat}` | 작별 화면 | 입력 잠금 해제 | chat 모드 복귀 |
+| — | 다음 관람객의 `plan` | 새 세션 `idle` | `state idle` | 대기 | | |
+
+읽는 법 세 가지:
+- **"다음으로"는 관람객의 말**이다. 버튼이 아니다. 발화가 없으면 여정은 그 자리에 멈춘다(관람객이 답을 안 하는 상황은 전시 운영이 막는다).
+- **렌더 완료 보고(④)가 여정의 심장**이다. 이게 안 오면 태스크 완료도, 다음 질문도, 다음 스텝도 없다(6-1).
+- **태스크는 스텝 하나에 하나**. 시작은 스텝 발행 때(③), 완료는 렌더 완료 때(④). 그래서 태블릿에는 스텝 내내 "진행 중"이 보인다. 몰아서 처리하지 않는다.
+
+### 8-2. 메시지 순서 (정확한 토픽)
 
 ```
-①  plan             OC → 미래차              (retain=true, 페르소나 생성 시점)
-   ← state          phase=idle                                        [미래차 → 태블릿]
+①  plan               OC → 서버                     orchestration/{sid}/future-car/request   (retain=true)
+   dashboard · me     OC → 서버                     orchestration/{sid}/dashboard · /me      (retain=true)
+   ← state            phase=idle                    orchestration/{sid}/future-car/response  (retain=true)
 
-②  enter            태블릿 → 미래차
-   ← state          phase=waiting
-   → ai/request     "출발 할까요?"                                    [미래차 → OC]
-   ← ai/response    message="출발 할까요?"                            ★ 태블릿 채팅에 표시
+②  enter              태블릿 → 서버                  orchestration/{sid}/future-car/request   {"type":"enter"}
+   ← state            phase=waiting
+   → ai/mode          {"mode":"car","ttl_sec":1800}  orchestration/{sid}/ai/mode              (retain=true)  [서버 → OC]
+   → ai/response      message="출발 할까요?"          orchestration/{sid}/ai/response          ★ 태블릿 채팅
+   → ai/suggestions   ["네, 출발해요!", …]            orchestration/{sid}/ai/suggestions       ★ 칩(표시만, 탭 잠금)
 
-③  (관람객이 태블릿에 대고 말함)
-   ← ai/response    transcript="네, 출발해요"                          ← 미래차가 구독
-   ⟳ step1 생성 (수 초) …
-   ← route          step=1 · from/to stop_id                          ★ 태블릿: 구간 표시
-   ← step           step=1 · phase=driving · data={연출}              [미래차 화면이 재생]
-   … 화면이 step1 재생 …
-   ← state          step=1 · phase=arrived
-   → ai/request     step1 의 question                                 ★ 태블릿 채팅에 표시
+③  (관람객이 차량 마이크에 대고 말함)
+   ⇢ POST /ambient/utterance  {session_id, transcript:"네, 출발해요", source:"car-stt"}   [화면 → 서버, HTTP]
+   ⟳ step 1 생성 (LLM, 수 초)
+   ← route            step=1 · from/to stop_id · from/to place                          ★ 태블릿 구간 표시
+   ← step             step=1 · phase=driving · data={assets_timeline…}                  [화면 재생]
+   → task/start       {"task_id":…}                 orchestration/{sid}/task/start           [서버 → OC] basic 만
+   … 화면이 step 1 재생 (마이크 닫힘) …
+   ⇢ POST /ambient/step-rendered  {session_id, step:1}                                   [화면 → 서버, HTTP]
+   ← state            step=1 · phase=arrived
+   → task/complete    {"task_id":…}                 orchestration/{sid}/task/complete        [서버 → OC]
+   → ai/response      message=<step1 question>      + ai/suggestions                         ★ 태블릿 채팅
 
 ④  ③ 반복 (step 2, 3)
 
-⑤  step4 렌더 완료
-   ← state          step=4 · phase=arrived · next=exit                ★ exit 버튼 ON
+⑤  step 4 렌더 완료
+   ← state            step=4 · phase=arrived · next=exit            (질문 없음)              ★ 하차 가능
+   → task/complete    (step 4 에 basic 태스크를 골랐다면)
 
-⑥  exit             태블릿 → 미래차
-   ← state          phase=done                                        ★ 버튼 OFF
+⑥  exit               태블릿 → 서버                  {"type":"exit"}
+   ← state            phase=done
+   → ai/mode          {"mode":"chat"}                                                       [서버 → OC]
 ```
+
+`→` 서버가 OC/태블릿 토픽에 발행, `←` 서버가 `future-car/response` 에 발행, `⇢` 화면이 서버에 HTTP.
+
+### 8-3. 한 스텝의 안쪽 — 시간 순
+
+```
+ arrived(N-1)         driving(N)                              arrived(N)
+ ───┬───────────┬───────┬────────────────────────────┬──────────┬───────────────▶
+    │ 발화 수집  │ 생성   │ step N 재생                 │ 렌더 완료 │ 질문 · 발화 수집
+    │ (마이크 ON)│ (OFF) │ (마이크 OFF · task 진행 중)  │ 보고      │ (마이크 ON)
+    └ utterance ┘       └ route → step → task/start ┘          └ state → task/complete → question
+```
+
+- **생성 중**에는 `state` 를 따로 내보내지 않는다. 화면은 직전 장면을 유지하고, 태블릿은 `route` 가 올 때까지 이전 구간을 보여준다. 생성은 보통 10~30초(구조화 출력 실패 시 자유 형식으로 1회 재시도, 120초 타임아웃).
+- 화면은 서버가 발화를 **수집했다는 응답**(`result:"collected"`)을 받으면 그 창에서는 더 듣지 않는다 — 같은 창에서 두 문장이 두 번 생성을 걸지 않게. 다음 창(다음 렌더 완료)에 다시 연다.
+- 서버 쪽 창은 `enter`~`exit` 하나다. 그 안에서 스텝별 발화는 `step_at` 으로 태깅돼 누적되고, 매 생성에 **지금까지의 발화 전부**가 재료로 들어간다.
+
+### 8-4. 예외와 그때의 동작
+
+| 상황 | 동작 |
+|---|---|
+| 스텝 생성 실패(LLM 오류·파싱 실패) | `error {code:"GENERATION_FAILED"}` 발행. 화면은 마이크를 다시 열고, 관람객이 다시 말하면 재시도한다. 태블릿은 `JOURNEY_ENDED` 이외의 에러만 표시 |
+| 창 밖 발화(`enter` 전, `exit` 후) | `result:"closed"` — 버린다. 화면은 계속 듣지만 `enter` 전엔 마이크를 열지 않는다 |
+| 재생 중 발화 | 화면 마이크가 닫혀 있어 정상적으론 생기지 않는다. `ai/response` 경유(태블릿 잠금 전·비상)로 들어오면 버리지 않고 **미뤄** 두었다가 렌더 완료 직후 다음 생성에 쓴다 — 이때는 질문 없이 넘어간다 |
+| 렌더 완료 보고 지각·중복 | 무시(`ignored_stale`·`ignored_duplicate`·`ignored_done`). 이미 다음 스텝으로 넘어갔거나 같은 스텝을 두 번 보고한 경우 |
+| 태블릿이 `enter` 를 두 번 | 두 번째는 무시(태블릿도 phase 가드로 안 보낸다). `exit` 는 `waiting`·`driving`·`arrived` 어디서든 받는다 → 그 자리에서 `done` |
+| `advance`·`start` 가 오면 | 폐기된 별칭 — 받으면 **발화 없이 강제 생성**한다(현장 비상·디버그용, `/ambient` dev 패널) |
+| 서버 재시작 | `state`·스텝 결과는 DB 에서 복원되지만 발화 누적·대화 히스토리는 복원되지 않는다(다음 스텝 품질 저하). `dashboard`·`me`·`plan` 은 retained 라 재구독으로 돌아온다 |
+| OC 이벤트 팝업이 차 스텝 중에 뜸 | OC 는 `task/start`·`task/complete` 를 이벤트 발행 판단의 트리거로 쓴다. 팝업은 태블릿에만 뜨고 차는 모른다 — 차가 이벤트에 반응할지는 **미정**(11장) |
+| 마이크 권한 거부·STT 오류 | 화면 하단 알약이 붉게 표시된다(`not-allowed`·`network`). 운영자는 `/ambient` dev 패널의 `advance`(강제 진행)로 여정을 이어갈 수 있다 |
 
 ---
 
