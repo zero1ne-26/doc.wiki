@@ -1,5 +1,64 @@
 # SPOT 연동 흐름
 
+> **갱신 2026-08-28.** 명령을 **누가 발행하는가**가 08-08 판과 다릅니다.
+> 아래 §0 이 지금 구조이고, 그 뒤 시나리오별 그림은 로봇 쪽 동작(ack 2단계·상태·
+> 비상정지)을 읽는 데 씁니다.
+>
+> 로봇이 받는 토픽·페이로드는 [MQTT_SCHEMA-SPOT](MQTT_SCHEMA-SPOT),
+> 도착 자동화 규칙·큐의 자세한 설계는
+> [LOCATION_AUTOMATION_DESIGN](LOCATION_AUTOMATION_DESIGN) 에 있습니다.
+
+---
+
+## 0. 누가 명령을 내는가 (2026-08-28 현재)
+
+**로봇 토픽 `robot/{robotId}/command` 에 발행하는 것은 OC 서버뿐입니다.**
+태블릿도 관리자 화면도 직접 쏘지 않습니다 — 서버에 요청하고, 서버가 큐로 순서를
+정해 냅니다.
+
+```mermaid
+flowchart TD
+    T["태블릿<br/>선택지를 고른다"] -->|"orchestration/{sess}/task(event)/option/select"| S
+    A["관리자·테스트 콘솔"] -->|"orchestration/{sess}/spot/command"| S
+    V["Vision<br/>vision/position/person"] -->|"장소 도착 감지"| S
+
+    S["OC 서버"] --> DB[("DB<br/>선택지의 spot_action<br/>장소→웨이포인트 라벨<br/>도착 자동화 규칙")]
+    DB --> S
+    S --> Q["디바이스 명령 큐<br/>SQS FIFO · 디바이스별 직렬"]
+    Q -->|"robot/spot-01/command"| R["SPOT"]
+    R -->|"robot/spot-01/ack"| Q
+    Q -->|"완료되면 다음 액션"| Q
+    R -->|"state · plan · waypoints"| S
+    S -->|"orchestration/spot/{id}/*<br/>orchestration/{sess}/spot/*"| T
+```
+
+### 명령이 생기는 세 갈래
+
+| # | 계기 | 서버가 하는 일 |
+|---|---|---|
+| 1 | **태블릿이 선택지를 고름** | 그 선택지에 `spot_action` 이 설정돼 있으면 즉시 발행. **선택 자체가 승인**이라 별도 확인 절차가 없다. `navigate_to` 면 목적지를 그 자리에서 계산한다 — 세션의 다음 방문 장소를 찾고, 그 장소에 매핑된 웨이포인트 라벨을 꺼낸다 |
+| 2 | **관리자·테스트 콘솔** | `orchestration/{sessionId}/spot/command` 를 받아 그대로 큐에 넣는다. 세션에 배정된 SPOT 이 없으면 거절 |
+| 3 | **장소 도착 자동화** (2026-08-22 신규) | Vision 이 방문객 좌표를 계속 발행 → 서버가 장소로 매핑 → **장소가 바뀐 순간** 그 (사용자·장소·태스크/이벤트) 에 걸린 규칙을 찾아 자동 발행. 보유 아이템·첫 방문 여부 같은 조건과 쿨다운을 본다 |
+
+### 큐가 하는 일
+
+```
+Enqueue → 디바이스별 그룹(spot:{robotId})으로 직렬화
+        → delay_ms 대기 → MQTT 발행
+        → 완료 신호 대기      SPOT 은 ack 의 종결 status (SUCCESS/FAULT_*/ABORTED/TIMEOUT)
+        → 다음 액션 적재      규칙 안의 액션 체인
+        → timeout_ms(기본 30초) 넘으면 timeout 으로 기록하고 다음으로
+```
+
+**왜 한 곳으로 모았나** — SPOT 은 한 번에 하나만 실행하고 실행 중 새 명령은 `BUSY` 로
+거절합니다(§9.1). 태블릿·자동화·콘솔이 서로 모른 채 각자 보내면 **뒤엣것이 그냥 죽습니다.**
+2026-08-10 에 서버가 순서를 맡기로 정했고, 08-22 에 디바이스 공통 큐로 일반화됐습니다.
+
+> **로봇 쪽은 이 변화로 바뀐 것이 없습니다.** 받는 토픽·페이로드·ack 규약이 그대로입니다.
+> 아래 그림들의 화살표 출발점(태블릿)은 옛 판이라 §0 으로 읽어주세요.
+
+---
+
 ## SPOT 이동 → 로봇팔 작업 → SPOT 복귀 시퀀스
 
 ```mermaid
@@ -51,8 +110,8 @@ sequenceDiagram
 ## SPOT 단독 시나리오
 
 로봇팔이 관여하지 않는 SPOT 시나리오들입니다.
-**위 로봇팔 흐름과 같은 방식**으로 그렸습니다 — 사람이 시작하는 명령은 태블릿이
-발행하고, SPOT 과 OC 서버가 함께 구독합니다.
+사람이 시작하는 명령은 태블릿이 **선택지 선택**으로 알리고, OC 서버가 그것을 SPOT
+명령으로 바꿔 발행합니다 (§0). 태블릿은 로봇 토픽에 직접 쏘지 않습니다.
 
 > ### 어디서 판단하고 어디서 실행하나
 >
@@ -62,7 +121,7 @@ sequenceDiagram
 >
 > ```
 > 고객 요청  →  어떤 시나리오를 돌릴지 판단  →  지령 발행  →  SPOT 이 실행
->                    (태블릿 / OC 서버)                        (판단 안 함)
+>              (관리자가 미리 DB 에 설정 → OC 서버가 조회)        (판단 안 함)
 > ```
 >
 > **SPOT 은 "무엇을 할지" 를 스스로 고르지 않습니다.** 받은 시나리오를 어떻게
@@ -85,9 +144,10 @@ sequenceDiagram
     participant SPOT
     participant OC as OC-SERVER
 
-    태블릿-->>MQTT: 1. pub (command) {action:"navigate_to", destination:"p2"}
-    MQTT-->>SPOT: 2. sub (command)
-    MQTT-->>OC: 3. sub (command) → 진행 중 상태 변경
+    태블릿-->>MQTT: 1. pub (task/option/select) {option_id}
+    MQTT-->>OC: 2. sub → DB 조회 (spot_action · 다음 장소 → 웨이포인트 라벨) → 큐
+    OC-->>MQTT: 3. pub (command) {action:"navigate_to", destination:"p2"}
+    MQTT-->>SPOT: 4. sub (command)
 
     SPOT-->>MQTT: 4. pub (ack) {status:"ACCEPTED"}
     MQTT-->>OC: 5. sub (ack)
@@ -134,12 +194,13 @@ sequenceDiagram
     participant SPOT
     participant OC as OC-SERVER
 
-    Note over MQTT,OC: 접속 시 scenarios (retained) 구독<br/>→ 실행 가능한 시나리오 목록 확보 (태블릿 메뉴를 이걸로 채운다)
+    Note over MQTT,OC: 관리자 백오피스가 scenarios (retained) 구독<br/>→ 선택지의 scenario_id 후보를 채운다
 
-    Note over 태블릿: 고객 요청을 받아 어떤 시나리오를 돌릴지 판단
-    태블릿-->>MQTT: 1. pub (command) {action:"run_scenario", scenario_id:"guide"}
-    MQTT-->>SPOT: 2. sub (command)
-    MQTT-->>OC: 3. sub (command) → 진행 중 상태 변경
+    Note over OC: 선택지에 설정된 spot_action · scenario_id 를 DB 에서 조회
+    태블릿-->>MQTT: 1. pub (option/select) {option_id}
+    MQTT-->>OC: 2. sub → 선택지에 걸린 scenario_id 를 DB 에서 꺼냄 → 큐
+    OC-->>MQTT: 3. pub (command) {action:"run_scenario", scenario_id:"guide"}
+    MQTT-->>SPOT: 4. sub (command)
 
     SPOT-->>MQTT: 4. pub (ack) {status:"ACCEPTED"}
     MQTT-->>OC: 5. sub (ack)
@@ -181,9 +242,10 @@ sequenceDiagram
     participant SPOT
     participant OC as OC-SERVER
 
-    태블릿-->>MQTT: 1. pub (command) {action:"follow", mode:"start"}
-    MQTT-->>SPOT: 2. sub (command)
-    MQTT-->>OC: 3. sub (command) → 진행 중 상태 변경
+    태블릿-->>MQTT: 1. pub (option/select) {option_id}
+    MQTT-->>OC: 2. sub → DB 조회 → 큐
+    OC-->>MQTT: 3. pub (command) {action:"follow", mode:"start"}
+    MQTT-->>SPOT: 4. sub (command)
 
     SPOT-->>MQTT: 4. pub (ack) {status:"ACCEPTED"}
     MQTT-->>OC: 5. sub (ack)
@@ -194,7 +256,8 @@ sequenceDiagram
         Note over SPOT: 25초 동안 안 보이면 스스로 종료
         SPOT-->>MQTT: 6. pub (ack) {status:"SUCCESS", reason:"target_lost"}
     else 태블릿에서 종료
-        태블릿-->>MQTT: pub (command) {action:"follow", mode:"stop"}
+        태블릿-->>MQTT: pub (option/select) → OC
+        OC-->>MQTT: pub (command) {action:"follow", mode:"stop"}
         MQTT-->>SPOT: sub (command)
         SPOT-->>MQTT: 6. pub (ack) {status:"SUCCESS"}
     end
@@ -216,6 +279,41 @@ sequenceDiagram
 
 **관객이 보는 신호** — 좌우로 크게 둘러보면 "아직 못 찾음", 멈추고 따라오면 "잡았음"입니다.
 동작은 이 하나뿐입니다. 여러 개를 두면 관객이 구분하지 못합니다.
+
+---
+
+## 3.5 장소 도착 자동화 (2026-08-22 신규)
+
+**태블릿을 누르지 않아도 로봇이 움직이는 유일한 경로.** 관람객이 그 장소에
+도착하는 것만으로 미리 정해둔 명령이 나갑니다.
+
+```mermaid
+sequenceDiagram
+    participant V as Vision
+    participant MQTT
+    participant OC as OC-SERVER
+    participant SPOT
+
+    V-->>MQTT: vision/position/person {좌표, zone_id}
+    MQTT-->>OC: sub (계속 들어온다)
+    Note over OC: zone → 장소 매핑<br/>**장소가 바뀐 순간만** 아래로 진행
+
+    Note over OC: 이 (사용자·장소·태스크/이벤트) 에 걸린 규칙을 찾는다<br/>보유 아이템 · 첫 방문 여부 · 쿨다운 검사
+    OC-->>MQTT: pub (command) {action, params}
+    MQTT-->>SPOT: sub (command)
+    SPOT-->>MQTT: ack {status:"ACCEPTED"}
+    SPOT-->>MQTT: ack {status:"SUCCESS"}
+    MQTT-->>OC: sub (ack)
+    Note over OC: 완료를 받으면 **규칙 안의 다음 액션**을 큐에 넣는다<br/>(로봇팔·반려로봇·Hub 로 이어질 수 있다)
+```
+
+| | |
+|---|---|
+| 무엇이 발화하나 | 장소 자체가 아니라 **(사용자, 장소, 태스크/이벤트) 매핑**이 정한다. 같은 "집"이라도 세션마다 다르다 |
+| 안 나가는 경우 | 규칙이 요구하는 아이템이 없으면 `missing_item`, 그 장소에 디바이스가 매핑 안 돼 있으면 `no device` 로 건너뛴다 |
+| 로봇이 아는 것 | **없다.** 로봇에게는 평범한 `robot/spot-01/command` 로 보인다 |
+
+마지막 줄이 요점입니다 — **로봇 쪽은 이 기능이 생겨도 바뀐 것이 없습니다.**
 
 ---
 
