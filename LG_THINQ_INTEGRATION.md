@@ -186,7 +186,7 @@ service 호출의 응답은 **이 호출로 상태가 바뀐 엔티티 목록(�
 
 | 항목 | 내용 |
 |---|---|
-| 서버 env | `HA_URL`(기본 `http://home-assistant:8123`, 같은 compose) · `HA_TOKEN`(HA Long-Lived Access Token, `deploy/.env`의 `BE_HA_TOKEN`). 토큰은 서버에만 있고 브라우저로 내려가지 않는다 |
+| 서버 env | `HA_URL`(기본 `http://home-assistant:8123`, 같은 compose) · `HA_TOKEN`(HA Long-Lived Access Token — devops GitHub Secret/Variable `BE_HA_TOKEN`이 deploy 워크플로 env → compose로 주입, 또는 러너 `~/orchestration-server.env`). 토큰은 서버에만 있고 브라우저로 내려가지 않는다 |
 | 어드민 API | `GET /api/admin/ha/status`(연결·버전) · `GET /api/admin/ha/entities?q=&domain=`(전체 엔티티 검색) · `GET /api/admin/ha/entities/{entity_id}` · `POST /api/admin/ha/services/{domain}/{service}` `{entity_id, data}` — 호출 후 0.7초 뒤 재조회한 `after`를 함께 돌려준다(§4.3 비동기 반영) |
 | 가전 매핑 | `lg_appliances` 테이블(093): 스타일러 / 공기청정기 / 냉장고 3행 고정. `entities` = 기능 키 → entity_id JSON. `GET/PUT /api/admin/lg-appliances/{id}`, `GET …/{id}/states` |
 | 백오피스 | 가전 카드마다 기능(스타일러: 행정 동작·코스·종료 예약·전원 / 공기청정기: 운전 모드·전원·풍량·미세먼지 / 냉장고: 냉장·냉동 온도·급속·문)에 엔티티를 지정하면 도메인에 맞는 컨트롤이 자동으로 뜬다 — `select`→options 버튼, `number`→값 입력(`number.set_value`), `switch/fan/light`→켜기·끄기·토글(`homeassistant.*`), `climate`→온도(`climate.set_temperature`)·모드, `button`→press, `sensor`→읽기 전용. 임의 서비스 호출·속성 보기도 가능 |
