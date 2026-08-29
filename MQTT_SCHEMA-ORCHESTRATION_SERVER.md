@@ -98,7 +98,7 @@
 | `orchestration/{sessionId}/signout/response` | S→C | 1 | X | 세션 종료 응답 |
 | `orchestration/{sessionId}/ai/response` | S→C | 1 | X | AI 채팅 응답 |
 | `orchestration/{sessionId}/ai/suggestions` | S→C | 1 | X | AI 답변 제안 2개 (ai/response 직후 자동 발행) |
-| `orchestration/{sessionId}/ai/summary` | S→C | 1 | X | FE 내부 요약 응답 (ai/summarize 요청에 대한 결과) |
+| `orchestration/{sessionId}/ai/summary` | S→C | 1 | X | FE 내부 요약 응답 (ai/summarize 요청에 대한 결과) + **태스크 상태 변경 시 서버 자발 발행**(`source: task_status`) |
 | `orchestration/{sessionId}/dashboard` | S→C | 1 | O | 장소·태스크 목록 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/me` | S→C | 1 | O | 사용자 정보 조회 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
@@ -740,6 +740,18 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 
 **Topic:** `orchestration/{sessionId}/ai/summary`
 > `ai/summarize` 요청에 대한 LLM 요약 결과. 요청과 동일한 `context_id`로 매핑한다.
+>
+> **서버 자발 발행 (태스크 상태 요약):** 태스크 시작(`task/start`)/완료(`task/complete`)/건너뜀(`task/skip`)
+> 직후, 서버가 그 태스크의 `description_prompt`(백오피스 태스크 상세 "LLM 참조 설명")와 상태·장소·
+> 진행 상황을 넣어 LLM 요약(2문장 이내)을 만들고 **요청 없이** 이 토픽으로 발행한다. 요청 응답과
+> 구분하도록 `source: "task_status"`, `task_id`, `status`(`started` \| `completed` \| `skipped`)가 추가되고
+> `context_id`는 `task_status:{task_id}:{status}`. 프롬프트·on/off는 앱 설정 `task_status_summary_prompt`
+> / `task_status_summary_enabled`(기본 1). LLM 실패 시 발행하지 않는다.
+>
+> ```json
+> { "ok": true, "context_id": "task_status:019670ab-…:started", "summary": "중요한 미팅 전이라 서둘러 출근 준비를 시작했어요.",
+>   "source": "task_status", "task_id": "019670ab-…", "status": "started" }
+> ```
 
 **성공 Payload**
 
