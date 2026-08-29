@@ -192,3 +192,4 @@ service 호출의 응답은 **이 호출로 상태가 바뀐 엔티티 목록(�
 | 백오피스 | 가전 카드마다 기능(스타일러: 행정 동작·코스·종료 예약·전원 / 공기청정기: 운전 모드·전원·풍량·미세먼지 / 냉장고: 냉장·냉동 온도·급속·문)에 엔티티를 지정하면 도메인에 맞는 컨트롤이 자동으로 뜬다 — `select`→options 버튼, `number`→값 입력(`number.set_value`), `switch/fan/light`→켜기·끄기·토글(`homeassistant.*`), `climate`→온도(`climate.set_temperature`)·모드, `button`→press, `sensor`→읽기 전용. 임의 서비스 호출·속성 보기도 가능 |
 
 > 엔티티 ID는 §1.4대로 환경마다 다르므로 코드에 없고 백오피스에서 지정한다. HA에 LG ThinQ 통합(§1)이 먼저 추가돼 있어야 탐색기에 기기가 보인다.
+| 선택지 전원 제어 | 태스크/이벤트 **선택지**에 `lg_appliance_id`(`lg-styler` \| `lg-air-purifier` \| `lg-refrigerator`) + `lg_power`(`on` \| `off`)를 두면(094), 태블릿이 `orchestration/{sessionId}/task/option/select` · `event/option/select`로 그 선택지를 고를 때 서버가 해당 가전의 `entities.power` 엔티티에 `homeassistant.turn_on/turn_off`를 호출한다. SPOT/반려로봇 명령과 독립이며 응답(`…/select/response`)에는 영향 없음. `power` 엔티티가 미매핑이면 로그만 남기고 무시 |
