@@ -325,6 +325,7 @@ consumer      → Receive → delay_ms 대기 → MQTT 발행 → 완료 신호 
 | 5 | **세션 종료 시** | 세션 종료(`end-session`) 시 해당 세션의 대기 중 자동 액션(delay 중인 goroutine) 취소 |
 | 6 | **아이템 조건과 `once_per_session`** | `missing_item` 스킵은 발화로 치지 않음 → 구매 후 재도착 시 발화. 시험 발화는 아이템 조건을 **무시할지** 토글 제공 |
 | 7 | **서버 재기동** | delay 중이던 액션은 유실 허용 (전시 현장 특성상 수 초 단위라 영속화 불필요) |
+| 9 | **액션 병렬 실행** (2026-08-30, 반려로봇 채널 모델) | `arrival_automation_actions.parallel=1` 이면 앞 액션의 완료를 기다리지 않고 **앞 액션과 동시에** 적재. 연속된 병렬 액션은 한 단계로 묶이고 단계 전체가 종결돼야 다음 단계로. 반려로봇 명령은 큐 그룹이 `companion:{robot}:{채널}`이라 `locomotion`(하체)만 직렬, `audio/led/gaze/projection`은 실제로 동시에 나간다(예: 제스처 ∥ 발화). 첫 액션의 parallel은 무시. 병렬 그룹 카운트는 프로세스 메모리(재기동 시 그 단계의 다음 적재 유실 — 7번과 동일 수준) |
 | 8 | **태스크 자동 완료** (2026-08-30) — 태스크는 태블릿 선택 팝업 없이 도착 자동화로만 실행된다 | owner_type=task 규칙이 실제 발화(시험 발화 제외)하면 각 액션이 `user_task_commands`에 queued로 기록되고, 큐가 액션을 종결(ack/timeout/failed)할 때마다 갱신 → **전부 종결되면 `user_tasks`를 자동 completed** 하고 `task/complete`와 같은 후속 발행. 실패·타임아웃도 종결로 센다. 백오피스 세션 상세(위치별 태스크)에 명령별 상태 표시. 자동 완료 후 태블릿 `task/complete`가 또 와도 포인트 재지급 없음 |
 
 ## 7. 단계별 구현 순서
