@@ -1562,6 +1562,7 @@ SPOT 원문(§5)에 `target_location_id`를 얹는다. 원본 필드는 하나�
 - 해석 기준: `devices.robot_id = {robotId}` (type=spot)에 배정된 장소 중 `spot_waypoint_label`이 일치하는 첫 행.
 - 태블릿·백오피스는 이 값으로 "SPOT이 어느 장소로 가는 중인지"를 장소 이름/지도와 바로 연결할 수 있다 (`orchestration/{sessionId}/spot/position`은 Vision 기반 현재 위치, 이 필드는 SPOT이 보고한 목적지).
 - 페이로드가 JSON 객체가 아니면(브로커 LWT 등) 가공 없이 원문을 릴레이한다.
+- SPOT이 `MQTT_SCHEMA-SPOT` §2대로 **CloudEvents 봉투**로 보내면 `data` 안의 상태에 `target_location_id`를 넣고 봉투는 그대로 릴레이한다(평문이면 최상위에). `robot/{robotId}/ack`·`plan`도 봉투/평문 모두 받아 `data`만 세션 토픽으로 릴레이한다.
 
 ---
 
