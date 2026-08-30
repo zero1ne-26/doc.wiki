@@ -970,7 +970,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 {
   "id": "…", "type": "packing", "title": "출장 준비물 챙기기",
   "packing_items": [
-    { "name": "여권", "note": "유효기간 확인" },
+    { "name": "여권" },
     { "name": "충전기" }
   ]
 }
@@ -980,7 +980,6 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 |------|------|------|
 | `locations[].tasks[].packing_items` | array | 준비물 목록 (`type='packing'`일 때만, 비어 있으면 필드 생략) |
 | `locations[].tasks[].packing_items[].name` | string | 준비물 이름 |
-| `locations[].tasks[].packing_items[].note` | string | 메모 (없으면 필드 생략) |
 
 **`quote_briefing`(견적 브리핑) 추가 전용 필드**
 
