@@ -193,3 +193,4 @@ service 호출의 응답은 **이 호출로 상태가 바뀐 엔티티 목록(�
 
 > 엔티티 ID는 §1.4대로 환경마다 다르므로 코드에 없고 백오피스에서 지정한다. HA에 LG ThinQ 통합(§1)이 먼저 추가돼 있어야 탐색기에 기기가 보인다.
 | 선택지 전원 제어 | 태스크/이벤트 **선택지**에 `lg_appliance_id`(`lg-styler` \| `lg-air-purifier` \| `lg-refrigerator`) + `lg_power`(`on` \| `off`)를 두면(094), 태블릿이 `orchestration/{sessionId}/task/option/select` · `event/option/select`로 그 선택지를 고를 때 서버가 해당 가전의 `entities.power` 엔티티에 `homeassistant.turn_on/turn_off`를 호출한다. SPOT/반려로봇 명령과 독립이며 응답(`…/select/response`)에는 영향 없음. `power` 엔티티가 미매핑이면 로그만 남기고 무시 |
+| 도착 자동화 | `arrival_automation_actions.device_type = 'lg'`(096), `action = on \| off`, `params_json = {"appliance_id": "lg-…"}`. 세션이 규칙의 장소에 도착하면 디바이스 큐(`lg:{appliance_id}` 그룹)에서 앞 액션 완료 후 HA `homeassistant.turn_on/off`를 호출하고, 호출 성공을 완료로 기록한다(ack 없음). 백오피스 자동화 에디터에서 디바이스 "LG 가전" 선택 |
