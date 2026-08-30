@@ -4,8 +4,8 @@
 |------|------|
 | 제공값 | `session_id` (오케스트레이션 서버에서 발급) |
 | 작성 주체 | SPOT 개발 담당 |
-| 최종 수정일 | 2026-08-08 |
-| 상태 | **초안 — 협의 필요.** 시나리오별 흐름·정책은 [sequence](https://github.com/zero1ne-26/doc/wiki/sequence) 페이지, 협의 사항은 [8절](#8-협의가-필요한-것) |
+| 최종 수정일 | 2026-08-30 |
+| 상태 | **초안 — 협의 필요.** 시나리오별 흐름·정책은 [sequence](https://github.com/zero1ne-26/doc/wiki/sequence) 페이지, 합의·미합의 사항은 [8절](#8-합의된-것--남은-것) |
 
 ---
 
@@ -37,6 +37,7 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 | 시나리오 | `robot/spot-01/scenarios` | 관리자UI → 구독자 | 1 | ○ | 실행 가능한 시나리오 목록 (로봇팀 UI 가 발행) |
 | 안전 | `robot/spot-01/estop` | SPOT → 구독자 | 2 | ○ | 비상정지 발생·해제 |
 | 진행 | `robot/spot-01/plan` | SPOT → 구독자 | 1 | ✕ | 시나리오 스텝 진행상황 |
+| 장애 | `robot/spot-01/fault` | SPOT → 구독자 | 1 | ○ | 장애 알림 (`BATTERY_LOW` 등) |
 
 > **로봇 토픽에 명령을 발행하는 것은 OC 서버뿐입니다.** 태블릿·관리자 화면·도착
 > 자동화가 각각 서버에 요청하고, 서버가 로봇별 큐로 순서를 정해 이 토픽으로 냅니다
@@ -81,7 +82,15 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 
 **`command_id` 가 왜 필요한가** — 명령을 보내고 결과가 **한참 뒤에** 따로 옵니다.
 여러 명령이 동시에 돌 수 있어서, 이 값이 없으면 어느 응답이 어느 명령의 것인지
-알 수 없습니다. 재전송으로 같은 메시지가 두 번 와도 같은 id 면 무시합니다(중복 방지).
+알 수 없습니다.
+
+**중복 억제는 봉투의 `id` 로만 합니다** (`command_id` 가 아닙니다). 최근 512건을
+기억하며, 로봇이 재시작하면 그 기억은 사라집니다.
+
+> ⚠️ 그래서 **같은 `command_id` 를 새 봉투 `id` 로 다시 보내면 로봇은 또 실행합니다.**
+> QoS 1 재전송(브로커가 같은 봉투를 다시 배달)은 걸러지지만, 서버가 직접 만드는
+> 재시도는 걸러지지 않습니다. 재시도할 때는 로봇이 정말 못 받았는지
+> (`ack` 가 하나도 안 왔는지) 먼저 확인해주세요.
 
 ---
 
@@ -92,10 +101,19 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 | `action` | params | 설명 |
 |---|---|---|
 | `navigate_to` | `{ "destination": "p2" }` | 이름 붙인 지점으로 이동 |
-| `run_scenario` | `{ "scenario_id": "guide", "variables": {…} }` | 시나리오 실행 |
+| `run_scenario` | `{ "scenario_id": "guide", "variables": {…} }` | 시나리오 실행 ([아래](#variables-값)) |
 | `follow` | `{ "mode": "start" \| "stop" }` | 사람 추종 시작·정지 |
 | `return_home` | `{}` | 충전 위치로 복귀 후 착석 |
 | `stop` | `{}` | **즉시 정지.** 어떤 상태에서도 수용 |
+
+> 🚨 **`stop` 은 서버 큐를 우회해 즉시 발행해주세요.** 로봇은 실행 중에도 `stop` 만은
+> `BUSY` 로 거절하지 않지만, 그건 **명령이 도착했을 때**의 이야기입니다. 앞 명령의
+> 종결 `ack` 를 기다리는 큐에 `stop` 이 들어가면 주행이 끝날 때까지 정지가 나가지
+> 않습니다 — 안전 경로가 조용히 무력화됩니다.
+
+> **위 5개가 계약의 전부입니다.** 로봇은 이 밖에도 `relocalize` · `stand` · `sit` ·
+> `pose` · `execute_plan` · `align_tag` · `take_control`/`release_control` 을 받지만
+> **관리자 UI 전용이라 계약이 아닙니다.** 예고 없이 바뀌므로 서버는 쓰지 마세요.
 
 #### 예시
 
@@ -112,9 +130,32 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 
 `robot/spot-01/waypoints` ([5절](#5-상태--목록-토픽))에 실려 오는 `label` 중
 하나입니다. **자동 생성된 경유지는 목적지가 될 수 없습니다** — 그건 길이지 장소가
-아닙니다. 목록에 없는 값을 보내면 `REJECTED` 와 함께 갈 수 있는 곳 목록을 돌려줍니다.
+아닙니다. 목록에 없는 값을 보내면 **`REJECTED`** 로 거부하고, `fault_detail.code` 에
+이유를, `fault_detail.message` 에 갈 수 있는 곳 이름들을 적어 돌려줍니다.
+
+> ⚠️ **그 목록은 사람이 읽는 문장 안에 들어 있습니다** (`"'x' is not in the map.
+> known: origin, p2, p3"`). 배열 필드가 아니므로 파싱하지 마세요 —
+> 목록이 필요하면 `waypoints` 토픽을 읽어주세요.
+
+> ⚠️ **같은 `label` 이 두 개 이상이면 그 이름은 목적지로 쓸 수 없습니다.**
+> 어느 쪽인지 정할 수 없어 `AMBIGUOUS_WAYPOINT` 로 거부합니다. 말없이 하나를 고르면
+> 엉뚱한 곳으로 갑니다 — 현장 맵의 `p3` 두 개가 2.7m 떨어져 있었습니다.
+> **목록에 같은 이름이 둘 보이면 버튼을 만들지 마세요.**
 
 > 중간 경유지는 SPOT 이 알아서 지나갑니다. 서버는 최종 목적지만 지정합니다.
+
+#### `variables` 값
+
+`scenarios` 토픽([5절](#5-상태--목록-토픽))의 `variables` 는 **키가 변수명, 값이
+기본값**입니다. 서버가 보내는 `variables` 는 그 기본값을 **덮어씁니다**.
+
+- **생략해도 됩니다.** 기본값으로 실행되며 `BAD_PARAM` 이 나지 않습니다
+- 일부만 보내도 됩니다. 보낸 키만 덮어씁니다
+- 목적지를 뜻하는 변수의 값은 `waypoints` 의 `label` 이어야 합니다 — 그 외에는
+  스텝이 실행될 때 `REJECTED`(`UNKNOWN_WAYPOINT`)로 실패합니다
+
+> `scenarios` 의 `unsupported_steps` 가 비어 있지 않으면 그 시나리오는 아직 못 하는
+> 동작을 포함합니다. 실행하면 그 스텝에서 멈춥니다.
 
 ---
 
@@ -129,13 +170,21 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 ② 완료 응답   나중에    "다 했다" 또는 "이래서 실패했다"
 ```
 
-| 필드 | 타입 | 설명 |
-|------|------|------|
-| `session_id` | string | 요청의 값을 그대로 되돌려줍니다 |
-| `command_id` | string | 요청의 값 |
-| `status` | string | 아래 표 |
-| `fault_detail` | object \| null | 실패 시 `{code, message}` |
-| `fsm_state` | string | 보고 시점의 로봇 상태 |
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `command_id` | string | Y | 요청의 값 |
+| `session_id` | string \| null | Y | 요청의 값을 그대로 되돌려줍니다. 로봇이 그 명령을 모르면 `null` |
+| `robot_id` | string | Y | `spot-01` |
+| `status` | string | Y | 아래 표 |
+| `timestamp` | string | Y | 발행 시각 (UTC, ISO 8601) |
+| `fsm_state` | string | Y | 보고 시점의 로봇 상태 |
+| `posture` | string | Y | `stand` \| `sit` \| `unknown` |
+| `location` | string \| null | Y | 완료 시점의 웨이포인트 이름. 모르면 `null` |
+| `map_id` | string \| null | Y | 로드된 맵. 없으면 `null` |
+| `fault_detail` | object \| null | Y | 실패 시 아래 표. **성공이어도 키는 옵니다** (값이 `null`) |
+
+> **선택 필드도 키는 항상 옵니다.** 값이 없으면 `null` 입니다 — 키를 생략하지
+> 않습니다. 스키마 검증을 엄격히 걸어도 정상 응답에서 깨지지 않습니다.
 
 #### `status`
 
@@ -151,23 +200,68 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 | `FAULT_HW` | ② | 하드웨어 문제 | 운영자 호출 |
 | `TIMEOUT` | ② | 제한 시간 초과 | 재시도 |
 
+> ⚠️ **`navigate_to` 는 `TIMEOUT` 을 내지 않습니다.** 로봇은 도착하거나 실패할
+> 때까지 계속 갑니다. 서버가 자체 상한을 걸어주세요 — 주행 속도가 0.15 m/s 이므로
+> 경로 길이(m) ÷ 0.15 에 여유를 더한 값이 기준이 됩니다. 상한을 넘겼다고 판단하면
+> **같은 명령을 재시도하지 말고 `stop` 을 먼저 보내주세요.** 로봇은 아직 그 명령을
+> 실행 중이라 새 명령은 `BUSY` 로 거절됩니다.
+
 > ⚠️ **`BUSY`·`REJECTED` 는 완료 응답이 오지 않습니다.** 무조건 기다리면 영원히
 > 블로킹됩니다. `ACCEPTED` 를 받은 명령만 기다려주세요.
+
+> ⚠️ **예외 하나 — `run_scenario` 안에서는 `REJECTED` 가 완료 응답으로 옵니다.**
+> 시나리오는 스텝을 시작한 뒤에야 목적지 이름을 풀기 때문에, 그 이름이 틀렸으면
+> 접수는 `ACCEPTED` 로 끝나고 실패가 ②단계로 옵니다 (`fault_detail.failed_step` 으로
+> 어느 스텝인지 알 수 있습니다). **`ACCEPTED` 를 받은 명령은 `REJECTED` 로 끝날 수도
+> 있다**고 보고 종결 처리해주세요.
+
+#### `fault_detail` 구조
+
+| 필드 | 타입 | 언제 |
+|---|---|---|
+| `code` | string | 항상 (아래 표) |
+| `message` | string | 항상. 사람이 읽는 문장 |
+| `failed_step` | number | **`run_scenario`·플랜 실패 시에만.** 실패한 스텝의 0-베이스 첨자 |
+| `plan_id` | string | 〃 |
+
+#### `fault_detail.code`
+
+| 코드 | 언제 | 서버가 할 일 |
+|---|---|---|
+| `UNKNOWN_ACTION` | 모르는 `action` | 오타이거나 미지원. 재시도 무의미 |
+| `BAD_PARAM` | 필수 파라미터 없음 | 빠진 이름이 `message` 에 적힙니다 |
+| `UNKNOWN_WAYPOINT` | `destination` 이 목록에 없음 | `waypoints` 를 다시 읽으세요 |
+| `AMBIGUOUS_WAYPOINT` | 같은 이름의 지점이 둘 이상 | 그 이름은 쓸 수 없습니다 ([3절](#3-request-태블릿oc--spot)) |
+| `NOT_A_DESTINATION` | 자동 생성 경유지를 목적지로 지정 | 길이지 장소가 아닙니다 |
+| `NOT_LOCALIZED` | 로봇이 자기 위치를 모름 | **재시도 금지.** 위치추정부터 |
+| `MOTION_DISABLED` | 배터리 잠금([9.2절](#92-배터리)) 또는 운영자가 모션을 껐음 | 원인은 `state` 로 판단. 재시도해도 안 풀립니다 |
+| `DISPATCH_ERROR` | 로봇 내부 예외 | 로그 확인이 필요합니다 |
+
+> **`ack` 와 `plan` 에는 요청의 `session_id` 를 그대로 실어 되돌려줍니다.**
+> OC 서버가 이 값을 **재발행 토픽 이름 안의 라우팅 키**로 쓰기 때문입니다
+> (`orchestration/{session_id}/spot/ack`). 이 값이 없으면 재발행 자체가 일어나지 않아
+> 화면에 아무것도 뜨지 않습니다 — 메시지 유실처럼 보이지만 라우팅 실패입니다.
 
 #### 예시
 
 ```json
 // ① 접수
-{ "session_id": "01HW9X8M2K", "command_id": "cmd-0042",
-  "status": "ACCEPTED", "fsm_state": "NAVIGATING" }
+{ "command_id": "cmd-0042", "session_id": "01HW9X8M2K", "robot_id": "spot-01",
+  "status": "ACCEPTED", "timestamp": "2026-08-08T04:12:03Z",
+  "fsm_state": "NAVIGATING", "posture": "stand",
+  "location": null, "map_id": "map_0807_2112", "fault_detail": null }
 
 // ② 완료 (성공)
-{ "session_id": "01HW9X8M2K", "command_id": "cmd-0042",
-  "status": "SUCCESS", "fsm_state": "IDLE" }
+{ "command_id": "cmd-0042", "session_id": "01HW9X8M2K", "robot_id": "spot-01",
+  "status": "SUCCESS", "timestamp": "2026-08-08T04:14:11Z",
+  "fsm_state": "IDLE", "posture": "stand",
+  "location": "p2", "map_id": "map_0807_2112", "fault_detail": null }
 
 // ② 완료 (실패)
-{ "session_id": "01HW9X8M2K", "command_id": "cmd-0042",
-  "status": "FAULT_NAV", "fsm_state": "IDLE",
+{ "command_id": "cmd-0042", "session_id": "01HW9X8M2K", "robot_id": "spot-01",
+  "status": "FAULT_NAV", "timestamp": "2026-08-08T04:13:40Z",
+  "fsm_state": "IDLE", "posture": "stand",
+  "location": null, "map_id": "map_0807_2112",
   "fault_detail": { "code": "NOT_LOCALIZED",
                     "message": "robot does not know where it is" } }
 ```
@@ -182,10 +276,14 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 {
   "connection": "online",              // offline 이면 SPOT 이 죽은 것 (아래 참고)
   "timestamp": "2026-08-08T04:12:03Z",
-  "fsm_state": "IDLE",                 // IDLE|NAVIGATING|FOLLOWING|EXECUTING_PLAN|POSING|RELOCALIZING
+  "fsm_state": "IDLE",                 // IDLE|NAVIGATING|FOLLOWING|EXECUTING_PLAN
+                                       // |POSING|INSPECTING|RELOCALIZING
   "battery_pct": 54,
   "battery_runtime_min": 93,
-  "power_state": "ON",                 // ON|OFF  (OFF = 앉아 있음)
+  "power_state": "ON",                 // ON|OFF  (모터 전원)
+  "posture": "stand",                  // stand|sit|unknown — 전원과 별개입니다
+  "shore_power": "OFF",                // 충전 케이블 ON|OFF
+  "battery_status": "DISCHARGING",     // CHARGING|DISCHARGING
   "estop_state": "NONE",               // NONE|SOFTWARE|HARDWARE
   "lease_owned": true,                 // SPOT 서버가 제어권을 쥐고 있나
   "lease_owner": "orchestration",      // orchestration | operator | none
@@ -193,9 +291,14 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
   "localized": true,                   // 자기 위치를 아나
   "is_lost": false,                    // true 면 이동 명령이 실패합니다
   "current_waypoint_label": "p2",      // 사람이 읽는 이름
+  "current_waypoint_id": "papery-toucan-iQ1q…",   // 그래프 상의 고유 id
   "target_waypoint_label": null,       // 이동 중이면 목적지
+  "target_waypoint_id": null,
   "map_id": "map_0807_2112",
-  "faults": []
+  "seed_tform_body": { "x": 1.46, "y": 0.24, "z": -0.42, "yaw_deg": 55.0 },
+  "world_position_cm": null,           // 보정되면 { "x": 812.4, "y": -230.1 } (cm, z·yaw 없음)
+  "anchor_offset": null,               // 위 변환의 근거 {rotation_deg, tx_cm, ty_cm}
+  "faults": []                         // 있으면 [{ "name": "…", "severity": 2 }]
 }
 ```
 
@@ -204,10 +307,39 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 > 이유는 `lease_owner` · `estop_state` · `battery_pct` 로 구분할 수 있습니다.
 > 이 값이 `false` 인데 명령을 보내면 `FAULT_LEASE` 로 실패합니다.
 
+> **진단용 필드가 몇 개 더 실립니다** (`temp_c` · `joints` · `joint_max_load` ·
+> `joints_detail`). 계약이 아니라 예고 없이 바뀌므로 화면에서 쓰지 마세요.
+
+> **이 토픽의 발행자는 SPOT 서버 하나입니다** — 봉투의
+> `source` 는 항상 `/services/spot-mcp-server` 입니다.
+
+> **`state` 페이로드에는 `robot_id` 가 없습니다.** 어느 로봇인지는 **토픽 경로의
+> `{id}` 세그먼트**로 판단해주세요 (`ack` 에는 `robot_id` 가 실립니다).
+
+> **`world_position_cm` 은 앵커 태그로 보정한 뒤에만 값이 있습니다.** 그 전에는
+> `null` 입니다. 콘솔이 이 좌표를 지도에 되찍으려면 역변환이 필요한데, 근거는
+> `anchor_offset` 뿐입니다. 맵을 다시 녹화하면 둘 다 `null` 로 돌아갑니다.
+
 > **`connection: offline` 은 SPOT 이 발행하지 않습니다.** SPOT 이 죽으면 브로커가
 > 대신 발행합니다(MQTT LWT). retained 라 늦게 붙은 구독자도 즉시 압니다.
 > 다만 브로커가 알아채는 데 최대 60초 걸리므로, `timestamp` 를 같이 보고
 > 오래된 값인지 판단해주세요.
+
+**그때 오는 것은 위 전문이 아니라 아래 3필드짜리입니다** (브로커가 미리 등록된
+페이로드를 그대로 뱉기 때문입니다):
+
+```json
+{ "specversion": "1.0", "type": "robot.state",
+  "source": "/services/spot-mcp-server", "subject": "robot/spot-01",
+  "data": { "robot_id": "spot-01", "connection": "offline",
+            "timestamp": "2026-08-08T04:20:00Z" } }
+```
+
+> ⚠️ **같은 토픽에 스키마가 둘이라는 뜻입니다.** `battery_pct`·`fsm_state` 를 필수로
+> 파싱하면 **로봇이 죽는 순간 파서가 깨집니다.** `connection` 을 먼저 보고 분기해주세요.
+
+> ⚠️ **이 메시지도 retained 라 직전의 정상 state 를 덮어씁니다.** "죽기 직전 배터리가
+> 몇 %였나" 는 브로커에 남지 않습니다 — 필요하면 서버가 마지막 값을 보관해주세요.
 
 ### `robot/spot-01/waypoints` — retained
 
@@ -227,6 +359,10 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 
 retained 라서 **서버가 언제 켜지든 접속 즉시** 목록을 받습니다.
 태블릿 목적지 메뉴를 이걸로 채우면 됩니다.
+
+> ⚠️ **`label` 은 유일하지 않습니다.** 맵을 녹화할 때 같은 이름을 두 번 붙이면 그대로
+> 둘 다 실려 옵니다. 그 이름은 목적지로 못 씁니다([3절](#3-request-태블릿oc--spot)) —
+> 메뉴를 만들기 전에 중복을 걸러주세요.
 
 ### `robot/spot-01/scenarios` — retained
 
@@ -250,11 +386,37 @@ retained 라서 **서버가 언제 켜지든 접속 즉시** 목록을 받습니
 
 ```json
 { "session_id": "01HW9X8M2K", "command_id": "cmd-0050",
-  "scenario_id": "guide", "step_index": 1, "total_steps": 3,
-  "status": "SUCCESS" }
+  "plan_id": "p-1", "scenario_id": "guide", "action": "navigate_to",
+  "step_index": 0, "total_steps": 3,
+  "status": "SUCCESS", "timestamp": "2026-08-08T04:12:03Z" }
 ```
 
 여러 단계짜리 시나리오가 **어디까지 갔는지** 보여줍니다. 태블릿 진행 표시에 쓸 수 있습니다.
+
+- **`step_index` 는 0부터 셉니다** (`0 ≤ step_index < total_steps`). 완료 `ack` 의
+  `fault_detail.failed_step` 도 같은 기준입니다. 어긋나면 같은 스텝이 토픽마다
+  다른 번호로 나갑니다.
+- **스텝당 1건, 그 스텝이 끝난 시점에만** 발행합니다. 시작 이벤트는 없습니다.
+  진행 중인 스텝은 "마지막 발행 + 1" 로 보면 됩니다.
+- **실패한 스텝도 1건 발행됩니다** — `status` 가 `SUCCESS` 가 아니고 `aborted: true`
+  가 붙습니다. 그 뒤 스텝은 발행되지 않습니다.
+- **`total_steps` 는 항상 실립니다.** 스텝이 실패하면 거기서 멈추고 나머지는 발행되지
+  않으므로, 이 값이 없으면 "3개 중 1개만 왔다" 와 "1개짜리가 다 왔다" 를 구분할 수 없습니다.
+- 중단되면 `aborted: true` 가 붙습니다. 평소에는 **키 자체가 없습니다**.
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `plan_id` | string | Y | 실행 한 건의 id. **SPOT 이 발급**하며 `command_id` 와 1:1 입니다. 같은 시나리오를 다시 돌리면 새로 발급됩니다 |
+| `command_id` | string | Y | 요청의 값 |
+| `session_id` | string \| null | Y | 요청의 값 (재발행 라우팅 키) |
+| `robot_id` | string | Y | `spot-01` |
+| `scenario_id` | string \| null | Y | `run_scenario` 가 아니면 `null` |
+| `action` | string | Y | 그 스텝이 무엇이었나 (`navigate_to` 등) |
+| `step_index` | number | Y | 0-베이스 |
+| `total_steps` | number | Y | 전체 스텝 수 |
+| `status` | string | Y | `SUCCESS` \| `ABORTED` \| `FAULT_NAV` \| `FAULT_LEASE` \| `FAULT_HW` \| `TIMEOUT` |
+| `timestamp` | string | Y | 발행 시각 |
+| `aborted` | bool | N | 중단·실패로 끝났을 때만 `true` |
 
 ---
 
@@ -278,6 +440,51 @@ retained 라서 **서버가 언제 켜지든 접속 즉시** 목록을 받습니
 | `hard_estop: …` | 모터 전원 차단 |
 | `estop_release: …` | 해제됨 (`active: false`) |
 
+#### `reason` ↔ `state.estop_state`
+
+| `reason` | `state.estop_state` |
+|---|---|
+| `soft_stop` · `stop_sit` | **`NONE` 그대로** — 로봇의 E-Stop 등록을 건드리지 않고, 제어권과 정지명령만으로 세웁니다 |
+| `hard_estop` | `NONE` 이 아니게 됩니다 (모터 전원 차단) |
+
+> ⚠️ **`estop.active: true` 인데 `state.estop_state: NONE` 인 상태가 정상입니다.**
+> 두 토픽이 어긋난 게 아니라, 소프트 정지는 E-Stop 레이어를 쓰지 않기 때문입니다.
+> 화면에는 `estop.active` 를 띄우고, `estop_state` 는 "모터 전원이 끊겼나" 로만
+> 읽어주세요.
+
+#### 누가 푸나
+
+**해제는 계약 action 에 없습니다.** 운영자가 관리자 UI 또는 태블릿에서 풉니다.
+서버는 `estop` 토픽으로 해제 사실(`active: false`)을 받을 뿐, 해제를 요청할 수단이
+없습니다. 필요하다면 협의 대상입니다([8절](#8-합의된-것--남은-것)).
+
+### `robot/spot-01/fault` — retained, QoS 1
+
+로봇이 스스로 판단한 장애를 알립니다. **시나리오를 중단시키는 사건이 여기로 나옵니다.**
+
+```json
+{ "robot_id": "spot-01", "code": "BATTERY_LOW",
+  "message": "battery 32% - returning to charge",
+  "battery_pct": 32.0,
+  "timestamp": "2026-08-30T06:14:03Z" }
+```
+
+| `code` | 언제 |
+|---|---|
+| `BATTERY_LOW` | 배터리가 하드 리밋에 닿음 ([9.2절](#92-배터리)) |
+
+- `message` 는 사람이 읽는 문장이며 **상황마다 다릅니다.** 분기에 쓰지 마세요
+- 코드별 추가 필드가 붙습니다 (`BATTERY_LOW` 는 `battery_pct`)
+
+> ⚠️ **retained 이고 해제 메시지가 따로 없습니다.** 늦게 붙은 구독자는 지난 장애를
+> 그대로 받습니다. `timestamp` 로 언제 것인지 판단하고, **지금 유효한지는 `state`
+> 로 확인해주세요** (`battery_pct`·`commands_accepted`).
+
+> `state.faults` 는 이것과 **다릅니다.** 그쪽은 로봇 하드웨어가 보고하는 시스템
+> 폴트 목록(`{name, severity}`)이고, 이 토픽은 SPOT 서버의 판단입니다.
+
+---
+
 ## 7. 시나리오별 흐름
 
 시퀀스 다이어그램과 시나리오별 정책 제안은 **[sequence](https://github.com/zero1ne-26/doc/wiki/sequence)**
@@ -287,7 +494,7 @@ retained 라서 **서버가 언제 켜지든 접속 즉시** 목록을 받습니
 |---|---|---|
 | 지점 이동 | `navigate_to` | `NOT_LOCALIZED` 는 재시도해도 안 풀립니다 |
 | 시나리오 실행 | `run_scenario` | 이름만 보내면 됩니다. 진행률은 `plan` 토픽 |
-| 사람 추종 | `follow` | 25초 방치되면 스스로 끝납니다 |
+| 사람 추종 | `follow` | ⚠️ **구현 진행 중.** 방치되면 스스로 끝납니다(시간은 조정 중) |
 | 로봇팔 연동 | `navigate_to` | 완료(`SUCCESS`)를 받고 팔에 지시해주세요 |
 | 비상정지·복구 | `stop` | `estop` 토픽이 retained 로 옵니다 |
 | 제어권 인수·인계 | — | `state.commands_accepted` 로 판단 |
@@ -307,9 +514,9 @@ retained 라서 **서버가 언제 켜지든 접속 즉시** 목록을 받습니
 
 | # | 항목 | 지금 | 물어보고 싶은 것 |
 |---|---|---|---|
-| ✎ | **비상정지 알림 토픽** | `robot/spot-01/estop` (retained, QoS 2) | 전역 [MQTT_SCHEMA](MQTT_SCHEMA) 에는 `safety/estop` 이 정의돼 있습니다. 어느 쪽을 구독하시는지 알려주시면 맞추겠습니다. **필요하면 양쪽에 다 발행할 수 있습니다** — 정지 **실행**은 MQTT 를 거치지 않으므로 토픽 선택이 정지 속도에 영향을 주지 않습니다 |
 | 2 | **시나리오 목록 발행 주체** | 로봇팀 관리자 UI 가 `scenarios` 토픽(retained)으로 발행 | 서버가 시나리오를 만들거나 관리할 계획이 있다면 발행 주체를 옮겨야 합니다. 지금 계획을 알려주세요 |
 | 3 | **목적지 라벨** | `waypoints` 토픽의 `label` 이 정본 | 전시장 맵을 아직 안 찍어 라벨이 확정되지 않았습니다. 확정되면 `device_locations.spot_waypoint_label` 에 넣을 값을 전달하겠습니다 |
+| 4 | **비상정지 알림 토픽** | **`robot/spot-01/estop` 을 정본으로 합니다** (2026-08-30). 전역 [MQTT_SCHEMA](MQTT_SCHEMA) 의 `safety/estop` 은 오케스트레이션 서버가 릴레이하지 않아 **아무도 받지 못합니다.** 그쪽을 구독 중인 서비스가 있으면 알려주세요 — 양쪽 발행으로 바꿀 수 있습니다 |
 
 ---
 
@@ -317,7 +524,7 @@ retained 라서 **서버가 언제 켜지든 접속 즉시** 목록을 받습니
 
 시나리오를 가리지 않고 적용되는 것들입니다.
 
-### 8.1 한 번에 하나
+### 9.1 한 번에 하나
 
 ```
 SPOT 은 명령을 하나씩만 실행합니다. 실행 중 새 명령은 BUSY 로 거절합니다 (STOP 제외).
@@ -326,15 +533,17 @@ SPOT 은 명령을 하나씩만 실행합니다. 실행 중 새 명령은 BUSY �
 **제안** — 서버가 큐를 관리해주세요. 앞 명령의 완료 응답(`SUCCESS`/`FAULT_*`)을 받은 뒤
 다음을 보내는 방식이 가장 단순합니다.
 
-### 8.2 배터리
+### 9.2 배터리
 
-| 수준 | SPOT 동작 | 서버 대응 제안 |
-|---|---|---|
-| 35% 이하 | 상태에 표시 | 긴 시나리오를 새로 시작하지 않기 |
-| 30% 미만 | 전원 인가가 거부될 수 있음 | 충전 안내 |
-| 25% 이하 | 새 이동 명령 거부 | 운영자 호출 |
+| 수준 | 무슨 일이 일어나나 | 누가 | 서버 대응 제안 |
+|---|---|---|---|
+| 35% 이하 | 상태에 표시만 | — | 긴 시나리오를 새로 시작하지 않기 |
+| 32% 이하 | **스스로 충전소로 복귀합니다.** 막히면 30% 까지 재시도하고, 그동안 `fault` 토픽에 `BATTERY_LOW` 를 냅니다 | SPOT | 진행 중인 시나리오가 중단됩니다 |
+| 30% 이하 | 복귀를 포기하고 **그 자리에 앉은 뒤 모션을 잠급니다.** 충전되기 전에는 안 풀립니다 | SPOT | 운영자 호출 |
+| 30% 미만 | 전원 인가(`power_on`)가 거부됩니다 | **로봇 펌웨어** | 우리가 못 바꿉니다. 위 두 줄이 여기 닿지 않으려는 장치입니다 |
+| 25% 이하 | `commands_accepted` 가 `false` 로 내려갑니다 | SPOT | 명령을 보내지 마세요 |
 
-### 8.3 유휴 시 자동 착석
+### 9.3 유휴 시 자동 착석
 
 ```
 3분 동안 명령이 없으면 SPOT 이 스스로 앉습니다. 다음 명령에 자동으로 다시 일어섭니다.
@@ -343,7 +552,7 @@ SPOT 은 명령을 하나씩만 실행합니다. 실행 중 새 명령은 BUSY �
 서 있는 것만으로 배터리가 빠르게 닳기 때문입니다(실측: 세션 소비의 대부분이 기립 유지).
 **서버가 따로 할 일은 없습니다.**
 
-### 8.4 로봇이 죽었을 때
+### 9.4 로봇이 죽었을 때
 
 ```
 state 토픽에 connection:"offline" 이 뜹니다. SPOT 이 발행하는 게 아니라
@@ -374,12 +583,14 @@ state 토픽에 connection:"offline" 이 뜹니다. SPOT 이 발행하는 게 �
 
 | 항목 | 상태 |
 |---|---|
-| `navigate_to` → 완주 | ✅ 2026-08-07, MQTT 경로로 웨이포인트 7개 통과 |
+| `navigate_to` → 완주 | ✅ 2026-08-07 웨이포인트 7개 통과. 2026-08-30 **관리자 화면 → OC → MQTT 경로**로 재확인 |
 | `run_scenario` | ✅ 3스텝 전부 SUCCESS, `session_id` 그대로 되돌아옴 |
-| `follow` 시작·정지 | ✅ |
+| `follow` 시작·정지 | ⚠️ **구현 진행 중** — 대상 추적이 불안정합니다. 시연에 넣지 마세요 |
 | 추종 중 STOP | ✅ 1초 안에 정지 |
 | `state` 1Hz | ✅ |
+| `stop` 지령 수용 | ✅ 2026-08-30, 4회 전부 즉시 `ACCEPTED` (주행 중 실제 정지거리는 2026-08-09 기록) |
 | `waypoints` retained | ✅ |
-| `state.commands_accepted` | ⬜ **제안 단계 — 미구현** |
+| `state.commands_accepted` | ✅ 2026-08-30, 실제 게이트로 동작 확인 |
 | `return_home` | ⬜ 미검증 |
 | 로봇팔 연동 전체 흐름 | ⬜ 미시험 |
+| `world_position_cm` / `anchor_offset` | ⬜ 구현됨, 실물 보정 미검증 |
