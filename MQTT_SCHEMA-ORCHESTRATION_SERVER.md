@@ -65,7 +65,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-27 |
+| 최종 수정일 | 2026-08-30 |
 
 ---
 
@@ -117,7 +117,7 @@
 | `orchestration/spot/{robotId}/waypoints` | S→C | 1 | O | SPOT 이동 가능 지점 목록 릴레이 |
 | `orchestration/spot/{robotId}/scenarios` | S→C | 1 | O | SPOT 실행 가능 시나리오 목록 릴레이 |
 | `orchestration/spot/{robotId}/estop` | S→C | 2 | O | SPOT 비상정지 발생·해제 릴레이 |
-| `orchestration/{sessionId}/spot/position` | S→C | 1 | O | SPOT 로봇 현재 위치 (Vision `vision/position/spot` zone_id를 매핑한 장소) |
+| `orchestration/{sessionId}/spot/position` | S→C | 1 | O | SPOT 로봇 현재 위치 (구 Vision `vision/position/spot` zone_id 매핑 — Vision 스키마 2026-08-30에서 삭제, 백오피스 테스트 발행만 남음) |
 | `orchestration/{sessionId}/companion/command/response` | S→C | 1 | X | 반려로봇(REX) 명령 큐 등록 결과/거부 사유 |
 | `orchestration/{sessionId}/companion/ack` | S→C | 1 | X | 반려로봇(REX) 명령 접수·완료 응답 릴레이 |
 | `orchestration/companion/{robotId}/state` | S→C | 1 | O | 반려로봇(REX) 전역 상태 릴레이 |
@@ -180,7 +180,7 @@
 | 토픽 | Retained | 설명 |
 |------|----------|------|
 | `orchestration/{deviceInternalId}/create-persona/response` | X | 성공/실패 응답 (session_id 포함) |
-| `vision/session/start` | X | 성공 시에만 — Vision(카메라 트래킹) 서비스에 세션 시작 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 0 |
+| `server/session/start` | X | 성공 시에만 — Vision(카메라 트래킹) 서비스에 세션 시작 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 1. 구 `vision/session/*`에도 병행 발행 |
 | `orchestration/{sessionId}/point` | O | 초기 포인트 1,000pt 지급 |
 | `orchestration/{sessionId}/event` | X | 활성 이벤트가 있을 때만 — 장소별 태스크 선택 전에 LLM이 세션에 어울리는 이벤트 1개를 자동 선택해 팝업 발행 |
 | `orchestration/{sessionId}/me` | O | 사용자 정보 (아바타 이미지 등) |
@@ -202,7 +202,7 @@
 | 토픽 | Retained | 설명 |
 |------|----------|------|
 | `orchestration/{sessionId}/signout/response` | X | 종료 확인 응답 |
-| `vision/session/end` | X | Vision(카메라 트래킹) 서비스에 세션 종료 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 0 |
+| `server/session/end` | X | Vision(카메라 트래킹) 서비스에 세션 종료 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 1. 구 `vision/session/*`에도 병행 발행 |
 
 ---
 
@@ -478,12 +478,24 @@
 > 그대로 실행된다. 둘 다 있으면 응답의 `command_id`는 SPOT 것을 우선하고, SPOT 작업이 없고
 > 반려로봇 작업만 있으면 반려로봇의 `command_id`를 대신 싣는다. 둘 다 없으면 `no_spot_job`을
 > 그대로 유지한다(호환).
+>
+> 선택지에 LG 가전 전원(`task_options.lg_appliance_id` + `lg_power`)이 있으면 SPOT·반려로봇과
+> 독립적으로 HA `homeassistant.turn_on/turn_off`를 호출한 뒤, 해당 엔티티 state가 목표값이
+> 될 때까지 2초 간격으로 폴링한다(최대 30초). 응답(`command_id`)에는 영향을 주지 않는다.
+>
+> **태스크 자동 완료:** 선택으로 나간 디바이스 명령(SPOT·반려로봇·LG)은 `user_task_commands`에
+> 기록되고, 그 태스크의 명령이 **전부 종결**(SPOT/반려로봇 ack 종결 또는 큐 타임아웃, LG 폴링
+> 완료/타임아웃, 적재 실패)되면 서버가 `user_tasks`를 `completed`로 바꾸고 `task/complete`와
+> 동일한 후속 발행(대시보드·내레이션·포인트)을 한다. **실패·타임아웃도 종결로 세어 태스크는
+> 완료 처리된다.** 명령이 하나도 없는 선택지는 자동 완료 대상이 아니다(태블릿 `task/complete`
+> 필요). 자동 완료 뒤 태블릿이 `task/complete`를 또 보내도 포인트는 재지급되지 않는다.
 
 **서버 발행 토픽**
 
 | 토픽 | Retained | 설명 |
 |------|----------|------|
 | `orchestration/{sessionId}/task/option/select/response` | X | `{ok, command_id, status, error}` — SPOT 명령 응답(10번 항목)과 동일 형태. SPOT과 무관한 선택지는 `status:"no_spot_job"` |
+| `orchestration/{sessionId}/location/tasks` 외 `task/complete` 후속 발행 전부 | — | 조건부: 선택지 디바이스 명령 전부 종결 → 태스크 자동 완료 시 "태스크 완료 요청"과 동일 |
 
 SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명령 요청"과 동일하게
 `orchestration/{sessionId}/spot/ack`·`/plan`으로 릴레이된다. 반려로봇(REX) 명령이 큐잉된
@@ -664,7 +676,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 
 | 토픽 | Retained | 조건 | 설명 |
 |------|----------|------|------|
-| `vision/session/start` | X | 성공(`ok: true`) 시에만 | 이 응답과 함께 Vision(카메라 트래킹) 서비스에 세션 시작을 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 0 |
+| `server/session/start` | X | 성공(`ok: true`) 시에만 | 이 응답과 함께 Vision(카메라 트래킹) 서비스에 세션 시작을 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 1. 구 `vision/session/*`에도 병행 발행 |
 
 ---
 
@@ -1038,8 +1050,8 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 
 > **재발행:** 세션 생성 시 1회 발행되고, 이후 아래 경우 같은 토픽으로 **다시 발행**된다(retained 갱신).
 > ① `user_images`가 정해지거나 바뀔 때 — Vision 외모 분석 수신 → LLM 에셋 선택, 어드민 재선택/수동 지정.
-> ② **관람객 표정 변화** — `vision/emotion/person`(0.5초 간격)의 **최근 3초 최빈값**이 바뀌면 `user_emotion`을
-> 갱신해 재발행한다(동점이면 직전 표정 유지). 클라이언트는 `user_images`에서 `type == user_emotion`인 사진을
+> ② **관람객 표정 변화** — `cctv/person/emotion`(Vision이 표정이 **바뀔 때만** 발행)을 받으면 `user_emotion`을
+> 갱신해 재발행한다(같은 값 재수신은 무시). 클라이언트는 `user_images`에서 `type == user_emotion`인 사진을
 > 보여주고, 그 type이 없으면 `default`를 쓴다. 첫 수신 이후에도 구독을 유지해야 갱신을 받는다. 서버 재시작 시
 > 표정 기억은 초기화된다(다음 표정 샘플부터 다시 판단).
 
@@ -1051,8 +1063,8 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `ai_companion.title` | string | 이름/직책 |
 | `ai_companion.prompt` | string | AI 시스템 프롬프트 원문 (`personas.prompt`) — 태블릿 측 LLM 호출용 |
 | `ai_companion.avatar_url` | string | 아바타 이미지 URL |
-| `user_emotion` | string \| 생략 | 관람객 현재 표정 — `joy` \| `surprise` \| `neutral` \| `anger` (Vision `vision/emotion/person` 최근 3초 최빈값). 아직 표정 샘플이 없으면 생략. 바뀌면 이 토픽이 재발행된다 |
-| `user_images` | array \| 생략 | **사용자 사진** — 백오피스 "에셋 관리"의 사진 풀(`user_assets`) 중 Vision 외모 분석(`vision/profile/person`: 성별·나이대·머리·안경·스타일)을 LLM이 각 에셋의 `description_llm`과 대조해 고른 에셋의 사진 전체를 **type별로** 담은 배열. Vision 분석이 아직 안 왔거나 후보가 없으면 생략 |
+| `user_emotion` | string \| 생략 | 관람객 현재 표정 — `joy` \| `surprise` \| `neutral` \| `anger` (Vision `cctv/person/emotion` — 표정이 바뀔 때만 수신). 아직 표정 샘플이 없으면 생략. 바뀌면 이 토픽이 재발행된다 |
+| `user_images` | array \| 생략 | **사용자 사진** — 백오피스 "에셋 관리"의 사진 풀(`user_assets`) 중 Vision 외모 분석(`cctv/person/profile`: 성별·나이대·머리·안경·스타일)을 LLM이 각 에셋의 `description_llm`과 대조해 고른 에셋의 사진 전체를 **type별로** 담은 배열. Vision 분석이 아직 안 왔거나 후보가 없으면 생략 |
 | `user_images[].type` | string | `default`(대표 사진, 항상 첫 원소) \| `joy` \| `surprise` \| `neutral` \| `anger`. 백오피스에 등록된 표정만 포함되며 순서는 default, joy, surprise, neutral, anger |
 | `user_images[].image_url` | string | 사진 URL |
 | `username` | string | 사용자 이름 — `create-persona` 요청의 `intro_message`에서 LLM으로 추출되거나, 추출하지 못했으면(자기소개 미제공, 이름 미언급 등) `"여행자"` |
@@ -1072,7 +1084,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
    저장한다. STEP1·STEP4(집)에는 이벤트가 없다. (`app_settings.event_selection_prompt`)
 2. **발행 시점 (LLM 판단):** 아래 트리거가 올 때마다 사용자의 **현재 장소**에 매핑된
    미발행 이벤트가 있으면 LLM에게 "지금 띄울지"를 묻는다.
-   - 장소 도착 (`vision/position/person` → 장소가 바뀐 순간)
+   - 장소 도착 (`cctv/person/zone` → 장소가 바뀐 순간)
    - 태스크 상태 변경 (`task/start`, `task/complete`, `task/skip`)
 
    LLM 입력: 페르소나, 사용자 관찰 정보, 이벤트(제목·종류·설명), 현재 장소·방문 순서·도착 후
@@ -1414,7 +1426,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 ### 16. 현재 위치 (Vision 연동)
 
 **Topic:** `orchestration/{sessionId}/position`
-> Retained. Vision(카메라 트래킹) 서비스가 발행하는 `vision/position/person`을
+> Retained. Vision(카메라 트래킹) 서비스가 발행하는 `cctv/person/zone`을
 > 서버가 수신해, 좌표에 담긴 `zone_id`를 백오피스에서 매핑해 둔 장소(`locations.zone_id`)로
 > 재가공한 뒤 세션 전용 토픽으로 재발행한다. 자세한 내용은
 > [Vision 연동 토픽](#vision-연동-토픽) 섹션 참고.
@@ -1887,7 +1899,7 @@ Content-Type: multipart/form-data
          → { persona_id, intro_message?, user_meta_answers? }
 5. 수신: orchestration/{deviceId}/create-persona/response
          → { ok, session_id, persona } — session_id를 이후 모든 세션 토픽에 사용
-   (서버) vision/session/start { session_id } 발행 → Vision이 이 사람을 추적 시작
+   (서버) server/session/start { session_id } 발행 → Vision이 이 사람을 추적 시작
 
 ── 로그인 직후 서버가 자동 발행 (세션 시딩) ─────────────────────────────────
 6.  수신: orchestration/{sessionId}/point
@@ -1937,20 +1949,20 @@ Content-Type: multipart/form-data
           → 이후 …/spot/ack · …/spot/plan 으로 진행 상황 릴레이 (23번)
 
 ── 세션 중 — Vision 연동 (서버 자동) ────────────────────────────────────────
-18. (Vision) vision/profile/person — 세션 시작 6~10초 후 1회
+18. (Vision) cctv/person/profile — 세션 시작 6~10초 후 1회
     → users.gender 저장, 외모 요약을 users.description에 추가
     → 에셋 관리 사진 풀에서 LLM이 1장 선택(app_settings: asset_selection_prompt)
       → users.asset_id 저장 → 8번 …/me 재발행 (user_images 포함)
-19. (Vision) vision/position/person — 추적 중 계속
+19. (Vision) cctv/person/zone — zone이 바뀔 때만
     수신: orchestration/{sessionId}/position  (retained)
           → { timestamp, x, y, location?: { id, name, cctv?, content? } }
           ※ zone_id → 세션 배정 장소(미방문 인스턴스 우선, home은 마지막 인스턴스 고정) 매핑
     (서버) 장소가 바뀐 순간 = "도착": user_location_history 기록 →
           ┌ 22번 이벤트 발행 시점 판단 (trigger=arrival)
           └ 도착 자동화 규칙 평가 (아래 24번)
-20. (Vision) vision/position/spot
+20. (Vision) vision/position/spot — Vision 스키마 2026-08-30에서 삭제, 서버 구독만 유지
     수신: orchestration/{sessionId}/spot/position  (retained) → { timestamp, x, y, location?: {id, name} }
-21. (Vision) vision/emotion/person (0.5초 간격) → user_emotion_history 저장 (발행 없음)
+21. (Vision) cctv/person/emotion (표정이 바뀔 때만) → user_emotion_history 저장 + 현재 표정 변경 시 …/me 재발행
 
 ── 세션 중 — 서버 자동 판단/발행 ────────────────────────────────────────────
 22. 수신: orchestration/{sessionId}/event  — 이벤트 팝업 (retain 없음, 장소당 1회)
@@ -1976,7 +1988,7 @@ Content-Type: multipart/form-data
           → 완료/건너뜀/진행중/대기 분류 + AI 요약
 26. 발행: orchestration/{sessionId}/signout
     수신: orchestration/{sessionId}/signout/response { ok, status:"ended" }
-    (서버) vision/session/end 발행 · …/me retained 삭제(빈 payload)
+    (서버) server/session/end 발행 · …/me retained 삭제(빈 payload)
     ※ 마지막 MQTT 행위 후 24시간 지나면 자동 종료 (expire-sessions job)
 ```
 
@@ -2092,8 +2104,8 @@ pending / in_progress → skip
 
 | Topic | 방향 | QoS | Retained | 설명 |
 |-------|------|-----|----------|------|
-| `vision/session/start` | S→Vision | 0 | X | 페르소나 생성(로그인) 성공 시, `create-persona/response` 발행과 함께 자동 발행 |
-| `vision/session/end` | S→Vision | 0 | X | 세션 종료(`signout`) 처리 시, `signout/response` 발행과 함께 자동 발행 |
+| `server/session/start` | S→Vision | 1 | X | 페르소나 생성(로그인) 성공 시, `create-persona/response` 발행과 함께 자동 발행 |
+| `server/session/end` | S→Vision | 1 | X | 세션 종료(`signout`) 처리 시, `signout/response` 발행과 함께 자동 발행 |
 
 **Payload**
 
@@ -2107,15 +2119,15 @@ pending / in_progress → skip
 |------|------|------|
 | `session_id` | string | 오케스트레이션 서버가 발급한 세션 ID (`create-persona/response`의 `session_id`와 동일) |
 
-> `vision/session/start`, `vision/session/end` 모두 동일한 payload 형태(`session_id`만 포함)를 사용한다.
+> `server/session/start`, `server/session/end` 모두 동일한 payload 형태(`session_id`만 포함)를 사용한다.
 
 ### Vision → 서버
 
 | Topic | 방향 | QoS | 설명 |
 |-------|------|-----|------|
-| `vision/position/person` | Vision→S | 0 | 방문객(세션 주체)의 실시간 좌표 |
-| `vision/position/spot` | Vision→S | 0 | SPOT 로봇의 실시간 좌표 (payload는 `vision/position/person`과 동일) |
-| `vision/emotion/person` | Vision→S | 0 | 방문객(세션 주체)의 표정 인식 결과 — 약 0.5초 간격 |
+| `cctv/person/zone` | Vision→S | 1 | 방문객(세션 주체)의 zone (바뀔 때만, `none`=매핑 없음). 구 `vision/position/person`도 병행 구독 |
+| `vision/position/spot` | Vision→S | 0 | SPOT 로봇의 실시간 좌표 (payload는 `cctv/person/zone`과 동일) |
+| `cctv/person/emotion` | Vision→S | 0 | 방문객(세션 주체)의 표정 인식 결과 — 약 0.5초 간격 |
 
 **Payload** (Vision 발행)
 
@@ -2141,7 +2153,7 @@ pending / in_progress → skip
 `orchestration/{sessionId}/spot/position`으로 재발행한다
 ([SPOT 현재 위치](#20-spot-현재-위치-vision-연동) 참고).
 
-**Payload** (`vision/emotion/person`, Vision 발행)
+**Payload** (`cctv/person/emotion`, Vision 발행)
 
 ```json
 {
@@ -2164,7 +2176,7 @@ pending / in_progress → skip
 
 ### 서버 → 클라이언트 (zone_id 매핑 재발행)
 
-`vision/position/person` 수신 시, `zone_id`를 어드민이 백오피스 장소 관리
+`cctv/person/zone` 수신 시, `zone_id`를 어드민이 백오피스 장소 관리
 (`locations.zone_id`)에서 매핑해 둔 `location`으로 변환해 세션 전용 토픽으로
 재발행한다. 매핑된 장소가 없으면(zone_id가 어느 장소에도 지정되지 않음)
 `location` 필드는 생략된다.
