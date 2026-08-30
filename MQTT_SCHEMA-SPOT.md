@@ -183,8 +183,15 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 | `map_id` | string \| null | Y | 로드된 맵. 없으면 `null` |
 | `fault_detail` | object \| null | Y | 실패 시 아래 표. **성공이어도 키는 옵니다** (값이 `null`) |
 
-> **선택 필드도 키는 항상 옵니다.** 값이 없으면 `null` 입니다 — 키를 생략하지
-> 않습니다. 스키마 검증을 엄격히 걸어도 정상 응답에서 깨지지 않습니다.
+> ⚠️ **①접수와 ②완료는 실리는 필드가 다릅니다.**
+>
+> | | 실리는 필드 |
+> |---|---|
+> | ① 접수 | `command_id` · `session_id` · `robot_id` · `status` · `timestamp` · `fsm_state` **6개.** 거부일 때만 `fault_detail` 이 더 붙습니다 |
+> | ② 완료 | 위 표 **10개 전부.** 값이 없으면 `null` 이며 키를 생략하지 않습니다 |
+>
+> 접수 ack 에서 `location`·`map_id`·`posture` 를 읽으면 `undefined` 입니다 —
+> 아직 시작도 안 한 명령이라 값이 없는 게 맞습니다.
 
 #### `status`
 
@@ -234,7 +241,8 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 | `AMBIGUOUS_WAYPOINT` | 같은 이름의 지점이 둘 이상 | 그 이름은 쓸 수 없습니다 ([3절](#3-request-태블릿oc--spot)) |
 | `NOT_A_DESTINATION` | 자동 생성 경유지를 목적지로 지정 | 길이지 장소가 아닙니다 |
 | `NOT_LOCALIZED` | 로봇이 자기 위치를 모름 | **재시도 금지.** 위치추정부터 |
-| `MOTION_DISABLED` | 배터리 잠금([9.2절](#92-배터리)) 또는 운영자가 모션을 껐음 | 원인은 `state` 로 판단. 재시도해도 안 풀립니다 |
+| `BATTERY_LOW` | 배터리 잠금 — 복귀 후 착석 상태 ([9.2절](#92-배터리)) | **충전 전까지 안 풀립니다.** 운영자 호출 |
+| `MOTION_DISABLED` | 운영자가 모션을 전면 차단함 | 사람이 풀어야 합니다. `stop` 은 계속 먹습니다 |
 | `DISPATCH_ERROR` | 로봇 내부 예외 | 로그 확인이 필요합니다 |
 
 > **`ack` 와 `plan` 에는 요청의 `session_id` 를 그대로 실어 되돌려줍니다.**
@@ -248,8 +256,7 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 // ① 접수
 { "command_id": "cmd-0042", "session_id": "01HW9X8M2K", "robot_id": "spot-01",
   "status": "ACCEPTED", "timestamp": "2026-08-08T04:12:03Z",
-  "fsm_state": "NAVIGATING", "posture": "stand",
-  "location": null, "map_id": "map_0807_2112", "fault_detail": null }
+  "fsm_state": "NAVIGATING" }
 
 // ② 완료 (성공)
 { "command_id": "cmd-0042", "session_id": "01HW9X8M2K", "robot_id": "spot-01",
@@ -539,9 +546,9 @@ SPOT 은 명령을 하나씩만 실행합니다. 실행 중 새 명령은 BUSY �
 |---|---|---|---|
 | 35% 이하 | 상태에 표시만 | — | 긴 시나리오를 새로 시작하지 않기 |
 | 32% 이하 | **스스로 충전소로 복귀합니다.** 막히면 30% 까지 재시도하고, 그동안 `fault` 토픽에 `BATTERY_LOW` 를 냅니다 | SPOT | 진행 중인 시나리오가 중단됩니다 |
-| 30% 이하 | 복귀를 포기하고 **그 자리에 앉은 뒤 모션을 잠급니다.** 충전되기 전에는 안 풀립니다 | SPOT | 운영자 호출 |
+| 30% 이하 | 복귀를 포기하고 **그 자리에 앉은 뒤 모션을 잠급니다.** 이때 `commands_accepted` 가 `false` 로 내려가고, 이동 명령은 `REJECTED`(`BATTERY_LOW`)로 거부됩니다 | SPOT | 운영자 호출. 충전 전까지 안 풀립니다 |
 | 30% 미만 | 전원 인가(`power_on`)가 거부됩니다 | **로봇 펌웨어** | 우리가 못 바꿉니다. 위 두 줄이 여기 닿지 않으려는 장치입니다 |
-| 25% 이하 | `commands_accepted` 가 `false` 로 내려갑니다 | SPOT | 명령을 보내지 마세요 |
+| 25% 미만 | 잠기지 않았더라도 `commands_accepted` 를 `false` 로 내립니다 (마지막 방어선) | SPOT | 명령을 보내지 마세요 |
 
 ### 9.3 유휴 시 자동 착석
 
