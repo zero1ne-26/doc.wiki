@@ -31,7 +31,7 @@
 | REQUEST | `server/session/end` | 서버 → Vision | 세션(페르소나)이 끝났음을 알림 |
 | RESPONSE | `cctv/person/zone` | Vision → 서버 | 현재 추적 중인 사람이 위치한 zone |
 | RESPONSE | `cctv/person/emotion` | Vision → 서버 | 현재 추적 중인 사람의 표정 인식 결과 |
-| RESPONSE | `cctv/person/profile` | Vision → 서버 | 현재 추적 중인 사람의 외모 분석 결과 (세션당 1회) |
+| RESPONSE | `cctv/person/profile` | Vision → 서버 | 현재 추적 중인 사람의 외형 설명 (세션당 1회) |
 
 ---
 
@@ -92,7 +92,7 @@
 ## **VISION -> SERVER**
 ### **Topic:** `cctv/person/zone`
 
-세션의 주체가 위치한 zone 이 바뀔 때만 발행합니다. 세션이 시작되고 주체가 처음 잡히면 그 시점의 zone 이 한 번 나가고, 이후에는 zone 이 바뀌는 순간에만 나갑니다. 같은 zone 에 머무는 동안은 아무것도 발행되지 않습니다.
+세션의 주체가 위치한 zone을 발행합니다.
 
 #### **Payload**
 
@@ -147,8 +147,7 @@
 #### **서버가 알아둬야 하는 부분**
 
 - 표정에 변경이 있을 시에만 발행됩니다.
-- 얼굴이 잡히지 않으면 발행되지 않습니다. 다시 잡혔을 때 표정이 이전과 같으면 그때도 발행되지 않습니다.
-- 세션이 바뀌면 새 `session_id` 로 첫 표정이 다시 발행됩니다.
+- 얼굴이 잡히지 않으면 발행되지 않습니다.
 
 ---
 
@@ -177,61 +176,21 @@
 
 ### **Topic:** `cctv/person/profile`
 
-체험객의 겉모습을 분석하여 발행합니다.
-세션 당 한 번만 발행됩니다.
+세션의 주체의 겉모습을 VLM 이 줄글로 설명해 발행합니다. 세션 당 한 번 발행됩니다.
 
 #### **Payload**
 
 ```json
 {
   "session_id": "abc123",
-  "timestamp": 1690000000.123,
-  "samples": 40,
-  "cameras": 2,
-  "profile": {
-    "gender":      { "value": "female",   "confidence": 0.99 },
-    "age":         { "value": "20s",      "confidence": 0.39 },
-    "hair":        { "value": "long",     "confidence": 0.68 },
-    "hair_color":  { "value": "dark",     "confidence": 0.83 },
-    "hat":         { "value": "no",       "confidence": 0.72 },
-    "glasses":     { "value": "unknown",  "confidence": 0.0  },
-    "upper_type":  { "value": "shirt",    "confidence": 0.85 },
-    "lower_type":  { "value": "trousers", "confidence": 0.80 },
-    "style":       { "value": "casual",   "confidence": 0.95 }
-  }
+  "description": "20대 초반으로 보이는 여성으로, 검은 머리를 뒤로 묶었다. 흰색 후드티에 검은색 바지, 흰색과 검은색이 섞인 운동화를 신었다. 안경이나 모자는 쓰지 않았고 가방은 없다."
 }
 ```
 
 | **필드** | **타입** | **필수** | **설명** |
 | --- | --- | --- | --- |
 | `session_id` | string | Y | 세션 id |
-| `timestamp` | number | Y | Unix epoch 초 (소수점 포함) |
-| `samples` | number | Y | 판단에 사용한 크롭 장수 |
-| `cameras` | number | Y | 판단에 기여한 카메라 대수 (1 또는 2) |
-| `profile` | object | Y | 속성별 판정. 키 목록은 아래 표 |
-
-`profile`의 각 항목은 `value`(판정)와 `confidence`(0~1)를 가집니다.
-
-#### **속성**
-
-| **속성** | **값** | **의미** |
-| --- | --- | --- |
-| `gender` | `female` `male` | 성별 |
-| `age` | `under10` `10s` `20s` `30s` `40s` `50s` `60s` `over70` | 나이대 |
-| `hair` | `long` `short` | 머리 길이 |
-| `hair_color` | `dark` `light` | 머리 색 |
-| `hat` | `yes` `no` | 모자 |
-| `glasses` | `yes` `no` | 안경 |
-| `upper_type` | `shirt` `tshirt` `knit` `jacket` `dress` | 상의 |
-| `lower_type` | `trousers` `jeans` `shorts` `skirt` | 하의 |
-| `style` | `casual` `formal` `sporty` | 옷차림 |
-
-#### **서버가 알아둬야 하는 부분**
-
-- 세션당 한 번만 발행됩니다.
-- 모든 속성은 `unknown`이 될 수 있습니다. 판단할 근거가 부족했을 때 unknown으로 나옵니다!
-- `age`는 confidence 값이 0.4 안팎으로 낮게 나옵니다.. 나이는 단정하지 않고 쓰는게 좋을 것 같습니다!
-- 발행 시점은 세션 시작 후 약 6~7초, 늦어도 10초 이내입니다!
+| `description` | string | Y | 외형 설명 |
 
 ---
 
