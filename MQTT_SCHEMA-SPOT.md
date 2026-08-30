@@ -302,6 +302,7 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
   "target_waypoint_label": null,       // 이동 중이면 목적지
   "target_waypoint_id": null,
   "map_id": "map_0807_2112",
+  "current_command_id": null,          // 실행 중인 명령. 없으면 null
   "seed_tform_body": { "x": 1.46, "y": 0.24, "z": -0.42, "yaw_deg": 55.0 },
   "world_position_cm": null,           // 보정되면 { "x": 812.4, "y": -230.1 } (cm, z·yaw 없음)
   "anchor_offset": null,               // 위 변환의 근거 {rotation_deg, tx_cm, ty_cm}
@@ -319,6 +320,15 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 
 > **이 토픽의 발행자는 SPOT 서버 하나입니다** — 봉투의
 > `source` 는 항상 `/services/spot-mcp-server` 입니다.
+
+> **`current_command_id` 는 ack 를 놓쳤을 때의 복구 단서입니다.** 완료 `ack` 는
+> retained 가 아니라, 서버가 재시작하거나 브로커 연결이 끊긴 사이에 오면 유실됩니다.
+> 그때 이 값을 보면 로봇이 아직 그 명령을 실행 중인지 알 수 있습니다 —
+> `null` 인데 서버 큐에 pending 이 남아 있다면 **그 명령은 이미 끝난 것**입니다.
+>
+> 접수 `ACCEPTED` 시점에 실리고 완료 `ack` 시점에 내려갑니다. **MQTT 로 받은 명령만**
+> 실립니다 — 관리자 UI 가 MCP 로 직접 시킨 동작 중에는 `null` 이고, 그때는
+> `fsm_state` 가 `IDLE` 이 아닌 것으로 판단해주세요.
 
 > **`state` 페이로드에는 `robot_id` 가 없습니다.** 어느 로봇인지는 **토픽 경로의
 > `{id}` 세그먼트**로 판단해주세요 (`ack` 에는 `robot_id` 가 실립니다).
@@ -470,7 +480,7 @@ retained 라서 **서버가 언제 켜지든 접속 즉시** 목록을 받습니
 로봇이 스스로 판단한 장애를 알립니다. **시나리오를 중단시키는 사건이 여기로 나옵니다.**
 
 ```json
-{ "robot_id": "spot-01", "code": "BATTERY_LOW",
+{ "robot_id": "spot-01", "code": "BATTERY_LOW", "active": true,
   "message": "battery 32% - returning to charge",
   "battery_pct": 32.0,
   "timestamp": "2026-08-30T06:14:03Z" }
@@ -483,9 +493,12 @@ retained 라서 **서버가 언제 켜지든 접속 즉시** 목록을 받습니
 - `message` 는 사람이 읽는 문장이며 **상황마다 다릅니다.** 분기에 쓰지 마세요
 - 코드별 추가 필드가 붙습니다 (`BATTERY_LOW` 는 `battery_pct`)
 
-> ⚠️ **retained 이고 해제 메시지가 따로 없습니다.** 늦게 붙은 구독자는 지난 장애를
-> 그대로 받습니다. `timestamp` 로 언제 것인지 판단하고, **지금 유효한지는 `state`
-> 로 확인해주세요** (`battery_pct`·`commands_accepted`).
+- **`active` 로 발생과 해제를 가릅니다** — 해제되면 같은 `code` 에 `active: false`
+  가 한 번 더 나갑니다 (`estop` 토픽과 같은 규약)
+
+> retained 라서 늦게 붙은 구독자도 즉시 현재 상태를 받습니다. `active` 를 보고
+> 판단해주세요 — `timestamp` 만 보면 "오래된 장애" 인지 "오래 지속 중인 장애" 인지
+> 구분할 수 없습니다.
 
 > `state.faults` 는 이것과 **다릅니다.** 그쪽은 로봇 하드웨어가 보고하는 시스템
 > 폴트 목록(`{name, severity}`)이고, 이 토픽은 SPOT 서버의 판단입니다.
