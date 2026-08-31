@@ -32,6 +32,7 @@
 | RESPONSE | `cctv/person/zone` | Vision → 서버 | 현재 추적 중인 사람이 위치한 zone |
 | RESPONSE | `cctv/person/emotion` | Vision → 서버 | 현재 추적 중인 사람의 표정 인식 결과 |
 | RESPONSE | `cctv/person/profile` | Vision → 서버 | 현재 추적 중인 사람의 외형 설명 (세션당 1회) |
+| RESPONSE | `cctv/item/state` | Vision → 서버 | CCTV 내 미리 설정된 영역내 물건의 위치 여부 상태 (초당 1회) |
 
 ---
 
@@ -207,7 +208,7 @@
 ## **Item find**
 find specific item in cctv using trained network. 
 
-### **Topic:** `cctv/server/itemfind`
+### **Topic:** `cctv/item/state`
 
 cctv로 home table 에 있는 물건을 식별하고, 영역 밖에 있는지 확인합니다. 
 
