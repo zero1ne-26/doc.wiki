@@ -980,6 +980,9 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 |------|------|------|
 | `locations[].tasks[].packing_items` | array | 준비물 목록 (`type='packing'`일 때만, 비어 있으면 필드 생략) |
 | `locations[].tasks[].packing_items[].name` | string | 준비물 이름 |
+| `locations[].tasks[].packing_items[].cctv_slot` | integer \| 생략 | CCTV 물건 슬롯(I1~I5) — 백오피스 "CCTV 관리"에서 이름이 매핑된 경우만 |
+| `locations[].tasks[].packing_items[].cctv_state` | string \| 생략 | `in_zone`(테이블 위) \| `out_of_zone`(가져감) \| `unknown` — 매핑되고 `cctv/item/state` 수신 후. 상태가 바뀌면 이 토픽이 재발행된다 |
+| `locations[].tasks[].packing_items[].picked` | boolean \| 생략 | 챙김 여부 (`out_of_zone`=true) — `cctv_state` 있을 때만 |
 
 **`quote_briefing`(견적 브리핑) 추가 전용 필드**
 
@@ -1973,6 +1976,7 @@ Content-Type: multipart/form-data
     → 에셋 관리 사진 풀에서 LLM이 1장 선택(app_settings: asset_selection_prompt)
       → users.asset_id 저장 → 8번 …/me 재발행 (user_images 포함)
 19. (Vision) cctv/person/zone — zone이 바뀔 때만
+20. (Vision) cctv/item/state — 홈 테이블 물건 I1~I5 영역 안/밖, 초당 1회 (백오피스 "CCTV 관리" 매핑 시 dashboard packing_items[].picked 반영, 상태 변화 시 dashboard 재발행)
     수신: orchestration/{sessionId}/position  (retained)
           → { timestamp, x, y, location?: { id, name, cctv?, content? } }
           ※ zone_id → 세션 배정 장소(미방문 인스턴스 우선, home은 마지막 인스턴스 고정) 매핑
