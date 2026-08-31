@@ -204,8 +204,10 @@
 
 ---
 
+## **Item find**
+find specific item in cctv using trained network. 
 
-### **Topic:** `cctv/oc/itemfind`
+### **Topic:** `cctv/server/itemfind`
 
 cctv로 home table 에 있는 물건을 식별하고, 영역 밖에 있는지 확인합니다. 
 
@@ -224,11 +226,16 @@ cctv로 home table 에 있는 물건을 식별하고, 영역 밖에 있는지 �
 
 | **필드** | **타입** | **필수** | **설명** |
 | --- | --- | --- | --- |
-| `I1` | char | Y | item states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
-| `I2` | char | Y | item states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
-| `I3` | char | Y | item states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
-| `I4` | char | Y | item states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
-| `I5` | char | Y | item states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
+| `I1` | char | Y | item 1 states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
+| `I2` | char | Y | item 2 states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
+| `I3` | char | Y | item 3 states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
+| `I4` | char | Y | item 4 states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
+| `I5` | char | Y | item 5 states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
 
+* item 1 : 도시락통
+** item 2 : 유치원가방
+*** item 3 : 우산
+**** item 4 : 사원증
+***** item 5 : 텀블러
 
 ---
