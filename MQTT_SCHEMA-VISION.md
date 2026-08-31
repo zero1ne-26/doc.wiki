@@ -203,3 +203,32 @@
 | 기타 |  |
 
 ---
+
+
+### **Topic:** `cctv/oc/itemfind`
+
+cctv로 home table 에 있는 물건을 식별하고, 영역 밖에 있는지 확인합니다. 
+
+#### **Payload**
+
+```json
+{
+  "I1": 1,
+  "I2": 1,
+  "I3": 1,
+  "I4": 1,
+  "I5": 1,
+}
+```
+
+
+| **필드** | **타입** | **필수** | **설명** |
+| --- | --- | --- | --- |
+| `I1` | char | Y | item states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
+| `I2` | char | Y | item states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
+| `I3` | char | Y | item states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
+| `I4` | char | Y | item states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
+| `I5` | char | Y | item states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
+
+
+---
