@@ -1086,7 +1086,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `ai_companion.prompt` | string | AI 시스템 프롬프트 원문 (`personas.prompt`) — 태블릿 측 LLM 호출용 |
 | `ai_companion.avatar_url` | string | 아바타 이미지 URL |
 | `user_emotion` | string \| 생략 | 관람객 현재 표정 — `joy` \| `surprise` \| `neutral` \| `anger` (Vision `cctv/person/emotion` — 표정이 바뀔 때만 수신). 아직 표정 샘플이 없으면 생략. 바뀌면 이 토픽이 재발행된다 |
-| `user_images` | array \| 생략 | **사용자 사진** — 백오피스 "에셋 관리"의 사진 풀(`user_assets`) 중 Vision 외모 분석(`cctv/person/profile`: 성별·나이대·머리·안경·스타일)을 LLM이 각 에셋의 `description_llm`과 대조해 고른 에셋의 사진 전체를 **type별로** 담은 배열. Vision 분석이 아직 안 왔거나 후보가 없으면 생략 |
+| `user_images` | array \| 생략 | **사용자 사진** — 백오피스 "에셋 관리"의 사진 풀(`user_assets`) 중 Vision 외형 설명(`cctv/person/profile` — 2026-08-31부터 VLM 줄글 `description`, 구 속성 맵도 병행 수신)을 LLM이 각 에셋의 `description_llm`과 대조해 고른 에셋의 사진 전체를 **type별로** 담은 배열. Vision 분석이 아직 안 왔거나 후보가 없으면 생략 |
 | `user_images[].type` | string | `default`(대표 사진, 항상 첫 원소) \| `joy` \| `surprise` \| `neutral` \| `anger`. 백오피스에 등록된 표정만 포함되며 순서는 default, joy, surprise, neutral, anger |
 | `user_images[].image_url` | string | 사진 URL |
 | `username` | string | 사용자 이름 — `create-persona` 요청의 `intro_message`에서 LLM으로 추출되거나, 추출하지 못했으면(자기소개 미제공, 이름 미언급 등) `"여행자"` |
