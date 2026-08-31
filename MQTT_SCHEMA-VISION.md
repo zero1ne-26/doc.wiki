@@ -234,9 +234,9 @@ cctv로 home table 에 있는 물건을 식별하고, 영역 밖에 있는지 �
 | `I5` | char | Y | item 5 states, 0x01 in zone, 0x02 out of zone, 0x03 Null |
 
 - item 1 : 도시락통
-- item 2 : 유치원가방
+- item 2 : 사원증
 - item 3 : 우산
-- item 4 : 사원증
+- item 4 : 유치원가방
 - item 5 : 텀블러
 
 ---
