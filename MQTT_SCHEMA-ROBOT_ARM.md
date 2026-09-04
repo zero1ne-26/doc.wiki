@@ -1,6 +1,6 @@
 # 로봇팔 MQTT 스키마
 
-> 작성: 카이스트팀. 공통 규약은 [MQTT_SCHEMA](MQTT_SCHEMA) 를 따른다
+> 작성: 선우찬. 공통 규약은 [MQTT_SCHEMA](MQTT_SCHEMA) 를 따른다
 > (CloudEvents 1.0 envelope, `robot/{robot_id}/*` 토픽 — 구독 측은 `data.*` 로 한 겹 벗겨 읽는다).
 > [sequence](sequence) 의 "SPOT 이동 → 로봇팔 작업 → SPOT 복귀" 흐름에서 6·7·8번 단계를 담당한다.
 > 구현: [UF850/test/mqtt_listener.py](https://github.com/zero1ne-26/UF850/blob/main/test/mqtt_listener.py)
@@ -26,7 +26,7 @@
 | 로봇 | UFACTORY UF850 + xArm Gripper G1 + RealSense D435i (컨트롤박스 직결 노트북에서 리스너 상시 구동) |
 | 동작 | 지정 바구니(1/2)를 고정 좌표에서 pick → **카메라로 검출한** 적재 케이지(SPOT 등짐) 위에 drop → 홈 복귀 |
 | 제공값 | `session_id` (오케스트레이션 서버 발급) — REQUEST 로 받으면 RESPONSE 에 그대로 echo |
-| 작성 주체 | 카이스트팀 |
+| 작성 주체 | 선우찬 |
 | 최종 수정일 | 2026-09-04 |
 
 ### 토픽 목록
