@@ -23,6 +23,7 @@
    12. [이벤트 선택지 선택 요청](#12-이벤트-선택지-선택-요청)
    13. [반려로봇(REX) 명령 요청](#13-반려로봇rex-명령-요청)
    14. [세션 모드 설정](#14-세션-모드-설정)
+   15. [로봇팔(UF850) 명령 요청](#15-로봇팔uf850-명령-요청)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -47,6 +48,8 @@
    21. [반려로봇(REX) 명령 응답/릴레이](#21-반려로봇rex-명령-응답릴레이)
    22. [반려로봇(REX) 로봇 전역 상태](#22-반려로봇rex-로봇-전역-상태)
    23. [태스크 진행 상태 내레이션](#23-태스크-진행-상태-내레이션)
+   24. [로봇팔(UF850) 명령 응답/릴레이](#24-로봇팔uf850-명령-응답릴레이)
+   25. [로봇팔(UF850) 로봇 전역 상태](#25-로봇팔uf850-로봇-전역-상태)
 5. [관련 REST API](#관련-rest-api)
    1. [음성 파일 업로드](#1-음성-파일-업로드)
    2. [Admin REST API 공통 응답 규칙](#2-admin-rest-api-공통-응답-규칙)
@@ -88,6 +91,7 @@
 | `orchestration/{sessionId}/task/option/select` | C→S | 1 | - | 태스크 선택지 선택 요청 |
 | `orchestration/{sessionId}/event/option/select` | C→S | 1 | - | 이벤트 선택지 선택 요청 |
 | `orchestration/{sessionId}/companion/command` | C→S | 1 | - | 반려로봇(REX) 명령 요청 |
+| `orchestration/{sessionId}/arm/command` | C→S | 1 | - | 로봇팔(UF850) 명령 요청 |
 | `orchestration/{sessionId}/ai/mode` | C→S | 1 | O | 세션 모드 설정 (미래차가 발행, car/chat) |
 
 ### SERVER → CLIENT
@@ -124,6 +128,9 @@
 | `orchestration/companion/{robotId}/fault` | S→C | 1 | O | 반려로봇(REX) 결함 상태 릴레이 |
 | `orchestration/companion/{robotId}/event` | S→C | 1 | X | 반려로봇(REX) 이벤트 릴레이 |
 | `orchestration/companion/{robotId}/capabilities` | S→C | 1 | O | 반려로봇(REX) 지원 capability 목록 릴레이 |
+| `orchestration/{sessionId}/arm/command/response` | S→C | 1 | X | 로봇팔(UF850) 명령 큐 등록 결과/거부 사유 |
+| `orchestration/{sessionId}/arm/ack` | S→C | 1 | X | 로봇팔(UF850) 명령 접수·완료 응답 릴레이 |
+| `orchestration/arm/{robotId}/state` | S→C | 1 | O | 로봇팔(UF850) 전역 상태 릴레이 |
 | `orchestration/{sessionId}/task/narration` | S→C | 1 | O | 태스크 진행 상태 내레이션 (태스크 시작/완료/건너뜀 시 LLM 생성) |
 
 ---
@@ -627,6 +634,47 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > 않고 모든 세션이 chat으로 취급된다(메모리 전용 상태).
 >
 > 별도 응답 토픽은 없다(fire-and-forget, retained 저장만).
+
+---
+
+### 15. 로봇팔(UF850) 명령 요청
+
+**Topic:** `orchestration/{sessionId}/arm/command`
+
+**Payload**
+
+```json
+{
+  "action": "pick_basket",
+  "params": { "basket": 1 }
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `action` | string | Y | `pick_basket` (현재 유일) |
+| `params.basket` | int | Y | 집을 바구니 번호: `1`\|`2` |
+
+> 로봇팔은 부스에 1대 고정(세션 배정 테이블 없음) — 대상 로봇은 환경변수 `ROBOT_ARM_ID`(기본
+> `arm-01`)로 고정된다. 명령은 **디바이스 명령 큐**(로봇 단위 직렬화, 그룹 키
+> `robot_arm:{robotId}`)에 적재되고(`status: "queued"`), 같은 로봇의 앞 명령이 종결 ack
+> (`SUCCESS`\|`FAULT`\|`REJECTED`\|`BUSY`)를 보내거나 큐 타임아웃(기본 **120s** — 실행이 약
+> 30~60초라 다른 디바이스의 30s보다 길다)된 뒤 순서대로 CloudEvents envelope
+> (`specversion: "1.0"`, `type: "robot.command"`, `data.command_id` = 큐 잡 ID)으로
+> `robot/{robotId}/command`에 발행된다. 로봇팔 자체도 명령을 동시 1개만 처리하며 실행 중
+> 수신은 `BUSY`로 거절한다.
+>
+> 상세 로봇 프로토콜(2단계 ack, FAULT의 result/fault_detail 표, state 스키마)은
+> [`MQTT_SCHEMA-ROBOT_ARM`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-ROBOT_ARM) 참고.
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 설명 |
+|------|----------|------|
+| `orchestration/{sessionId}/arm/command/response` | X | 큐 등록 결과(`{ok, command_id, status: "queued"}`) 또는 거부 사유(`invalid payload`\|`invalid arm action ...`\|`params.basket must be 1 or 2`\|`dispatch failed`) |
+
+명령이 실제로 큐잉된 경우, 이후 진행 상황은 `orchestration/{sessionId}/arm/ack`로
+릴레이된다 ("24. 로봇팔(UF850) 명령 응답/릴레이" 참고).
 
 ---
 
@@ -1793,6 +1841,54 @@ retained MQTT로 마지막 상태만 유지한다.
 
 ---
 
+### 24. 로봇팔(UF850) 명령 응답/릴레이
+
+**Topic:** `orchestration/{sessionId}/arm/command/response`, `.../arm/ack`
+
+"15. 로봇팔(UF850) 명령 요청"에서 발행한 명령에 대한 응답/진행 상황 릴레이.
+`command/response` payload 구조는 SPOT/REX와 동일(`{ok, command_id, status, error}`).
+
+**`ack` Payload** (로봇팔이 보낸 CloudEvents envelope의 `data`만 벗겨 그대로 릴레이)
+
+```json
+{
+  "robot_id": "arm-01",
+  "session_id": "sess-1",
+  "command_id": "01a02e5e-e98a-78e1-bbde-fa8bbe7b4be4",
+  "status": "SUCCESS",
+  "result": "ok",
+  "timestamp": "2026-09-04T10:00:41.000Z"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `robot_id` | string | 로봇 ID (`ROBOT_ARM_ID`, 기본 `arm-01`) |
+| `session_id` | string | 명령을 보낸 세션 ID (없으면 세션 릴레이 생략) |
+| `command_id` | string | 대응하는 명령 ID |
+| `status` | string | `ACCEPTED`\|`SUCCESS`\|`FAULT`\|`REJECTED`\|`BUSY`. `ACCEPTED`만 진행 중 — 나머지는 전부 종결로 간주해 디바이스 명령 큐를 진행시킨다 (`REJECTED`/`BUSY`는 접수 실패 1회로 끝, 이후 완료보고 없음) |
+| `result` | string | 종결 ack의 실행 결과 코드 (`ok`\|`returned`\|`homed`\|`unreachable`\|`need_human`) |
+| `fault_detail` | object | `{code, message}` — FAULT/REJECTED/BUSY 세부 |
+| `timestamp` | string | 로봇팔이 기록한 시각 (RFC3339 UTC) |
+
+> SPOT·REX와 같은 `robot/+/ack` 토픽을 공유하며, **`robot/{id}/...`의 `{id}`가 `ROBOT_ARM_ID`와
+> 같으면 로봇팔 경로**로 분기한다(REX의 robot_id 우선 규칙과 동일 — 판별 순서는 로봇팔 → REX →
+> SPOT). 스키마상 모든 메시지가 envelope지만 시뮬레이터의 평문 ack도 그대로 받는다.
+
+---
+
+### 25. 로봇팔(UF850) 로봇 전역 상태
+
+**Topic:** `orchestration/arm/{robotId}/state` (retained)
+
+세션과 무관한 로봇팔 전역 상태(1Hz)를 CloudEvents envelope의 `data`만 벗겨 그대로 릴레이한다
+(`robot/{robotId}/state` 원본 — `{robot_id, connection, timestamp, fsm_state, command_id}`,
+[`MQTT_SCHEMA-ROBOT_ARM`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-ROBOT_ARM) 참고).
+리스너 death 시 LWT가 `connection: "offline"`을 retain 발행하며, envelope가 아닌 페이로드
+(LWT 등)는 원문 그대로 릴레이한다. `timestamp`가 10초 이상 오래되면 연결 이상으로 간주한다.
+
+---
+
 ## 관련 REST API
 
 ### 1. 음성 파일 업로드
@@ -1897,7 +1993,7 @@ Content-Type: multipart/form-data
 | 항목 | 내용 |
 |------|------|
 | QoS | 모든 토픽 QoS 1 |
-| Retained | `orchestration/persona/list`, `orchestration/ai-companion/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned`, `orchestration/{sessionId}/point`, `orchestration/companion/{robotId}/state`, `orchestration/companion/{robotId}/fault`, `orchestration/companion/{robotId}/capabilities` |
+| Retained | `orchestration/persona/list`, `orchestration/ai-companion/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned`, `orchestration/{sessionId}/point`, `orchestration/companion/{robotId}/state`, `orchestration/companion/{robotId}/fault`, `orchestration/companion/{robotId}/capabilities`, `orchestration/arm/{robotId}/state` |
 | 세션 종료 시 | `orchestration/{sessionId}/me`에 빈 페이로드로 retained 삭제 |
 | MQTT 브로커 | 기본 `tcp://127.0.0.1:1883` |
 | 구독 패턴 | `orchestration/#` |
