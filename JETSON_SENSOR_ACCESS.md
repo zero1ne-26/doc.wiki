@@ -41,39 +41,137 @@ Jetson에서 상시 도는 서비스가 발행한다 (`livox-driver`, `realsense
 |---|---|---|---|
 | `/livox/lidar` | `PointCloud2` | 10 Hz | frame `livox_frame`, 19968 pts/msg |
 | `/livox/imu` | `Imu` | — | |
-| `/camera/color/image_raw` | `Image` | 14.9 Hz | 640×480 `rgb8` |
-| `/camera/color/image_raw/compressed` | `CompressedImage` | 14.9 Hz | 640×480 JPEG q95 |
+| `/camera/color/image_raw` | `Image` | 14.9 Hz | **848×480** `rgb8`, fx 614.31 |
+| `/camera/color/image_raw/compressed` | `CompressedImage` | 14.9 Hz | 848×480 JPEG q95 |
 | `/camera/color/camera_info` | `CameraInfo` | 14.9 Hz | `plumb_bob` |
-| `/camera/depth/image_rect_raw` | `Image` | 14.1 Hz | 640×480 `16UC1` |
+| `/camera/aligned_depth_to_color/image_raw` | `Image` | 13.8 Hz | **848×480** `16UC1` — **깊이는 이걸 써라** |
+| `/camera/aligned_depth_to_color/camera_info` | `CameraInfo` | 13.8 Hz | color 와 동일 intrinsics |
+| `/camera/depth/image_rect_raw` | `Image` | 14.1 Hz | 640×480 `16UC1`, fx 383.14 — 정렬 안 됨, 쓰지 마라 |
 | `/tf_static` | | | `map`·`livox_frame`·`camera_*` 전부 한 트리 (§1.1) |
 
 `/livox/lidar`의 point field는 `x, y, z, intensity, tag, line, timestamp`.
 
-### 1.1 LiDAR↔카메라 TF (2026-09-05 배포 완료)
+### 1.1 센서 외부파라미터 (2026-09-05 전면 개정)
 
-`spot-extrinsic.service`가 `/tf_static`에 상시 발행한다. enabled 상태라 재부팅해도 유지된다. **포인트를 이미지에 투영할 수 있다.**
+> **이전 판 경고.** 2026-09-05 오전에 배포한 dvlc 단독 값은 **병진이 198 mm 틀렸다.** 같은 날 오후 검증에서 드러나 수정했다. 그 이전 값으로 LiDAR–이미지 융합을 돌린 결과가 있으면 다시 봐야 한다 (오차: 1 m에서 90 px, 2 m에서 45 px).
+
+정본 수치와 근거는 Jetson의 `~/spot_extrinsic.yaml`. 백업은 `~/spot_extrinsic.yaml.bak-20260905`.
+
+#### body 기준 (정본)
+
+`body` = x 전방, y 좌, z 상. 원점은 엉덩이 중심이고 기립 시 지면 위 **0.5087 m**다 (`body_T_gpe` 실측).
 
 ```
-map --0-- livox_frame --calib-- camera_link --+-- camera_color_frame -- camera_color_optical_frame
-                                              +-- camera_depth_frame -- camera_depth_optical_frame
+body -> livox_frame
+  xyz   0.304668878  -0.000000116   0.230026415
+  quat  0.0           0.104528463   0.0          0.994521895      # pitch down 12.0°
+
+body -> camera_link                            # == camera_depth_optical_frame
+  xyz   0.379725244   0.017510534   0.096776966
+  quat  0.009310769   0.026752321   0.002583650  0.999595392
+
+body -> camera_color_optical_frame
+  xyz   0.379381950   0.032434884   0.097408095
+  quat -0.508819740   0.516735369  -0.475408153  0.498070395
+  # 광학규약 제거 시: roll +1.776  pitch +2.971  yaw +0.891 deg
 ```
 
-`map -> livox_frame`은 전부 0인 자리표시자다 (`livox-driver.service`가 발행).
+**CAD는 카메라 회전을 전부 0으로 놓았는데 틀렸다.** roll·pitch가 실제로 +1.78 / +2.97°다. 병진은 CAD가 맞다.
+
+| 항목 | 상태 | 근거 |
+|---|---|---|
+| `body_T_livox` roll·pitch·tz | ✅ CAD 맞음 (0.25~0.36°, 25 mm) | 지면평면 3회 |
+| `body_T_livox` 병진 | ✅ CAD 맞음 | 줄자 |
+| `body_T_livox` yaw | ✅ CAD 0° 맞음 | LiDAR→이미지 투영 육안검사 |
+| `body_T_camera` roll·pitch | ✅ **CAD 아님. +1.78 / +2.97°** | 지면평면 + dvlc 교차검증 |
+| `body_T_camera` 병진 | ✅ CAD 맞음 | 줄자 + 피듀셜 잔차 (x 18 mm, z 8 mm) |
+| `body_T_camera` yaw | ✅ **+0.891 ± 0.3°** | 피듀셜 3배치 |
+
+#### /tf_static 에 발행 중인 것
+
+`spot-extrinsic.service`가 **두 개**를 발행한다. enabled 상태라 재부팅해도 유지된다.
+
+```
+body -> livox_frame
+xyz   0.304668878  -0.000000116   0.230026415
+quat  0.0           0.104528463   0.0          0.994521895
+
+livox_frame -> camera_link
+xyz   0.101120323   0.017510650  -0.114732533
+quat  0.008989699  -0.077880401   0.003542737  0.996915883
+```
+
+```
+body -- livox_frame -- camera_link --+-- camera_color_frame -- camera_color_optical_frame
+                                     +-- camera_depth_frame -- camera_depth_optical_frame
+```
+
+**`map -> livox_frame` 자리표시자는 2026-09-05 제거했다** (`~/svc_livox.sh`). 전부 0이라 의미가 없었고, `body`를 넣으려면 `livox_frame`의 부모가 둘이 되면 안 됐다. `map`을 참조하는 노드·코드는 없다(전수 확인).
+
+> **`body`는 지금 정적 루트일 뿐이다.** 로봇이 움직일 때의 body 자세(`odom -> body`)를 발행하는 브리지가 아직 없다. 그래서 **걷는 로봇의 bag에서는 body가 고정으로 보인다.** 브리지가 생기면 `odom -- body -- livox_frame -- ...`로 자연스럽게 확장된다.
 
 확인:
 
 ```bash
-ros2 run tf2_ros tf2_echo livox_frame camera_color_optical_frame
-# rpy -80.998 / 0.940 / -85.888 deg 가 나와야 정상
+ros2 run tf2_ros tf2_echo body camera_color_optical_frame -p 6
+#   xyz 0.379382 0.032435 0.097408
+ros2 run tf2_ros tf2_echo livox_frame camera_color_optical_frame -p 6
+#   xyz 0.100653 0.032435 -0.114187 / rpy -80.969 1.568 -88.849 deg
 ```
 
-**정확도는 ±10 cm / ±2 deg다.** 이미지에서 사람이나 물체를 잡고 LiDAR로 거리를 읽는 coarse fusion 용도다. 먼 점을 픽셀에 cm 단위로 꽂는 용도가 아니다.
+> ⚠️ **`livox_frame -> camera_color_optical_frame`을 직접 발행하지 않는다.** RealSense 드라이버가 이미 `camera_color_frame -> camera_color_optical_frame`을 발행하고 있어서, 저것을 또 쏘면 optical frame의 부모가 둘이 되고 TF 트리가 갈라진다.
 
-> ⚠️ **`livox_frame -> camera_color_optical_frame`을 직접 발행하지 않는다.** RealSense 드라이버가 이미 `camera_color_frame -> camera_color_optical_frame`을 발행하고 있어서, 저것을 또 쏘면 optical frame의 부모가 둘이 되고 TF 트리가 갈라진다. 캘리브 결과는 optical frame 기준으로 나오지만 드라이버 자체 TF와 합성해 **`camera_link` 기준으로 바꿔서** 올린다.
+#### 무엇을 왜 고쳤나
 
-발행 중인 값과 원본 캘리브 값, 유도 과정, 출처 bag은 Jetson의 `~/spot_extrinsic.yaml`에 함께 적어두었다. Jetson에 붙는 에이전트용 요약은 `~/AGENTS.md`.
+배포 TF를 **병진·회전 둘 다** 교체했다. 이제 dvlc 값을 직접 쓰지 않고, body 기준 실측 두 개를 합성해 유도한다.
 
-값을 다시 뽑는 절차는 §4.
+```
+병진  old  0.205696150  -0.137685857  -0.032145274
+      new  0.101120323   0.017510650  -0.114732533       (|Δ| = 198 mm)
+회전  old  qxyzw 0.005522886 -0.077601178  0.029733257 0.996525709
+      new  qxyzw 0.008989699 -0.077880401  0.003542737 0.996915883   (3.028°, 전부 yaw)
+```
+
+**dvlc 판정 — tilt만 쓸 만하다:**
+
+| 성분 | 판정 | 어떻게 알았나 |
+|---|---|---|
+| roll·pitch (tilt) | ✅ 양호, 0.68° | 지면평면 교차검증 |
+| yaw | ❌ **3.028° 오류** | LiDAR→이미지 투영 육안검사 |
+| 병진 | ❌ **198 mm 오류** | 줄자 + CAD |
+
+깊이 다양성이 부족하면 병진과 회전이 서로 상쇄되며 수렴하는 전형적 실패다. **재투영 잔차만 보면 이게 안 드러난다.**
+
+이전 문서에 적혀 있던 **±10 cm / ±2°**는 tilt에만 해당했다. yaw와 병진은 그 범위를 넘었다.
+
+고치기 전 LiDAR→이미지 투영 오차: 병진분이 1 m에서 90 px / 2 m 45 px / 5 m 18 px, 거기에 yaw 오류가 거리 무관 상수 32 px를 더했다.
+
+#### 어떻게 쟀나 (재현용)
+
+**지면평면 — roll·pitch·tz 3 DOF**
+
+평평한 바닥(반경 3 m 이상)에 세우고 12초 녹화. Spot이 주는 `body_T_gpe`(발바닥 접촉 기반 지면추정)의 법선·높이와 각 센서에서 피팅한 바닥 평면을 비교한다.
+
+- yaw·tx·ty는 **원리상 안 나온다** — 평면은 자기 위로 미끄러지는 것과 법선축 회전에 불변이다.
+- **카메라는 정면 5 m 이상 열린 바닥이 필요하다.** 벽을 보면 벽 밑동이 바닥으로 오분류돼 3~6°씩 틀린 답이 나온다 (2026-09-05에 실제로 겪었다).
+- 기립 흔들림은 무시 가능: 12초 p-p roll 0.011°, pitch 0.013°, z 0.0 mm.
+
+**피듀셜 — yaw**
+
+146 mm AprilTag 36h11을 **세워서** 전방 1.5~2.5 m, 지상 0.9 m 부근. Spot이 `body_T_tag`를, RealSense가 같은 태그를 본다.
+
+- **깊이를 쓰지 않는다.** 태그 중앙이 검은색이라 D435 IR 깊이가 편향된다. 카메라 광선 방향과 Spot이 준 태그 방향만 맞춰 yaw 1 DOF를 푼다.
+- 태그 중심은 코너 평균이 아니라 **대각선 교점**을 쓴다 (사영 불변).
+- 노이즈: 카메라 방위 std **0.016°** / Spot 방위 std **0.244°**. Spot이 지배적이니 배치마다 20~25회 폴링해 평균낸다.
+- 배치의 방위를 넓게 흩어야 yaw와 ty가 분리된다.
+- 바닥에 **누운** 태그는 못 쓴다. 가까이 가면 앙각이 FOV를 벗어나고, 멀어지면 납작해져 디코딩이 안 된다. 성립 구간이 없다.
+
+**투영 육안검사 — LiDAR yaw**
+
+두 가설(dvlc 회전 / 피듀셜 유래 회전)로 LiDAR 점구름을 컬러 이미지에 각각 투영해 비교한다. 회전 오차는 거리에 무관한 상수 화각 오차라 3° = 32 px로 항상 보인다. 박스·케이스의 수직 에지에서 어느 쪽이 물체 경계와 맞는지 보면 된다.
+
+- **병진을 먼저 고쳐야 유효하다.** 아니면 병진 오차에 묻혀 판별이 안 된다.
+- 스크립트 `scratchpad/proj_test.py`, 결과 이미지 `~/Desktop/spot-calib/proj_check/`
 
 ---
 
@@ -146,7 +244,14 @@ rsync -az --info=progress2 \
 
 [direct_visual_lidar_calibration](https://github.com/koide3/direct_visual_lidar_calibration) (koide3, MIT) 을 쓰기 위한 수집 절차다.
 
-> **한 번 돌려서 결과를 이미 배포했다 (§1.1).** 여기부터는 값을 다시 뽑아야 할 때만 필요하다 — 센서를 다시 마운트했거나, ±10 cm보다 정확한 값이 필요할 때. 그냥 쓰려는 것뿐이면 `/tf_static`에 이미 나오고 있으니 이 절은 건너뛴다.
+> **한 번 돌려서 결과를 이미 배포했다 (§1.1).** 여기부터는 값을 다시 뽑아야 할 때만 필요하다 — 센서를 다시 마운트했거나, 더 정확한 값이 필요할 때. 그냥 쓰려는 것뿐이면 `/tf_static`에 이미 나오고 있으니 이 절은 건너뛴다.
+
+> ⚠️ **이 절차의 병진 출력은 믿지 마라.** 2026-09-05 검증에서 dvlc 병진이 **198 mm** 틀린 것으로 드러났다(§1.1). 회전은 0.68° 안에서 정확했다. 깊이 다양성이 부족하면 병진과 회전이 서로 상쇄되며 수렴하는데, 재투영 오차만 보면 이게 안 보인다.
+>
+> **다시 돌린다면 반드시:**
+> 1. 병진은 CAD·줄자로 독립 교차검증한다 (두 센서 하우징 중심 사이 거리를 직접 잰다)
+> 2. 수집 자세의 **깊이 다양성**을 늘린다 — 근·중·원거리를 고루 섞는다
+> 3. 회전은 지면평면 교차검증으로 확인한다 (§1.1 "어떻게 쟀나")
 
 ### 왜 스로틀이 필요한가
 
