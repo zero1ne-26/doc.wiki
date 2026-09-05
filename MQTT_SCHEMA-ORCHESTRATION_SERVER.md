@@ -479,12 +479,15 @@
 > destination으로 사용한다. 매핑이 없으면 `rejected`로 응답한다.
 > 선택지에 SPOT 작업이 없으면 `{ok:true, status:"no_spot_job"}`으로 응답한다(에러 아님).
 >
-> 선택지에 반려로봇(REX) 작업(admin이 설정한 `task_options.companion_capability`)도 있으면
-> SPOT 작업과 별개로(다른 큐 그룹이라 병렬) 즉시 큐잉·발행한다. **반려로봇 잡은 SPOT 해석보다
-> 먼저 적재**되므로, SPOT 미배정·목적지 미매핑 등으로 SPOT이 `rejected`돼도 반려로봇 작업은
-> 그대로 실행된다. 둘 다 있으면 응답의 `command_id`는 SPOT 것을 우선하고, SPOT 작업이 없고
-> 반려로봇 작업만 있으면 반려로봇의 `command_id`를 대신 싣는다. 둘 다 없으면 `no_spot_job`을
-> 그대로 유지한다(호환).
+> 선택지에 반려로봇(REX) 작업(admin이 설정한 `task_options.companion_actions` — **복수 가능**,
+> 102 이전의 단일 `companion_capability`는 폴백으로 계속 동작)도 있으면 SPOT 작업과 별개로
+> (다른 큐 그룹이라 병렬) 즉시 큐잉·발행한다. 반려로봇 작업이 여러 개면 전부 한 번에 적재되며,
+> REX 채널 모델(MQTT_SCHEMA-COMPANION_ROBOT "채널 모델")에 따라 **채널이 다른 작업(예:
+> say+gesture+led)은 병렬로 발행**되고 같은 채널(특히 locomotion)끼리만 순차 실행된다.
+> **반려로봇 잡은 SPOT 해석보다 먼저 적재**되므로, SPOT 미배정·목적지 미매핑 등으로 SPOT이
+> `rejected`돼도 반려로봇 작업은 그대로 실행된다. 둘 다 있으면 응답의 `command_id`는 SPOT 것을
+> 우선하고, SPOT 작업이 없고 반려로봇 작업만 있으면 반려로봇 **첫 작업**의 `command_id`를 대신
+> 싣는다. 둘 다 없으면 `no_spot_job`을 그대로 유지한다(호환).
 >
 > 선택지에 LG 가전 전원(`task_options.lg_appliance_id` + `lg_power`)이 있으면 SPOT·반려로봇과
 > 독립적으로 HA `homeassistant.turn_on/turn_off`를 호출한 뒤, 해당 엔티티 state가 목표값이
@@ -542,9 +545,10 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > 동일하게 `rejected`. 선택지에 SPOT 작업이 없으면 `{ok:true, status:"no_spot_job"}`으로
 > 응답한다(에러 아님).
 >
-> 선택지에 반려로봇(REX) 작업(admin이 설정한 `event_options.companion_capability`)도 있으면
-> SPOT 작업과 별개로(다른 큐 그룹이라 병렬) 즉시 큐잉·발행한다. `command_id` 우선순위와
-> `no_spot_job` 처리는 "11. 태스크 선택지 선택 요청"과 동일하다.
+> 선택지에 반려로봇(REX) 작업(admin이 설정한 `event_options.companion_actions` — **복수 가능**,
+> 채널이 다른 작업은 병렬 발행)도 있으면 SPOT 작업과 별개로(다른 큐 그룹이라 병렬) 즉시
+> 큐잉·발행한다. `command_id` 우선순위와 `no_spot_job` 처리는 "11. 태스크 선택지 선택 요청"과
+> 동일하다.
 
 **서버 발행 토픽**
 

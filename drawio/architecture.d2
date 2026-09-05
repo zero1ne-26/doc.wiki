@@ -1,11 +1,15 @@
 # zer01ne 오케스트레이션 시스템 아키텍처 (2026-08-30 기준)
 #
-# 렌더링:  d2 --layout elk --sketch=false architecture.d2 architecture.svg
-#          d2 --layout elk architecture.d2 architecture.png
+# 렌더링:  d2 architecture.d2 architecture-d2.svg      (레이아웃 elk는 vars.d2-config로 고정)
+#          d2 architecture.d2 architecture-d2.png      (PNG는 최초 1회 Chromium 다운로드 필요)
+#          아이콘은 ./icons/*.svg 로컬 참조 (원격 URL은 d2 0.8.2가 gzip 응답을 그대로 번들해 깨짐)
+#          d2 --watch architecture.d2                   (브라우저 라이브 프리뷰)
+#
+# 계층(위→아래): Clients → Ingress → Application → Platform Services · External SaaS → Field Devices
+# 엣지 색:      파랑=HTTP/REST · 보라 실선=MQTT · 주황 점선=데이터(DB/S3/SQS) · 회색 점선=텔레메트리/CD
 #
 # 근거: devops/deploy/docker-compose.yml, devops/deploy/orchestration/nginx.conf,
-#       orchestration-server/internal/mqttx/topics.go, internal/config/config.go,
-#       doc.wiki/MQTT_SCHEMA-*.md
+#       orchestration-server/internal/mqttx/topics.go, internal/config/config.go, doc.wiki/MQTT_SCHEMA-*.md
 
 direction: down
 
@@ -13,36 +17,82 @@ vars: {
   d2-config: {
     layout-engine: elk
     theme-id: 0
+    pad: 40
   }
 }
 
-# ── 스타일 클래스 ─────────────────────────────────────────────────────────────
+# ══════════════════════════════════════════════════════════════════════════════
+# 스타일
+# ══════════════════════════════════════════════════════════════════════════════
 classes: {
-  zone: {
+  layer: {
     style: {
-      stroke-dash: 4
-      font-size: 20
+      fill: "#FAFBFD"
+      stroke: "#C5CCD8"
+      stroke-dash: 5
+      border-radius: 10
+      font-size: 22
+      font-color: "#3D4A5C"
       bold: true
     }
   }
-  svc: {
-    shape: rectangle
-    style.border-radius: 6
+  group: {
+    style: {
+      fill: "#FFFFFF"
+      stroke: "#AEB7C4"
+      border-radius: 8
+      font-size: 16
+      font-color: "#5A6675"
+    }
   }
-  oss: {
+  actor: {
+    shape: person
+    style: {
+      fill: "#E2E8F0"
+      stroke: "#4A5568"
+    }
+  }
+  ingress: {
     shape: rectangle
     style: {
+      fill: "#FFF5F5"
+      stroke: "#C53030"
       border-radius: 6
-      fill: "#F4F6F8"
-      stroke: "#8A94A6"
     }
   }
   core: {
     shape: rectangle
     style: {
-      border-radius: 8
-      fill: "#E8F1FF"
+      fill: "#EBF4FF"
       stroke: "#2B6CB0"
+      stroke-width: 3
+      border-radius: 8
+      font-size: 18
+      bold: true
+    }
+  }
+  module: {
+    shape: rectangle
+    style: {
+      fill: "#FFFFFF"
+      stroke: "#90CDF4"
+      border-radius: 4
+      font-size: 13
+    }
+  }
+  app: {
+    shape: rectangle
+    style: {
+      fill: "#EBF4FF"
+      stroke: "#2B6CB0"
+      border-radius: 6
+    }
+  }
+  broker: {
+    shape: hexagon
+    style: {
+      fill: "#F3E8FF"
+      stroke: "#6B46C1"
       stroke-width: 2
       bold: true
     }
@@ -50,23 +100,39 @@ classes: {
   store: {
     shape: cylinder
     style: {
-      fill: "#FFF7E6"
+      fill: "#FFFAF0"
       stroke: "#B7791F"
     }
   }
   queue: {
     shape: queue
     style: {
-      fill: "#FFF7E6"
+      fill: "#FFFAF0"
       stroke: "#B7791F"
+    }
+  }
+  oss: {
+    shape: rectangle
+    style: {
+      fill: "#F7FAFC"
+      stroke: "#718096"
+      border-radius: 6
+    }
+  }
+  obs: {
+    shape: rectangle
+    style: {
+      fill: "#F0FFF4"
+      stroke: "#2F855A"
+      border-radius: 6
     }
   }
   device: {
     shape: rectangle
     style: {
-      border-radius: 12
-      fill: "#EDFDF3"
-      stroke: "#2F855A"
+      fill: "#FFFFF0"
+      stroke: "#975A16"
+      border-radius: 14
     }
   }
   ext: {
@@ -76,311 +142,339 @@ classes: {
       stroke: "#B83280"
     }
   }
-  obs: {
+  job: {
     shape: rectangle
     style: {
+      fill: "#FFFFFF"
+      stroke: "#718096"
+      stroke-dash: 3
       border-radius: 6
-      fill: "#F3E8FF"
-      stroke: "#6B46C1"
     }
   }
-  person: {
-    shape: person
-  }
-  mqtt: {
-    style: {
-      stroke: "#805AD5"
-      font-color: "#805AD5"
-    }
-  }
+  # ── 엣지 ──
   http: {
     style: {
       stroke: "#2B6CB0"
       font-color: "#2B6CB0"
+      stroke-width: 2
+    }
+  }
+  mqtt: {
+    style: {
+      stroke: "#6B46C1"
+      font-color: "#6B46C1"
+      stroke-width: 2
     }
   }
   data: {
     style: {
       stroke: "#B7791F"
       font-color: "#B7791F"
-      stroke-dash: 3
+      stroke-dash: 4
+      stroke-width: 2
     }
   }
   tele: {
     style: {
-      stroke: "#6B46C1"
-      font-color: "#6B46C1"
+      stroke: "#718096"
+      font-color: "#718096"
       stroke-dash: 2
     }
   }
 }
 
-# ── 사용자 ────────────────────────────────────────────────────────────────────
-admin: 운영자 / 개발자 {
-  class: person
-}
-visitor: 방문객 {
-  class: person
-}
-
-# ── 외부 진입 (OCI VM) ────────────────────────────────────────────────────────
-oci: OCI VM (nginx-proxy) {
-  class: zone
-  proxy: "nginx-proxy\n8090 HTTP · 8443 HTTPS(mkcert)\n:8080/car1, /car2" {
-    class: oss
+# ══════════════════════════════════════════════════════════════════════════════
+# ① Clients
+# ══════════════════════════════════════════════════════════════════════════════
+clients: "① Clients" {
+  class: layer
+  admin: "운영자 / 개발자\n(백오피스 · APM · 로그)" {
+    class: actor
   }
-  gate: "backoffice 세션 auth_request\n(외부 로그인 게이트)" {
-    shape: hexagon
+  tablet: "방문객 태블릿\n(브라우저 → tablet-fe)" {
+    class: actor
   }
-  proxy -> gate
 }
 
-# ── mac-studio 배포 호스트 (Docker Compose, network: edge) ────────────────────
-host: mac-studio — self-hosted runner · Docker Compose (network: edge) {
-  class: zone
+# ══════════════════════════════════════════════════════════════════════════════
+# ② Ingress
+# ══════════════════════════════════════════════════════════════════════════════
+ingress: "② Ingress" {
+  class: layer
 
-  edge: "orchestration-nginx (nginx:1.27)\n:8090 → 80 (edge) · :80 → 8081 (tablet)" {
-    class: oss
+  oci: "OCI VM · 공개 진입점" {
+    class: group
+    proxy: "nginx-proxy\n8090 HTTP · 8443 HTTPS(mkcert)\n:8080/car1 · /car2" {
+      class: ingress
+      icon: ./icons/nginx.svg
+    }
+    gate: "로그인 게이트\nbackoffice 세션 auth_request" {
+      shape: diamond
+      style.fill: "#FFF5F5"
+      style.stroke: "#C53030"
+    }
+    proxy -> gate: "외부 요청 전부" {
+      class: http
+    }
   }
 
-  server: "orchestration-server (Go 1.25 / Gin)\nghcr.io/zero1ne-26/orchestration-server" {
+  edge: "orchestration-nginx (edge)\n:8090 → /admin /api /ws /s3 /jaeger /dozzle · /mqtt-ws→9001\n:80 → tablet-fe" {
+    class: ingress
+    icon: ./icons/nginx.svg
+  }
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ③ Application (mac-studio · Docker Compose · network: edge)
+# ══════════════════════════════════════════════════════════════════════════════
+app: "③ Application — mac-studio · Docker Compose (network: edge)" {
+  class: layer
+  icon: ./icons/docker.svg
+
+  backoffice: "orchestration-backoffice\nReact 19 + Vite SPA · /admin" {
+    class: app
+    icon: ./icons/react.svg
+  }
+
+  server: "orchestration-server\nGo 1.25 · Gin · ghcr.io/zero1ne-26" {
     class: core
-    grid-columns: 1
-    grid-gap: 6
-    rest: REST API /api/* · /health · /docs · /asyncapi
-    ws: WebSocket Hub /ws/mqtt
-    mqttx: "mqttx — 세션·태스크·이벤트·페르소나 핸들러\nSPOT · REX · Vision · Hub · LG · 미래차 연동"
-    llm: "llm — OpenAI / Claude / Gemini / Ollama\nprovider failover + Whisper STT"
-    dq: devicequeue — SQS FIFO(기본) / memory
-    ha: ha — Home Assistant 클라이언트 (LG ThinQ)
-    adminauth: adminauth — 로그인 세션 · OAuth(Naver/GitHub)
-    tel: telemetry — OTel OTLP gRPC · otelsql · otelgin
+    icon: ./icons/go.svg
+    grid-columns: 4
+    grid-gap: 8
+    rest: "REST API\n/api · /health · /docs" {
+      class: module
+    }
+    ws: "WebSocket Hub\n/ws/mqtt" {
+      class: module
+    }
+    mqttx: "mqttx\n세션·태스크·이벤트·페르소나" {
+      class: module
+    }
+    devq: "devicequeue\nSQS FIFO / memory" {
+      class: module
+    }
+    llm: "llm\nOpenAI·Claude·Gemini·Ollama\nfailover + Whisper STT" {
+      class: module
+    }
+    ha: "ha\nHome Assistant 클라이언트" {
+      class: module
+    }
+    auth: "adminauth\n세션 · OAuth · IP 차단" {
+      class: module
+    }
+    tel: "telemetry · logger\nOTel · otelsql · Discord" {
+      class: module
+    }
   }
 
-  backoffice: "orchestration-backoffice\nReact 19 + Vite SPA (/admin)" {
-    class: svc
+  tabletfe: "tablet-fe\n태블릿 프론트 (:3000)" {
+    class: app
   }
 
-  tablet_fe: "tablet-fe (:3000)\n태블릿 프론트" {
-    class: svc
+  cron: "expire-sessions 배치\nSESSION_TTL_HOURS" {
+    class: job
+  }
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ④ Platform Services
+# ══════════════════════════════════════════════════════════════════════════════
+platform: "④ Platform Services" {
+  class: layer
+
+  messaging: "Messaging" {
+    class: group
+    mosquitto: "Mosquitto 2.0\n1883 MQTT · 9001 WebSocket" {
+      class: broker
+    }
   }
 
-  mosquitto: "Mosquitto 2.0\n1883 MQTT · 9001 WS" {
-    class: oss
-  }
-
-  postgres: "PostgreSQL 15+\n(BE_DATABASE_URL, 호스트 측)" {
-    class: store
-  }
-
-  ministack: "ministack (:4566)\nS3 호환 · SQS FIFO" {
-    class: svc
-    s3: S3 — persona-images · voice-recordings {
+  data: "Data" {
+    class: group
+    postgres: "PostgreSQL 15+\nsqlc · pgx · goose" {
       class: store
+      icon: ./icons/postgresql.svg
     }
-    sqs: SQS — device-commands.fifo {
+    s3: "ministack S3\npersona-images · voice-recordings" {
+      class: store
+      icon: ./icons/s3.svg
+    }
+    sqs: "ministack SQS FIFO\ndevice-commands.fifo" {
       class: queue
+      icon: ./icons/sqs.svg
     }
   }
 
-  homeassistant: "Home Assistant 2026.1\n(:8123)" {
-    class: oss
+  integ: "Integrations" {
+    class: group
+    homeassistant: "Home Assistant 2026.1\n:8123 · LG ThinQ 통합" {
+      class: oss
+    }
+    cctv: "cctv-relay (go2rtc)\nRTSP 카메라 → WebRTC 8555 · 1984" {
+      class: oss
+    }
   }
 
-  cctv_relay: "cctv-relay (go2rtc)\n8555 · 1984" {
-    class: oss
-  }
-
-  observability: 관측 (APM · 로그) {
-    class: zone
-    jaeger: "Jaeger v2 (all-in-one)\n4317 OTLP gRPC · UI /jaeger" {
+  obs: "Observability" {
+    class: group
+    jaeger: "Jaeger v2\nOTLP 4317 · UI /jaeger" {
       class: obs
     }
-    prometheus: "Prometheus\n(SPM spanmetrics scrape)" {
+    prometheus: "Prometheus\nSPM spanmetrics" {
       class: obs
     }
-    dozzle: "Dozzle\n컨테이너 로그 뷰어 /dozzle" {
+    dozzle: "Dozzle · /dozzle\ndocker.sock → 전 컨테이너 로그 tail" {
       class: obs
     }
-    jaeger -> prometheus: spanmetrics 8889 {
+    jaeger -> prometheus: "scrape :8889" {
       class: tele
     }
   }
+}
 
-  cron: "expire-sessions 배치\n(SESSION_TTL_HOURS)" {
-    class: svc
-    style.stroke-dash: 3
+# ══════════════════════════════════════════════════════════════════════════════
+# ⑤ External SaaS
+# ══════════════════════════════════════════════════════════════════════════════
+external: "⑤ External SaaS" {
+  class: layer
+  llm: "LLM API\nOpenAI · Anthropic · Gemini" {
+    class: ext
   }
-
-  # ── edge nginx 라우팅 ──
-  edge -> server: "/api/ /health /docs /ws/ /mqtt/ /memos …" {
-    class: http
+  stt: "OpenAI Whisper\nSTT" {
+    class: ext
   }
-  edge -> backoffice: "/admin, / (SPA)" {
-    class: http
+  oauth: "Naver · GitHub\nOAuth" {
+    class: ext
   }
-  edge -> tablet_fe: ":80 → tablet-fe:3000" {
-    class: http
+  discord: "Discord\nWebhook" {
+    class: ext
   }
-  edge -> mosquitto: "/mqtt-ws → 9001 (MQTT over WS)" {
-    class: mqtt
+  thinq: "LG ThinQ\nCloud" {
+    class: ext
   }
-  edge -> ministack.s3: "/s3/" {
-    class: http
-  }
-  edge -> observability.jaeger: "/jaeger" {
-    class: http
-  }
-  edge -> observability.dozzle: "/dozzle" {
-    class: http
-  }
-
-  # ── 서버 내부 의존 ──
-  server <-> mosquitto: "sub orchestration/# · robot/+/* · cctv/person/*\npub orchestration/{session}/…" {
-    class: mqtt
-  }
-  server -> postgres: pgx · sqlc · goose {
-    class: data
-  }
-  server -> ministack.s3: 이미지 · 음성 업로드 {
-    class: data
-  }
-  server -> ministack.sqs: 디바이스 명령 직렬화 {
-    class: data
-  }
-  server -> homeassistant: "REST (HA_TOKEN)\nhomeassistant.turn_on/off" {
-    class: http
-  }
-  server -> observability.jaeger: OTLP gRPC 4317 {
-    class: tele
-  }
-  observability.dozzle -> server: docker.sock 로그 tail {
-    class: tele
-  }
-  cron -> postgres: 비활성 세션 종료 {
-    class: data
-  }
-  backoffice -> edge: "/api/admin/* (REST) · /ws/mqtt" {
-    class: http
-  }
-  tablet_fe -> mosquitto: "MQTT over WS (9001)" {
-    class: mqtt
-  }
-  tablet_fe -> cctv_relay: WebRTC / CCTV 스트림 {
-    class: http
-  }
-  homeassistant -> mosquitto: MQTT integration {
-    class: mqtt
+  ci: "GitHub Actions · GHCR\nCI → dispatch → devops CD" {
+    class: ext
+    icon: ./icons/github.svg
   }
 }
 
-# ── 현장 디바이스 (MQTT 클라이언트) ──────────────────────────────────────────
-site: 현장 디바이스 (전시장) {
-  class: zone
-  tablet: "태블릿 (Tablet)\nbrowser → tablet-fe" {
-    class: device
-  }
+# ══════════════════════════════════════════════════════════════════════════════
+# ⑥ Field Devices (전시장 · MQTT 클라이언트)
+# ══════════════════════════════════════════════════════════════════════════════
+field: "⑥ Field Devices — 전시장" {
+  class: layer
   vision: "Vision (카메라 트래킹)\ncctv/person/zone · emotion · profile" {
     class: device
   }
-  spot: "SPOT 로봇\nrobot/{id}/command · ack · state · plan · estop" {
+  spot: "SPOT 로봇\nrobot/{id}/command · ack · state · estop" {
     class: device
   }
-  rex: "반려로봇 REX (KAIST)\nrobot/REX/command · ack · state · fault · event\n(CloudEvents envelope)" {
+  rex: "반려로봇 REX (KAIST)\nrobot/REX/* · CloudEvents" {
     class: device
   }
   hub: "Hub\nphysicalai/hub/request · response" {
     class: device
   }
-  car: "미래차\norchestration/{session}/future-car/request\nai/mode (car | chat)" {
+  car: "미래차\nfuture-car/request · ai/mode" {
     class: device
   }
-  lg: "LG ThinQ 가전\n(HA 경유, ThinQ 클라우드)" {
-    class: device
-  }
-  cams: CCTV 카메라 {
+  lg: "LG ThinQ 가전\n(ThinQ 클라우드 경유)" {
     class: device
   }
 }
 
-# ── 외부 SaaS ────────────────────────────────────────────────────────────────
-external: 외부 서비스 {
-  class: zone
-  llm: "LLM API\nOpenAI · Anthropic · Gemini" {
-    class: ext
-  }
-  whisper: OpenAI Whisper STT {
-    class: ext
-  }
-  oauth: Naver · GitHub OAuth {
-    class: ext
-  }
-  discord: "Discord Webhook\n(Error 로그 알림)" {
-    class: ext
-  }
-  thinq: LG ThinQ Cloud {
-    class: ext
-  }
-  ghcr: "GitHub Actions · GHCR\n(CI → repository_dispatch → devops CD)" {
-    class: ext
-  }
-}
+# ══════════════════════════════════════════════════════════════════════════════
+# 연결
+# ══════════════════════════════════════════════════════════════════════════════
 
-# ── 진입 흐름 ─────────────────────────────────────────────────────────────────
-admin -> oci.proxy: "HTTPS 8443 / 8090" {
+# Clients → Ingress
+clients.admin -> ingress.oci.proxy: "HTTPS 8443 / 8090" {
   class: http
 }
-oci.proxy -> host.edge: "→ mac-studio:8090 (tailscale)" {
+clients.admin -> ingress.edge: "tailnet · LAN 직접\n(인증 없음)" {
+  class: http
+  style.stroke-dash: 4
+}
+clients.tablet -> ingress.edge: "HTTP :80" {
   class: http
 }
-admin -> host.edge: "tailnet/LAN 직접 (인증 없음)" {
-  class: http
-  style.stroke-dash: 3
-}
-visitor -> site.tablet
-site.tablet -> host.edge: "http :80" {
+ingress.oci.gate -> ingress.edge: "→ mac-studio:8090 (tailscale)" {
   class: http
 }
 
-# ── 디바이스 ↔ 브로커 ────────────────────────────────────────────────────────
-site.vision -> host.mosquitto: "pub cctv/person/*\nsub server/session/start · end" {
-  class: mqtt
-}
-site.spot <-> host.mosquitto: "robot/{id}/*" {
-  class: mqtt
-}
-site.rex <-> host.mosquitto: "robot/REX/*" {
-  class: mqtt
-}
-site.hub <-> host.mosquitto: "physicalai/hub/*" {
-  class: mqtt
-}
-site.car <-> host.mosquitto: "orchestration/{session}/future-car/* · ai/mode" {
-  class: mqtt
-}
-site.cams -> host.cctv_relay: RTSP {
+# Ingress → Application
+ingress.edge -> app.backoffice: "/admin · /" {
   class: http
 }
-site.lg <- external.thinq: 제어 {
-  style.stroke-dash: 3
+ingress.edge -> app.server: "/api · /ws/mqtt · /docs" {
+  class: http
 }
-host.homeassistant -> external.thinq: ThinQ integration {
+ingress.edge -> app.tabletfe: ":80 → :3000" {
   class: http
 }
 
-# ── 서버 → 외부 SaaS ─────────────────────────────────────────────────────────
-host.server -> external.llm: chat · suggestions · summarize · narration {
+# Application → Platform
+app.server <-> platform.messaging.mosquitto: "MQTT 1883\nsub orchestration/# robot/+/* cctv/person/*" {
+  class: mqtt
+}
+app.tabletfe -> platform.messaging.mosquitto: "MQTT over WS" {
+  class: mqtt
+}
+app.tabletfe -> platform.integ.cctv: "WebRTC 스트림" {
   class: http
 }
-host.server -> external.whisper: 음성 → 텍스트 {
+app.server -> platform.data.postgres: "DATABASE_URL" {
+  class: data
+}
+app.server -> platform.data.s3: "이미지 · 음성 업로드" {
+  class: data
+}
+app.server -> platform.data.sqs: "디바이스 명령 직렬화" {
+  class: data
+}
+app.cron -> platform.data.postgres: "비활성 세션 종료" {
+  class: data
+}
+app.server -> platform.integ.homeassistant: "REST · HA_TOKEN\nturn_on / turn_off" {
   class: http
 }
-host.server -> external.oauth: 백오피스 로그인 {
-  class: http
-}
-host.server -> external.discord: logger 비동기 알림 {
+app.server -> platform.obs.jaeger: "OTLP gRPC" {
   class: tele
 }
-external.ghcr -> host: "docker compose pull · up (self-hosted runner)" {
-  style.stroke-dash: 3
+
+# Application → External
+app.server -> external.llm: "chat · suggestions\nsummarize · narration" {
+  class: http
+}
+app.server -> external.stt: "음성 → 텍스트" {
+  class: http
+}
+app.server -> external.oauth: "백오피스 로그인" {
+  class: http
+}
+app.server -> external.discord: "Error 로그 알림" {
+  class: tele
+}
+platform.integ.homeassistant -> external.thinq: "ThinQ integration" {
+  class: http
+}
+
+# Platform → Field Devices
+platform.messaging.mosquitto <-> field.vision: "cctv/person/* ↑\nserver/session/* ↓" {
+  class: mqtt
+}
+platform.messaging.mosquitto <-> field.spot: "robot/{id}/*" {
+  class: mqtt
+}
+platform.messaging.mosquitto <-> field.rex: "robot/REX/*" {
+  class: mqtt
+}
+platform.messaging.mosquitto <-> field.hub: "physicalai/hub/*" {
+  class: mqtt
+}
+platform.messaging.mosquitto <-> field.car: "future-car/* · ai/mode" {
+  class: mqtt
+}
+external.thinq -> field.lg: "가전 제어" {
+  class: http
 }
