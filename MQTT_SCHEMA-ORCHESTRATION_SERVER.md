@@ -2077,7 +2077,7 @@ Content-Type: multipart/form-data
       → users.asset_id 저장 → 8번 …/me 재발행 (user_images 포함)
 19. (Vision) cctv/person/zone — zone이 바뀔 때만
 20. (Vision) cctv/item/state — 홈 테이블 물건 I1~I5 영역 안/밖, 초당 1회 (백오피스 "CCTV 관리" 매핑 시 dashboard packing_items[].picked 반영, 상태 변화 시 dashboard 재발행)
-    - **물건 집음 자동화 트리거(103)**: 매핑된 물건이 `in_zone→out_of_zone`으로 전환되는 순간, **미완료(pending/in_progress) packing 태스크의 장소에 현재 있는**(user_location_history 최신 행 기준, packing은 명시적 task/start 없이 진행되기도 함) 세션별로 그 태스크의 준비물 목록과 대조해 — 목록에 없으면 `wrong_item`, 있으면 `right_item` 트리거로 그 태스크에 붙은 자동화 규칙(`arrival_automations.trigger`)을 발화한다. 발화 정책(세션당 1회/매번+쿨다운)·조건·실행 로그는 도착 자동화와 동일하며, 액션 params 문자열의 `{item_name}`이 집은 물건 이름으로 치환된다. 매핑 안 된 슬롯·`unknown→out_of_zone` 전환은 판정하지 않는다.
+    - **물건 집음 자동화 트리거(103)**: 매핑된 물건이 `in_zone→out_of_zone`으로 전환되는 순간, **미완료(pending/in_progress) packing 태스크의 장소에 현재 있는**(user_location_history 최신 행 기준, packing은 명시적 task/start 없이 진행되기도 함) 세션별로 그 태스크의 준비물 목록과 대조해 — 목록에 없으면 `wrong_item`, 있으면 `right_item` 트리거로 그 태스크에 붙은 자동화 규칙(`arrival_automations.trigger`)을 발화한다. 발화 정책(세션당 1회/매번+쿨다운)·조건·실행 로그는 도착 자동화와 동일하며, 액션 params 문자열의 `{item_name}`이 집은 물건 이름으로 치환된다. 매핑 안 된 슬롯·`unknown→out_of_zone` 전환은 판정하지 않는다. say 액션에 예약 파라미터 `_llm_instruction`(어드민 지시문)이 있으면 발화 시점에 LLM이 집은 물건·준비물 진행 상황·페르소나를 반영한 문장을 생성해 `params.text`를 채운다(약 1~3초 소요, 프롬프트는 `app_settings.item_pick_say_prompt`) — 실패 시 정적 `text`로 폴백, 폴백도 없으면 스킵. `_llm_instruction`은 로봇으로 나가는 payload에서 항상 제거된다.
     수신: orchestration/{sessionId}/position  (retained)
           → { timestamp, x, y, location?: { id, name, cctv?, content? } }
           ※ zone_id → 세션 배정 장소(미방문 인스턴스 우선, home은 마지막 인스턴스 고정) 매핑
