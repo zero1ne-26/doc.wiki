@@ -337,6 +337,8 @@ sequenceDiagram
 
 > `prompt` 필드는 더 이상 클라이언트가 지정하지 않는다. 요약 프롬프트는 어드민 "앱 설정" 페이지의
 > `ai_summarize_prompt` 설정값으로 서버가 관리하며, 요청 수신 시 이 값을 사용해 LLM을 호출한다.
+> 2026-09-06부터 세션에 매핑된 **AI 동반자의 `prompt`(성격·말투 지시)를 system 프롬프트로 함께 태운다** —
+> `ai/request` 채팅과 같은 말투로 요약이 나온다. 페르소나가 없거나 prompt가 비어 있으면 system 없이 호출.
 
 **서버 발행 토픽**
 
@@ -872,7 +874,9 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > 진행 상황을 넣어 LLM 요약(2문장 이내)을 만들고 **요청 없이** 이 토픽으로 발행한다. 요청 응답과
 > 구분하도록 `source: "task_status"`, `task_id`, `status`(`started` \| `completed` \| `skipped`)가 추가되고
 > `context_id`는 `task_status:{task_id}:{status}`. 프롬프트·on/off는 앱 설정 `task_status_summary_prompt`
-> / `task_status_summary_enabled`(기본 1). LLM 실패 시 발행하지 않는다.
+> / `task_status_summary_enabled`(기본 1). LLM 실패 시 발행하지 않는다. 2026-09-06부터 AI 동반자의
+> `prompt`(성격·말투 지시)를 system 프롬프트로 태워 채팅과 같은 말투로 요약한다 (템플릿의
+> `{{persona_name}}`·`{{persona_summary}}`와 별개로 항상 적용).
 >
 > ```json
 > { "ok": true, "context_id": "task_status:019670ab-…:started", "summary": "중요한 미팅 전이라 서둘러 출근 준비를 시작했어요.",
