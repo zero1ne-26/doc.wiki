@@ -68,7 +68,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-08-30 |
+| 최종 수정일 | 2026-09-06 |
 
 ---
 
@@ -108,7 +108,7 @@
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
 | `orchestration/{sessionId}/task/report/response` | S→C | 1 | X | 태스크 리포트 조회 응답 (완료/건너뜀/진행중/대기 분류) |
 | `orchestration/{sessionId}/point` | S→C | 1 | O | 포인트 잔액 실시간 업데이트 (구매 완료 등) |
-| `orchestration/{sessionId}/store/owned` | S→C | 1 | O | 보유 상품 ID 목록 (로그인 시 + 구매 후 자동 발행) |
+| `orchestration/{sessionId}/store/owned` | S→C | 1 | O | 보유 상품 목록 — ID 배열 + 상품 상세(`products[]`, 2026-09-06 추가) (로그인 시 + 구매 후 자동 발행) |
 | `orchestration/persona/list` | S→C | 1 | O | **[Deprecated]** 페르소나 전체 목록 스냅샷 (서버 시작 시 발행) — `orchestration/ai-companion/list`로 대체 |
 | `orchestration/ai-companion/list` | S→C | 1 | O | AI 동반자 전체 목록 스냅샷 (서버 시작 시 발행) |
 | `orchestration/user-meta-prompt/list` | S→C | 1 | O | 사용자 메타 프롬프트(자기소개 예시 문구) 목록 (서버 시작 시 + 관리자 변경 시 발행) |
@@ -198,7 +198,7 @@
 | `orchestration/{sessionId}/point` | O | 초기 포인트 1,000pt 지급 |
 | `orchestration/{sessionId}/me` | O | 사용자 정보 (아바타 이미지 등) — 외모 분석 수신 시 성별·설명이 반영된 상태 |
 | `orchestration/{sessionId}/dashboard` | O | 장소·태스크 목록 (pending 상태로 초기화) — 선택된 이벤트의 설명이 태스크 선택 LLM 컨텍스트로 반영됨. 이벤트 팝업(`orchestration/{sessionId}/event`)은 로그인 시 장소에 매핑만 되고 실제 발행은 도착/타이밍 판단 시(event_timing) 이뤄진다 |
-| `orchestration/{sessionId}/store/owned` | O | 보유 상품 목록 (초기 빈 배열) |
+| `orchestration/{sessionId}/store/owned` | O | 보유 상품 목록 (`product_ids` + `products` — 초기 빈 배열) |
 | `orchestration/{sessionId}/future-car/request` | O | 미래차 플랜 (`type: "plan"`) — 활성 플랜이 있을 때만 |
 | `orchestration/{deviceInternalId}/create-persona/response` | X | **마지막** — 성공/실패 응답 (session_id 포함). 실패 응답은 위 대기 없이 즉시 발행 |
 
@@ -454,7 +454,7 @@ sequenceDiagram
 | 토픽 | Retained | 설명 |
 |------|----------|------|
 | `orchestration/{sessionId}/point` | O | 차감 후 남은 포인트 잔액 |
-| `orchestration/{sessionId}/store/owned` | O | 구매 후 갱신된 보유 상품 ID 목록 |
+| `orchestration/{sessionId}/store/owned` | O | 구매 후 갱신된 보유 상품 목록 (`product_ids` + `products` 상세) |
 
 ---
 
@@ -1492,6 +1492,9 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 **Topic:** `orchestration/{sessionId}/store/owned`
 > Retained. 로그인(페르소나 생성) 시 + 구매 완료 후 서버가 자동 발행.
 > 구독 즉시 현재 보유 상품 목록 수신.
+>
+> **2026-09-06 변경:** ID 배열(`product_ids`)만 내려주던 것에 상품 상세 `products[]`를 추가.
+> `product_ids`는 그대로 유지되므로 기존 클라이언트는 수정 없이 동작한다.
 
 **Payload**
 
@@ -1500,15 +1503,50 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
   "product_ids": [
     "019670ab-aaaa-7bbb-c001-dd1122334455",
     "019670ab-bbbb-7ccc-d002-ee2233445566"
+  ],
+  "products": [
+    {
+      "id": "019670ab-aaaa-7bbb-c001-dd1122334455",
+      "title": "안심 귀갓길 동행",
+      "description": "1일권",
+      "image_url": "https://example.com/product1.png",
+      "point_price": 5000,
+      "display_order": 1,
+      "is_active": true,
+      "purchased_at": "2026-09-06T10:15:30.123456Z",
+      "devices": [
+        {
+          "id": "019670ab-dddd-7eee-f003-ff4455667788",
+          "name": "안내 로봇 1호",
+          "image_url": "https://example.com/robot.png",
+          "icon_url": "https://example.com/robot-icon.png"
+        }
+      ]
+    }
   ]
 }
 ```
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
-| `product_ids` | string[] | 사용자가 구매한 상품 ID 목록 — UUID v7 (중복 제거). 구매 내역 없으면 빈 배열 |
+| `product_ids` | string[] | 사용자가 구매한 상품 ID 목록 — UUID v7 (중복 제거). 구매 내역 기준이라 **이후 삭제된 상품 ID도 포함**. 구매 내역 없으면 빈 배열 |
+| `products` | array | 보유 상품 상세. `store/list`의 `products[]`와 같은 형태에 `is_active`·`purchased_at`을 더한 것. 상품이 삭제되면 여기서는 빠지고 `product_ids`에만 남는다. 최초 구매 시각 오름차순 |
+| `products[].id` | string | 상품 ID (UUID v7) — `product_ids`의 값과 동일 |
+| `products[].title` | string | 상품 제목 |
+| `products[].description` | string | 상품 설명 |
+| `products[].image_url` | string | 이미지 URL |
+| `products[].point_price` | integer | 현재 포인트 금액 (구매 당시 금액이 아님) |
+| `products[].display_order` | integer | 표시 순서 |
+| `products[].is_active` | boolean | 상품 활성 여부 — 구매 후 비활성화된 상품은 `store/list`에는 없지만 여기엔 `false`로 남는다 |
+| `products[].purchased_at` | string | 최초 구매 시각 (ISO 8601, UTC). 같은 상품을 여러 번 샀어도 첫 구매 시각 하나 |
+| `products[].devices` | array | 매핑된 로봇/디바이스 목록 (`store/list`와 동일 구조, 없으면 빈 배열) |
+| `products[].devices[].id` | string | 디바이스 ID (UUID v7) |
+| `products[].devices[].name` | string | 디바이스명 |
+| `products[].devices[].image_url` | string | 메인 이미지 URL |
+| `products[].devices[].icon_url` | string | 아이콘 이미지 URL |
 
-> 태블릿에서 `store/list`의 `products[].id`와 비교하여 이미 보유한 상품 여부를 판단한다.
+> 보유 여부만 필요하면 `product_ids`를, 카드 렌더링 등 상세가 필요하면 `products`를 쓰면 된다.
+> `store/list`와 대조하지 않아도 되며, 비활성 상품(`is_active: false`)은 `store/list`에 없으므로 `products`로만 표시 가능하다.
 
 ---
 
@@ -2109,7 +2147,7 @@ Content-Type: multipart/form-data
             STEP2 이벤트 description_llm
           ※ scheduled_time: tasks.scheduled_time 기본. scheduled_time_mode='llm' +
             app_settings.llm_task_time_enabled=1이면 세션별 개인화 시각(user_task_schedules)
-10. 수신: orchestration/{sessionId}/store/owned   → 보유 상품 목록 (retained, 초기 빈 배열)
+10. 수신: orchestration/{sessionId}/store/owned   → 보유 상품 목록 product_ids + products 상세 (retained, 초기 빈 배열)
 11. 수신: orchestration/{sessionId}/future-car/request  (retained)
           → 미래차 플랜 { type:"plan", plan:{ persona, stops:[{id, kind, place, contexts[]}] } }
             — 활성 플랜 존재 시에만. stops[].id = 백오피스 경유지 UUID
