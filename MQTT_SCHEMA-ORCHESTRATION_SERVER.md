@@ -1225,7 +1225,8 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 
    LLM 입력: 페르소나, 사용자 관찰 정보, 이벤트(제목·종류·설명), 현재 장소·방문 순서·도착 후
    경과 분, 이 장소 태스크 목록과 각 상태, 지금까지 보류 횟수. 출력:
-   `{"publish": bool, "reason": "..."}` (`app_settings.event_timing_prompt`, 비우면 서버 기본
+   `{"publish": bool, "reason": "..."}` (`app_settings.event_timing_prompt` — 2026-09-06 마이그레이션 110이
+   기본 문안을 시드해 백오피스 앱 설정에서 바로 보이고 편집 가능. 비우면 서버 기본
    프롬프트 — 돌발은 태스크 몰입 중에, 일반은 태스크 하나를 끝낸 직후에 띄우도록 유도).
    - `publish=true` → 발행 + `event_published_at` 기록 (이후 재판단 없음)
    - `publish=false` → `event_deferral_count`+1, 다음 트리거에서 재판단
