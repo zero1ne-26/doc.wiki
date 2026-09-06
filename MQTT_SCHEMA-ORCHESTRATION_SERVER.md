@@ -182,18 +182,25 @@
 > **Breaking change (2026-08-10):** 기존 `voice_file_key`(음성 파일 키 업로드 방식)는
 > 완전히 제거되었다. 브라우저가 자체 STT로 만든 텍스트를 `intro_message`로 바로 보내야 한다.
 
-**서버 발행 토픽 (처리 완료 후 순서대로)**
+**서버 발행 토픽 (순서대로)**
+
+> **발행 순서 변경 (105)**: `server/session/start`를 **가장 먼저** 발행해 Vision의 외모 분석
+> (`cctv/person/profile`, 세션당 1회)이 서버의 LLM 준비 작업과 병렬로 돌게 하고, 아래
+> 로그인 발행(point/me/dashboard/store·owned/future-car/response)은 **프로필 수신 후**에 한다.
+> `app_settings.create_persona_profile_wait_seconds`(기본 15초, 0=대기 안 함)까지 기다려도
+> 프로필이 안 오면(Vision 미동작·미추적 등) 프로필 없이 그대로 발행한다 — Vision 장애가
+> 로그인 자체를 막지 않는다.
 
 | 토픽 | Retained | 설명 |
 |------|----------|------|
-| `orchestration/{deviceInternalId}/create-persona/response` | X | 성공/실패 응답 (session_id 포함) |
-| `server/session/start` | X | 성공 시에만 — Vision(카메라 트래킹) 서비스에 세션 시작 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 1. 구 `vision/session/*`에도 병행 발행 |
+| `server/session/start` | X | **가장 먼저** — Vision(카메라 트래킹) 서비스에 세션 시작 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 1. 구 `vision/session/*`에도 병행 발행 |
+| *(대기)* `cctv/person/profile` 수신 | – | Vision → 서버. 수신(또는 타임아웃) 후 아래를 발행 |
 | `orchestration/{sessionId}/point` | O | 초기 포인트 1,000pt 지급 |
-| `orchestration/{sessionId}/event` | X | 활성 이벤트가 있을 때만 — 장소별 태스크 선택 전에 LLM이 세션에 어울리는 이벤트 1개를 자동 선택해 팝업 발행 |
-| `orchestration/{sessionId}/me` | O | 사용자 정보 (아바타 이미지 등) |
-| `orchestration/{sessionId}/dashboard` | O | 장소·태스크 목록 (pending 상태로 초기화) — 선택된 이벤트의 설명이 태스크 선택 LLM 컨텍스트로 반영됨 |
+| `orchestration/{sessionId}/me` | O | 사용자 정보 (아바타 이미지 등) — 외모 분석 수신 시 성별·설명이 반영된 상태 |
+| `orchestration/{sessionId}/dashboard` | O | 장소·태스크 목록 (pending 상태로 초기화) — 선택된 이벤트의 설명이 태스크 선택 LLM 컨텍스트로 반영됨. 이벤트 팝업(`orchestration/{sessionId}/event`)은 로그인 시 장소에 매핑만 되고 실제 발행은 도착/타이밍 판단 시(event_timing) 이뤄진다 |
 | `orchestration/{sessionId}/store/owned` | O | 보유 상품 목록 (초기 빈 배열) |
 | `orchestration/{sessionId}/future-car/request` | O | 미래차 플랜 (`type: "plan"`) — 활성 플랜이 있을 때만 |
+| `orchestration/{deviceInternalId}/create-persona/response` | X | **마지막** — 성공/실패 응답 (session_id 포함). 실패 응답은 위 대기 없이 즉시 발행 |
 
 ---
 
