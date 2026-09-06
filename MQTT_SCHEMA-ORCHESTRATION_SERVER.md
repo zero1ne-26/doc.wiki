@@ -202,6 +202,61 @@
 | `orchestration/{sessionId}/future-car/request` | O | 미래차 플랜 (`type: "plan"`) — 활성 플랜이 있을 때만 |
 | `orchestration/{deviceInternalId}/create-persona/response` | X | **마지막** — 성공/실패 응답 (session_id 포함). 실패 응답은 위 대기 없이 즉시 발행 |
 
+#### 시퀀스 (105 기준)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant 태블릿 as 📱 태블릿
+    participant 서버 as 🖥 오케스트레이션 서버
+    participant DB as 🗄 DB
+    participant LLM as 🤖 LLM
+    participant Vision as 📷 Vision(CCTV)
+
+    태블릿->>서버: orchestration/{deviceId}/create-persona<br/>{persona_id, user_meta_answers, intro_message}
+    Note over 서버: 디바이스별 중복 요청 잠금
+
+    alt persona_id 없음 / 페르소나 조회 실패
+        서버-->>태블릿: create-persona/response {ok:false} (대기 없이 즉시)
+    else 정상
+        서버->>DB: 페르소나 조회, 세션 ID(UUID v7) 발급
+        서버->>Vision: server/session/start {session_id} — 가장 먼저 발행
+        Note over Vision: VLM 외모 분석 시작<br/>(아래 서버 준비 작업과 병렬)
+
+        par 사용자 생성
+            서버->>LLM: intro_message에서 이름 추출
+            서버->>DB: users 생성 + 초기 포인트 적립
+        and 장소 배정
+            서버->>LLM: 셔플 풀 장소 선택 (실패 시 무작위)
+            서버->>DB: user_locations 저장 (visit_order 1..N)
+        end
+
+        서버->>LLM: 이벤트 매핑(STEP2 일반·STEP3 돌발) + 장소별 태스크 선택
+        서버->>DB: user_tasks 시딩
+        par 태스크 후처리
+            서버->>LLM: 태스크 시간 산정
+        and 후처리 병렬 2
+            서버->>LLM: vehicle_ready 콘텐츠 생성
+        and 후처리 병렬 3
+            서버->>LLM: 태스크 설명(description) 생성
+        end
+        서버->>LLM: 장소별 short_summary 생성
+
+        Vision-->>서버: cctv/person/profile {session_id, description} (세션당 1회)
+        서버->>DB: 성별 추출·외모 설명 저장
+        Note over 서버,Vision: 서버는 프로필 수신까지 대기 —<br/>app_settings.create_persona_profile_wait_seconds(기본 15초)<br/>초과 시 프로필 없이 진행 (Vision 장애가 로그인을 막지 않음)
+
+        서버-->>태블릿: orchestration/{sessionId}/point (retained)
+        서버-->>태블릿: orchestration/{sessionId}/me (retained, 성별·외모 반영)
+        서버-->>태블릿: orchestration/{sessionId}/dashboard (retained)
+        서버-->>태블릿: orchestration/{sessionId}/store/owned (retained)
+        서버-->>태블릿: orchestration/{sessionId}/future-car/request (retained, 활성 플랜 있을 때)
+        서버-->>태블릿: create-persona/response {ok:true, session_id, persona}
+
+        Note over 서버: 외모 기반 사용자 사진(에셋) 선택은 비동기 —<br/>완료되면 /me가 user_images 포함으로 재발행됨
+    end
+```
+
 ---
 
 ### 2. 세션 종료 요청
