@@ -102,7 +102,7 @@
 | `orchestration/{sessionId}/signout/response` | S→C | 1 | X | 세션 종료 응답 |
 | `orchestration/{sessionId}/ai/response` | S→C | 1 | X | AI 채팅 응답 |
 | `orchestration/{sessionId}/ai/suggestions` | S→C | 1 | X | AI 답변 제안 2개 (ai/response 직후 자동 발행) |
-| `orchestration/{sessionId}/ai/summary` | S→C | 1 | X | FE 내부 요약 응답 (ai/summarize 요청에 대한 결과) + **태스크 상태 변경 시 서버 자발 발행**(`source: task_status`) |
+| `orchestration/{sessionId}/ai/summary` | S→C | 1 | X | FE 내부 요약 응답 (ai/summarize 요청에 대한 결과) + **여정 내레이션 서버 자발 발행**(`source: intro` \| `arrival` \| `task_status` \| `car_step`, 2026-09-06) |
 | `orchestration/{sessionId}/dashboard` | S→C | 1 | O | 장소·태스크 목록 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/me` | S→C | 1 | O | 사용자 정보 조회 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
@@ -869,15 +869,36 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 **Topic:** `orchestration/{sessionId}/ai/summary`
 > `ai/summarize` 요청에 대한 LLM 요약 결과. 요청과 동일한 `context_id`로 매핑한다.
 >
-> **서버 자발 발행 (태스크 상태 요약):** 태스크 시작(`task/start`)/완료(`task/complete`)/건너뜀(`task/skip`)
-> 직후, 서버가 그 태스크의 `description_prompt`(백오피스 태스크 상세 "LLM 참조 설명")와 상태·장소·
-> 진행 상황을 넣어 LLM 요약(2문장 이내)을 만들고 **요청 없이** 이 토픽으로 발행한다. 요청 응답과
-> 구분하도록 `source: "task_status"`, `task_id`, `status`(`started` \| `completed` \| `skipped`)가 추가되고
-> `context_id`는 `task_status:{task_id}:{status}`. 프롬프트·on/off는 앱 설정 `task_status_summary_prompt`
-> / `task_status_summary_enabled`(기본 1). LLM 실패 시 발행하지 않는다. 2026-09-06부터 AI 동반자의
-> `prompt`(성격·말투 지시)를 system 프롬프트로 태워 채팅과 같은 말투로 요약한다 (템플릿의
-> `{{persona_name}}`·`{{persona_summary}}`와 별개로 항상 적용).
+> **서버 자발 발행 — 여정 내레이션 (2026-09-06):** 태블릿 상단 AI Narrative 용. "지금 왜 이 행동을 하는지"를
+> 하루 앞뒤 흐름과 연결해 설명하는 2~3문장을 LLM이 만들어 **요청 없이** 이 토픽으로 발행한다.
+> 요청 응답과 구분하도록 `source`가 붙고, `context_id`는 `narrative:{key}`.
 >
+> | `source` | 발행 시점 | 추가 필드 | `context_id` |
+> |---|---|---|---|
+> | `intro` | 세션 생성(로그인 발행) 직후 — 오늘 하루 브리핑 | — | `narrative:intro` |
+> | `arrival` | 장소 도착(`cctv/person/zone`으로 장소가 바뀐 순간) | — | `narrative:arrival:{location_id}` |
+> | `task_status` | `task/start`·`task/complete`·`task/skip` 직후 | `task_id`, `status`(`started`\|`completed`\|`skipped`) | `narrative:task_status:{task_id}:{status}` |
+> | `car_step` | 미래차 `future-car/response`의 `route`(스텝 이동 시작)와 `state phase=arrived`(스텝 도착) | `step`(1~4) | `narrative:car_step:{step}:route` / `…:arrived` |
+>
+> **LLM에 넘기는 컨텍스트** — 현재 태스크만 보지 않는다: 사용자 프로필(메타 응답 문장·자녀 여부), AI 동반자
+> (이름·요약, `prompt`는 system), **오늘 여정 전체**(방문 순서대로 장소·상황 요약·장소별 태스크의 상태/타입/
+> 예정 시각/설명·준비물 챙김 수·예정 이벤트), 현재 위치와 체류 시간, `[지금 계기]`(트리거 설명 — 차량이면
+> 스텝 번호·출발지/도착지·앱 설정 `car_step_meanings`의 스텝 의미). 이후 장소의 대기 태스크가 곧 "이후 예정"이라
+> "오후 출장이 있으니 이동 전에 마트에서 준비물을 사 둔다"처럼 뒤 일정을 이유로 연결한다.
+> 프롬프트는 앱 설정 `journey_narrative_prompt` 하나, 트리거별 초점은 `{{focus}}`로 서버가 채운다.
+> on/off는 `journey_narrative_enabled`(기본 1). 켜져 있으면 구 `task_status_summary_*`(현재 태스크만 보는 요약)를
+> 대체하며, 끄면 구 방식으로 돌아간다. LLM 실패 시 발행하지 않는다. 같은 세션에 내레이션이 생성 중이면 뒤 트리거는 건너뛴다.
+> `state`는 retain 토픽이라 재접속 시 재전달되는데, 세션별로 같은 스텝·단계는 한 번만 처리하고 종료된 세션은 무시한다.
+>
+> **역할 구분:** AI Narrative(이 토픽) = "왜 지금 이 행동을 하는지, 하루의 앞뒤 상황을 연결". AI Chat(`ai/request`) =
+> "구체적으로 무엇을 챙기고 실행해야 하는지 지원". 내레이션은 준비물 현황·태스크 개수 같은 세부 실행을 다루지 않는다.
+>
+> ```json
+> { "ok": true, "context_id": "narrative:intro", "summary": "오늘 오후 2시에 판교 출장이 있네요. 이동 전에 출장 준비물을 챙기고 마트에서 간식까지 사 두면 차에서 여유롭게 브리핑을 들을 수 있어요.", "source": "intro" }
+> { "ok": true, "context_id": "narrative:car_step:2:route", "summary": "이제 마트에서 UAM 스테이션으로 출발할게요. 오후 출장 시간에 맞추려면 여기서 환승하는 게 가장 빨라요.", "source": "car_step", "step": 2 }
+> ```
+>
+> 구 태스크 상태 요약(`journey_narrative_enabled=0`일 때) 페이로드:
 > ```json
 > { "ok": true, "context_id": "task_status:019670ab-…:started", "summary": "중요한 미팅 전이라 서둘러 출근 준비를 시작했어요.",
 >   "source": "task_status", "task_id": "019670ab-…", "status": "started" }
@@ -2153,6 +2174,7 @@ Content-Type: multipart/form-data
           ※ scheduled_time: tasks.scheduled_time 기본. scheduled_time_mode='llm' +
             app_settings.llm_task_time_enabled=1이면 세션별 개인화 시각(user_task_schedules)
 10. 수신: orchestration/{sessionId}/store/owned   → 보유 상품 목록 product_ids + products 상세 (retained, 초기 빈 배열)
+    수신: orchestration/{sessionId}/ai/summary    → 여정 내레이션 intro (오늘 하루 브리핑, 비동기 — LLM 수 초)
 11. 수신: orchestration/{sessionId}/future-car/request  (retained)
           → 미래차 플랜 { type:"plan", plan:{ persona, stops:[{id, kind, place, contexts[]}] } }
             — 활성 플랜 존재 시에만. stops[].id = 백오피스 경유지 UUID
