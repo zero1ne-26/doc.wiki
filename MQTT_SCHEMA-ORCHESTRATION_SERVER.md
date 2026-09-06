@@ -491,7 +491,7 @@ sequenceDiagram
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| `action` | string | Y | `navigate_to`\|`run_scenario`\|`follow`\|`return_home`\|`stop` 중 하나 (SPOT 문서 3절 기준 고정 5종) |
+| `action` | string | Y | `navigate_to`\|`run_scenario`\|`follow`\|`return_home`\|`stop`\|`stand`\|`sit`\|`power_off` 중 하나 (SPOT 문서 3절 기준 고정 8종 — stand/sit/power_off는 2026-09-06 계약 확장) |
 | `params` | object | N | action별 파라미터 (예: `navigate_to`의 `destination`) |
 
 > 서버가 세션에 배정된 장소(`user_locations`)를 통해 대상 SPOT 디바이스(`devices.type='spot'`)를
