@@ -19,8 +19,8 @@
 | **항목** | **내용** |
 | --- | --- |
 | 작성 주체 | Vision 팀 |
-| 최종 수정일 | 2026-08-30 |
-| 수정 내용 | 토픽 변경 + zone / emotion 값이 바뀔 때만 발행 |
+| 최종 수정일 | 2026-09-07 |
+| 수정 내용 | 공원 미션(포켓몬 포획/플로깅) 관련 토픽 추가 |
 
 
 ### **토픽 목록**
@@ -33,6 +33,10 @@
 | RESPONSE | `cctv/person/emotion` | Vision → 서버 | 현재 추적 중인 사람의 표정 인식 결과 |
 | RESPONSE | `cctv/person/profile` | Vision → 서버 | 현재 추적 중인 사람의 외형 설명 (세션당 1회) |
 | RESPONSE | `cctv/item/state` | Vision → 서버 | CCTV 내 미리 설정된 영역내 물건의 위치 여부 상태 (초당 1회) |
+| REQUEST | `server/pokemon/start` | 서버 → Vision | 해당 포켓몬의 포획 판정을 시작하라는 알림 |
+| REQUEST | `server/trash/start` | 서버 → Vision | 쓰레기의 플로깅 판정을 시작하라는 알림 |
+| RESPONSE | `cctv/pokemon/complete` | Vision → 서버 | 해당 포켓몬 포획 완료 |
+| RESPONSE | `cctv/trash/complete` | Vision → 서버 | 플로깅(쓰레기 줍기) 완료 |
 
 ---
 
@@ -240,3 +244,100 @@ cctv로 home table 에 있는 물건을 식별하고, 영역 밖에 있는지 �
 - item 5 : 텀블러
 
 ---
+## **공원 미션 (포켓몬 포획 / 플로깅)**
+
+공원의 포켓몬 인형 3종과 쓰레기는 각각 미리 그려둔 구역(zone)을 갖습니다.
+`start` 를 보낸 물건만 판단하며, 미션을 완료하면 `complete` 를 발행합니다. 
+
+### **Topic:** `server/pokemon/start`
+
+해당 포켓몬의 포획 미션을 시작합니다. 
+
+#### **Payload**
+
+```json
+{
+  "session_id": "abc123",
+  "pokemon": "psyduck"
+}
+```
+
+| **필드** | **타입** | **필수** | **설명** |
+| --- | --- | --- | --- |
+| `session_id` | string | Y | 세션 id |
+| `pokemon` | string | Y | 포획할 포켓몬 (`psyduck`, `wobbuffet`, `exeggutor`) |
+
+| **값** | **의미** |
+| --- | --- |
+| `psyduck` | 고라파덕 |
+| `wobbuffet` | 마자용 |
+| `exeggutor` | 나시 |
+
+---
+
+### **Topic:** `server/trash/start`
+
+쓰레기의 플로깅 미션을 시작합니다.
+
+#### **Payload**
+
+```json
+{
+  "session_id": "abc123"
+}
+```
+
+| **필드** | **타입** | **필수** | **설명** |
+| --- | --- | --- | --- |
+| `session_id` | string | Y | 세션 id |
+
+---
+
+### **Topic:** `cctv/pokemon/complete`
+
+포켓몬을 포획하여 미션을 완료하면 발행됩니다.
+
+#### **Payload**
+
+```json
+{
+  "session_id": "abc123",
+  "pokemon": "psyduck"
+}
+```
+
+| **필드** | **타입** | **필수** | **설명** |
+| --- | --- | --- | --- |
+| `session_id` | string | Y | 세션 id |
+| `pokemon` | string | Y | 포획된 포켓몬 (`psyduck`, `wobbuffet`, `exeggutor`) |
+
+---
+
+### **Topic:** `cctv/trash/complete`
+
+쓰레기를 주워 플로깅을 완료하면 발행됩니다.
+
+#### **Payload**
+
+```json
+{
+  "session_id": "abc123"
+}
+```
+
+| **필드** | **타입** | **필수** | **설명** |
+| --- | --- | --- | --- |
+| `session_id` | string | Y | 세션 id |
+
+---
+
+### **참고**
+
+vision 팀에서 보고 있는 비전용 대시보드가 따로 있는데요. 그쪽에서는 아래 멘트를 사용하고 있습니다. 그냥 참고만 해주세요!
+
+| **대상** | **start** | **complete** |
+| --- | --- | --- |
+| `psyduck` | 주변에 노란색 오리 포켓몬인 고라파덕이 출몰했다! | 신난다-! 고라파덕을 붙잡았다! |
+| `wobbuffet` | 주변에 파란색 샌드백 포켓몬인 마자용이 출몰했다! | 신난다-! 마자용을 붙잡았다! |
+| `exeggutor` | 주변에 야자수 포켓몬인 나시가 출몰했다! | 신난다-! 나시를 붙잡았다! |
+| 쓰레기 | 주변에 쓰레기가 있습니다. 플로깅 활동을 하면서 체력을 길러봅시다! | 쓰레기를 주웠다! 건강도 챙기고 환경도 챙기고! |
