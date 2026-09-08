@@ -1130,22 +1130,27 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 랜덤 배정해 [`server/pokemon/start`](#vision-연동-토픽)로 Vision에 알린다.
 `trash_pickup`은 배정할 값이 없어 추가 필드가 없다 — 일반 태스크와 동일한 스키마.
 
-이 대시보드 `pokemon` 필드는 Vision과 주고받는 내부 코드(`psyduck` 등)를 그대로
-내려주지 않는다 — 백오피스 **CCTV 관리 → 포켓몬 포획 라벨 매핑**에서 코드별로 지정한
-표시 라벨(`app_settings` 키 `pokemon_label_{code}`, 기본값 고라파덕/마자용/나시)로
-변환해 내려준다(`internal/mqttx/task_pokemon.go ResolvePokemonLabel`). 라벨을 아직
-설정하지 않았으면 기본 한글명, 그마저 없으면 코드 원문 순으로 폴백한다.
+이 대시보드 `pokemon`/`pokemon_image_url` 필드는 Vision과 주고받는 내부 코드(`psyduck`
+등)를 그대로 내려주지 않는다 — 백오피스 **VISION 관리 → CCTV 관리 → 포켓몬 포획
+라벨/이미지 매핑**에서 코드별로 지정한 표시 라벨(`app_settings` 키
+`pokemon_label_{code}`, 기본값 고라파덕/마자용/나시)과 업로드 이미지(`app_settings` 키
+`pokemon_image_{code}`, S3/ministack URL)로 변환해 내려준다
+(`internal/mqttx/task_pokemon.go ResolvePokemonLabel`/`ResolvePokemonImageURL`). 라벨을
+아직 설정하지 않았으면 기본 한글명, 그마저 없으면 코드 원문 순으로 폴백하고, 이미지는
+업로드 전이면 `pokemon_image_url` 필드 자체가 생략된다.
 
 ```json
 {
   "id": "…", "type": "pokemon_catch", "title": "포켓몬 포획", "status": "in_progress",
-  "pokemon": "고라파덕"
+  "pokemon": "고라파덕",
+  "pokemon_image_url": "/s3/persona-images/pokemon-images/2026/09/....png"
 }
 ```
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `locations[].tasks[].pokemon` | string \| 생략 | `type='pokemon_catch'`이고 태스크가 시작되어 배정이 끝난 경우만 포함 (`pending`이면 아직 배정 전이라 생략). CCTV 관리에서 매핑한 **표시 라벨**이며 `psyduck` 같은 Vision 내부 코드가 아니다 |
+| `locations[].tasks[].pokemon_image_url` | string \| 생략 | 배정된 포켓몬의 이미지 URL. CCTV 관리에서 해당 코드에 이미지를 업로드하지 않았으면 필드 자체가 생략된다 |
 
 완료 처리는 Vision이 `cctv/pokemon/complete`/`cctv/trash/complete`를 발행하면 서버가 세션의
 진행중 태스크를 찾아 자동으로 완료 처리한다 — 태블릿/디바이스가 별도로 `task/complete`를
