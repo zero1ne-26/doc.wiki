@@ -373,6 +373,14 @@ sequenceDiagram
 | `orchestration/{sessionId}/task/start/response` | X | `{ "ok": true, "task_id": "...", "status": "in_progress" }` |
 | `orchestration/{sessionId}/dashboard` | O | 태스크 상태 반영된 장소·태스크 목록 갱신 |
 
+> **`pokemon_catch`/`trash_pickup`는 클라이언트가 이 토픽을 보낼 필요가 없다.** 사용자가
+> 그 태스크의 장소에 **도착**하면(`cctv/person/zone` → 장소 매핑 성공) 서버가
+> `StartUserTaskAndNotify`를 자동으로 호출해 `pending → in_progress`로 전환하고
+> `server/pokemon/start`/`server/trash/start`까지 함께 발행한다([Vision 연동 토픽](#vision-연동-토픽) 참고).
+> 디바이스가 그래도 `task/start`를 보내면 이미 in_progress라 0행 갱신으로 무시되고
+> 부수효과(포켓몬 재배정 등)는 중복 실행되지 않는다. 다른 타입은 기존과 동일하게
+> 클라이언트의 명시적 `task/start`가 필요하다.
+
 ---
 
 ### 6. 태스크 완료 요청
@@ -1125,9 +1133,10 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 
 **`pokemon_catch`(포켓몬 포획) / `trash_pickup`(쓰레기 처리) 추가 전용 필드**
 
-관리자는 타입만 지정하고 값을 직접 입력하지 않는다 — 태스크가 **시작**(`task/start`)되는
-순간 서버가 `pokemon_catch`면 포켓몬 3종(`psyduck`\|`wobbuffet`\|`exeggutor`) 중 하나를
-랜덤 배정해 [`server/pokemon/start`](#vision-연동-토픽)로 Vision에 알린다.
+관리자는 타입만 지정하고 값을 직접 입력하지 않는다 — 태스크가 **시작**(장소 도착 시
+서버가 자동으로, [5. 태스크 시작 요청](#5-태스크-시작-요청) 참고)되는 순간 서버가
+`pokemon_catch`면 포켓몬 3종(`psyduck`\|`wobbuffet`\|`exeggutor`) 중 하나를 랜덤 배정해
+[`server/pokemon/start`](#vision-연동-토픽)로 Vision에 알린다.
 `trash_pickup`은 배정할 값이 없어 추가 필드가 없다 — 일반 태스크와 동일한 스키마.
 
 이 대시보드 `pokemon`/`pokemon_image_url` 필드는 Vision과 주고받는 내부 코드(`psyduck`
@@ -2516,10 +2525,12 @@ pending / in_progress → skip
 
 > **타입별 응답 차이**: `cctv/pokemon/complete`는 `pokemon` 필드를 포함하지만
 > `cctv/trash/complete`는 `session_id`만 온다 — `pokemon_catch`/`trash_pickup` 모두 관리자가
-> 값을 직접 입력하지 않는 타입이다. 태스크가 **시작**(`task/start`)되는 시점에 서버가
-> `pokemon_catch`면 3종 중 하나를 랜덤 배정해 `server/pokemon/start`로, `trash_pickup`이면
-> `server/trash/start`만 발행한다. 완료 처리는 각 complete 토픽 수신 시 태스크 완료 공용
-> 로직(`ProcessTaskCompletion`)을 그대로 재사용하며 별도 완료 로직은 없다.
+> 값을 직접 입력하지 않는 타입이다. 태스크가 **시작**되는 시점(클라이언트의 `task/start`가
+> 아니라, 사용자가 그 태스크의 장소에 **도착**하면 서버가 자동으로 시작 처리한다 —
+> [5. 태스크 시작 요청](#5-태스크-시작-요청) 참고)에 서버가 `pokemon_catch`면 3종 중
+> 하나를 랜덤 배정해 `server/pokemon/start`로, `trash_pickup`이면 `server/trash/start`만
+> 발행한다. 완료 처리는 각 complete 토픽 수신 시 태스크 완료 공용 로직
+> (`ProcessTaskCompletion`)을 그대로 재사용하며 별도 완료 로직은 없다.
 
 ### 서버 → 클라이언트 (zone_id 매핑 재발행)
 
