@@ -1067,7 +1067,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `locations[].tasks[].id` | string | 태스크 ID (UUID v7) |
 | `locations[].tasks[].location_id` | string | 장소 ID (UUID v7) |
 | `locations[].tasks[].title` | string | 태스크 제목 |
-| `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) \| `vehicle_ready`(출고 준비) \| `quote_briefing`(견적 브리핑) \| `business_trip_briefing`(출장 업무 브리핑) \| `packing`(준비물 챙기기) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음. vehicle_ready/quote_briefing/business_trip_briefing은 LLM 브리핑 계열로 스키마가 일반화되어 있고, `packing`은 `packing_items[]`가 추가된다 |
+| `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) \| `vehicle_ready`(출고 준비) \| `quote_briefing`(견적 브리핑) \| `business_trip_briefing`(출장 업무 브리핑) \| `packing`(준비물 챙기기) \| `pokemon_catch`(포켓몬 포획) \| `trash_pickup`(쓰레기 처리) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음. vehicle_ready/quote_briefing/business_trip_briefing은 LLM 브리핑 계열로 스키마가 일반화되어 있고, `packing`은 `packing_items[]`, `pokemon_catch`는 `pokemon`이 추가된다. `trash_pickup`은 추가 필드 없이 일반 태스크와 스키마가 동일하다 |
 | `locations[].tasks[].description` | string | 태스크 설명. **`tasks.description_prompt`가 있는 태스크는 관리자가 적은 `tasks.description`이 아니라 그 프롬프트와 사용자 정보를 보고 LLM이 세션별로 생성한 문장**(`user_task_descriptions`에 캐시, 세션당 1회 — 캐시 없는 태스크를 모아 한 번에 요청). `description_prompt`가 비었거나 `app_settings.task_description_enabled=0`이면 `tasks.description` 그대로. vehicle_ready 계열은 별도 LLM 브리핑 캐시가 우선 |
 | `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열). **`scheduled_time_mode='llm'`이고 `llm_task_time_enabled=1`이면 이 값은 관리자가 입력한 값이 아니라 로그인 시 LLM이 사용자별로 새로 계산한 개인화 시각(`user_task_schedules`에 저장)이다.** `tasks.scheduled_time`(백오피스에 남아있는 값)은 LLM 계산이 꺼져 있거나 실패했을 때만 쓰이는 공용 폴백이다. `scheduled_time_mode='manual'`이면 항상 `tasks.scheduled_time` 그대로 내려간다 |
 | `locations[].tasks[].attach_url` | string | 자료 링크 URL (없으면 빈 문자열) |
@@ -1122,6 +1122,29 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `locations[].tasks[].packing_items[].cctv_slot` | integer \| 생략 | CCTV 물건 슬롯(I1~I5) — 백오피스 "CCTV 관리"에서 이름이 매핑된 경우만 |
 | `locations[].tasks[].packing_items[].cctv_state` | string \| 생략 | `in_zone`(테이블 위) \| `out_of_zone`(가져감) \| `unknown` — 매핑되고 `cctv/item/state` 수신 후. 상태가 바뀌면 이 토픽이 재발행된다 |
 | `locations[].tasks[].packing_items[].picked` | boolean \| 생략 | 챙김 여부 (`out_of_zone`=true) — `cctv_state` 있을 때만 |
+
+**`pokemon_catch`(포켓몬 포획) / `trash_pickup`(쓰레기 처리) 추가 전용 필드**
+
+관리자는 타입만 지정하고 값을 직접 입력하지 않는다 — 태스크가 **시작**(`task/start`)되는
+순간 서버가 `pokemon_catch`면 포켓몬 3종(`psyduck`\|`wobbuffet`\|`exeggutor`) 중 하나를
+랜덤 배정해 [`server/pokemon/start`](#vision-연동-토픽)로 Vision에 알리고, 이 대시보드
+`pokemon` 필드에도 그대로 실어 사용자(태블릿)에게 어떤 포켓몬을 잡아야 하는지 내려준다.
+`trash_pickup`은 배정할 값이 없어 추가 필드가 없다 — 일반 태스크와 동일한 스키마.
+
+```json
+{
+  "id": "…", "type": "pokemon_catch", "title": "포켓몬 포획", "status": "in_progress",
+  "pokemon": "psyduck"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `locations[].tasks[].pokemon` | string \| 생략 | `type='pokemon_catch'`이고 태스크가 시작되어 배정이 끝난 경우만 포함 (`pending`이면 아직 배정 전이라 생략). 값은 `psyduck`\|`wobbuffet`\|`exeggutor` |
+
+완료 처리는 Vision이 `cctv/pokemon/complete`/`cctv/trash/complete`를 발행하면 서버가 세션의
+진행중 태스크를 찾아 자동으로 완료 처리한다 — 태블릿/디바이스가 별도로 `task/complete`를
+보낼 필요가 없다([Vision 연동 토픽](#vision-연동-토픽) 참고).
 
 **`quote_briefing`(견적 브리핑) 추가 전용 필드**
 
