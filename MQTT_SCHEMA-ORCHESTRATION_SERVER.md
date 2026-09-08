@@ -2357,6 +2357,8 @@ pending / in_progress → skip
 |-------|------|-----|----------|------|
 | `server/session/start` | S→Vision | 1 | X | 페르소나 생성(로그인) 성공 시, `create-persona/response` 발행과 함께 자동 발행 |
 | `server/session/end` | S→Vision | 1 | X | 세션 종료(`signout`) 처리 시, `signout/response` 발행과 함께 자동 발행 |
+| `server/pokemon/start` | S→Vision | 1 | X | `pokemon_catch` 태스크 시작(`task/start`) 시, 포켓몬 3종 중 서버가 랜덤 배정한 값과 함께 발행 |
+| `server/trash/start` | S→Vision | 1 | X | `trash_pickup` 태스크 시작(`task/start`) 시 발행 |
 
 **Payload**
 
@@ -2372,6 +2374,32 @@ pending / in_progress → skip
 
 > `server/session/start`, `server/session/end` 모두 동일한 payload 형태(`session_id`만 포함)를 사용한다.
 
+**Payload** (`server/pokemon/start`)
+
+```json
+{
+  "session_id": "abc123",
+  "pokemon": "psyduck"
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `session_id` | string | Y | 세션 ID |
+| `pokemon` | string | Y | 태스크 시작 시 서버가 랜덤 배정한 포켓몬 (`psyduck`\|`wobbuffet`\|`exeggutor`) |
+
+**Payload** (`server/trash/start`)
+
+```json
+{
+  "session_id": "abc123"
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `session_id` | string | Y | 세션 ID |
+
 ### Vision → 서버
 
 | Topic | 방향 | QoS | 설명 |
@@ -2379,6 +2407,8 @@ pending / in_progress → skip
 | `cctv/person/zone` | Vision→S | 1 | 방문객(세션 주체)의 zone (바뀔 때만, `none`=매핑 없음). 구 `vision/position/person`도 병행 구독 |
 | `vision/position/spot` | Vision→S | 0 | SPOT 로봇의 실시간 좌표 (payload는 `cctv/person/zone`과 동일) |
 | `cctv/person/emotion` | Vision→S | 0 | 방문객(세션 주체)의 표정 인식 결과 — 약 0.5초 간격 |
+| `cctv/pokemon/complete` | Vision→S | 1 | 포켓몬 포획 완료 — 수신 시 해당 세션의 진행중 `pokemon_catch` 태스크를 자동 완료 처리 |
+| `cctv/trash/complete` | Vision→S | 1 | 쓰레기 플로깅 완료 — 수신 시 해당 세션의 진행중 `trash_pickup` 태스크를 자동 완료 처리 |
 
 **Payload** (Vision 발행)
 
@@ -2424,6 +2454,39 @@ pending / in_progress → skip
 한 행씩 그대로 저장한다(위치 이력과 달리 변경 여부를 판단하지 않음 — 백오피스 사용자
 상세 화면의 감정 추세 차트·최근 감정 표시용). `session_id`가 비어 있거나 `emotion`이
 4종 값이 아니면 저장하지 않고 무시한다.
+
+**Payload** (`cctv/pokemon/complete`, Vision 발행)
+
+```json
+{
+  "session_id": "abc123",
+  "pokemon": "psyduck"
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `session_id` | string | Y | 세션 ID |
+| `pokemon` | string | Y | 포획 완료된 포켓몬 (`psyduck`\|`wobbuffet`\|`exeggutor`) — 서버는 이 값으로 검증하지 않고, 세션의 진행중 `pokemon_catch` 태스크를 그대로 완료 처리한다 |
+
+**Payload** (`cctv/trash/complete`, Vision 발행)
+
+```json
+{
+  "session_id": "abc123"
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `session_id` | string | Y | 세션 ID |
+
+> **타입별 응답 차이**: `cctv/pokemon/complete`는 `pokemon` 필드를 포함하지만
+> `cctv/trash/complete`는 `session_id`만 온다 — `pokemon_catch`/`trash_pickup` 모두 관리자가
+> 값을 직접 입력하지 않는 타입이다. 태스크가 **시작**(`task/start`)되는 시점에 서버가
+> `pokemon_catch`면 3종 중 하나를 랜덤 배정해 `server/pokemon/start`로, `trash_pickup`이면
+> `server/trash/start`만 발행한다. 완료 처리는 각 complete 토픽 수신 시 태스크 완료 공용
+> 로직(`ProcessTaskCompletion`)을 그대로 재사용하며 별도 완료 로직은 없다.
 
 ### 서버 → 클라이언트 (zone_id 매핑 재발행)
 
