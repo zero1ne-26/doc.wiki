@@ -8,6 +8,10 @@
 > **미구현:** §4.4 `automation/fired` 토픽(FE 수요 미확인), §6-5 세션 종료 시 대기 액션 취소,
 > `leave`/`dwell` 트리거, §6-1 수동>자동 우선순위. 로봇팔·반려로봇은 스키마 확정 전까지 `params.topic` + payload JSON 자유 입력.
 > **2026-08-22 추가:** §4.3 디바이스 명령 큐(SQS FIFO, 완료 대기·타임아웃·액션 체인) 구현.
+> **2026-09-12 추가:** `leave`(장소 이탈) 트리거 구현 (마이그레이션 114, §4 참고). Vision이 세션 위치를
+> 다른 장소로 바꿔 기록하는 순간 **직전 장소**의 규칙을 `trigger='leave'`로 평가한다. 규칙 모델·조건·
+> 발화 정책·액션·실행 로그는 도착과 동일하며 모든 owner(태스크/이벤트/장소)에 붙일 수 있다. 후처리 연출이므로
+> 액션을 `user_task_commands`로 추적하지 않는다(태스크 자동 완료 무관). `dwell`은 여전히 미구현.
 >
 > 사용자가 특정 장소에 도착한 것을 Vision 위치 정보로 감지했을 때, **그 사용자에게 그 장소에
 > 배정된 태스크/이벤트**와 **보유 아이템**에 따라 SPOT · 로봇팔 · 반려로봇 · Hub 등에
@@ -79,7 +83,7 @@
 | `owner_id` | TEXT | `tasks.id` / `events.id` / `locations.id` |
 | `task_status_filter` | TEXT | `owner_type='task'`일 때: `pending`(기본, 아직 안 한 태스크만) · `any` |
 | `name` | TEXT | 어드민 표시용 이름 (예: "집 도착 — 반려로봇 인사 + SPOT 추종") |
-| `trigger` | TEXT | `arrive` (1차 구현) · `leave` · `dwell` (향후) |
+| `trigger` | TEXT | `arrive`(도착, 기본) · `leave`(이탈, 114 — 다른 장소로 이동 기록 시 직전 장소 기준) · `wrong_item`/`right_item`(물건 집음, 103, 태스크 전용) · `dwell` (향후) |
 | `dwell_seconds` | INTEGER | `trigger='dwell'`일 때 체류 기준 초 |
 | `condition_json` | TEXT(JSON) | `{"has_children": true\|false\|null, "first_visit_only": bool, "persona_ids": [], "required_product_ids": [], "required_products_mode": "all"\|"any"}` — null/빈 값은 "무관" |
 | `fire_policy` | TEXT | `once_per_session` (기본) · `every_arrival` |
@@ -141,8 +145,11 @@ erDiagram
 vision/position/person 수신
   └─ PublishSessionPosition()
        └─ resolveSessionLocationForZone()           (기존)
-            └─ recordLocationChange() == true       (기존: 장소가 바뀐 순간만 true)
+            └─ recordLocationChange() == (prevLoc, true)   (기존: 장소가 바뀐 순간만 true; 직전 장소도 반환)
                  ├─ maybePublishArrivalEvent()      (기존: 돌발 이벤트)
+                 ├─ onLeave(session, prevLoc, ts)   ← 114: 직전 장소의 trigger='leave' 규칙을 아래와 같은
+                 │                                     흐름으로 평가 (LocationID=prevLoc, 도착보다 먼저 적재,
+                 │                                     태스크 자동 시작·이벤트 타이밍 등 부수 효과 없음)
                  └─ runArrivalAutomations(session, loc, ts)   ← 신규
                       1. 이 세션·장소의 매핑을 수집
                            tasks  : user_tasks ⋈ tasks WHERE tasks.location_id = loc (status 필터 적용)
@@ -340,7 +347,8 @@ consumer      → Receive → delay_ms 대기 → MQTT 발행 → 완료 신호 
 ## 8. 미결 사항
 
 - [ ] 로봇팔 · 반려로봇 MQTT 스키마 (각 팀 작성 대기) — 확정 전까지 JSON 자유 입력
-- [ ] `leave` / `dwell` 트리거 실제 수요 확인 — Vision이 "프레임에서 사라지면 발행 안 함" 특성이라 `leave`는 타임아웃 기반이 되어야 함
+- [x] `leave` 트리거 — 2026-09-12 구현(114). 타임아웃 기반이 아니라 **다른 장소 도착 = 직전 장소 이탈**로 판정한다. 따라서 마지막 장소(보통 home)는 세션 종료로는 이탈이 발화하지 않음 — 세션 종료 시 발화가 필요하면 §6-5(종료 시 대기 액션 취소)와 함께 결정
+- [ ] `dwell` 트리거 실제 수요 확인
 - [ ] `orchestration/{sessionId}/automation/fired`를 태블릿이 실제로 쓸지 (FE 팀 확인)
 - [ ] 장소 인스턴스 단위 규칙 vs zone 단위 규칙 (§6-4)
 - [ ] 태스크 **선택지(option)별** 도착 자동화가 필요한지 — 현재는 태스크 단위. "이 선택지를 이미 고른 세션이 도착하면"은 `task_option_selections` 조건으로 확장 가능

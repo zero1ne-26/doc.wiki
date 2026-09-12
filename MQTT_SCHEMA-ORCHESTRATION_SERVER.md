@@ -2252,6 +2252,7 @@ Content-Type: multipart/form-data
           ※ zone_id → 세션 배정 장소(미방문 인스턴스 우선, home은 마지막 인스턴스 고정) 매핑
     (서버) 장소가 바뀐 순간 = "도착": user_location_history 기록 →
           ┌ 22번 이벤트 발행 시점 판단 (trigger=arrival)
+          ├ 직전 장소 이탈 자동화 규칙 평가 (trigger=leave, 아래 24번) — 114
           └ 도착 자동화 규칙 평가 (아래 24번)
 20. (Vision) vision/position/spot — Vision 스키마 2026-08-30에서 삭제, 서버 구독만 유지
     수신: orchestration/{sessionId}/spot/position  (retained) → { timestamp, x, y, location?: {id, name} }
@@ -2270,10 +2271,15 @@ Content-Type: multipart/form-data
           완료 신호: robot/{robotId}/ack 종결 status · physicalai/hub/response
     수신: orchestration/{sessionId}/spot/ack · …/spot/plan (릴레이)
           orchestration/spot/{robotId}/state · waypoints · scenarios · estop (로봇 전역, retained)
-24. 도착 자동화 (19번 도착 시)
+24. 도착/이탈 자동화 (19번 도착 시)
           세션에 그 장소에서 배정된 태스크(user_tasks)·이벤트(user_locations.event_id)·장소 자체에
           붙은 규칙(arrival_automations)을 모아 보유 아이템·태스크 상태·발화 정책으로 거른 뒤
           액션 체인을 23번 큐에 적재. 결과는 automation_runs(백오피스 실행 로그)
+          - trigger=arrive: 도착한 장소의 규칙. 태스크 규칙의 액션은 user_task_commands로 추적해
+            전부 종결되면 태스크 자동 completed
+          - trigger=leave(114): 장소가 바뀔 때 **직전 장소**의 규칙(후처리 연출). 도착 규칙보다 먼저
+            큐에 적재되고, 태스크 추적 없음. Vision은 프레임에서 사라져도 발행하지 않으므로
+            "다른 장소 도착"만이 이탈 신호 — 마지막 장소는 세션 종료로 이탈이 발화하지 않음
 
 ── 세션 종료 ───────────────────────────────────────────────────────────────
 25. 발행: orchestration/{sessionId}/task/report/request (빈 payload)
