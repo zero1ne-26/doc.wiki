@@ -2214,7 +2214,9 @@ Content-Type: multipart/form-data
           → 초기 포인트 지급 (app_settings: initial_point_balance, 기본 1,000pt)
 7.  (내부) 장소 배정 + 이벤트 매핑 — 발행 없음
           → 활성 장소를 랜덤 순서(visit_order 1..4)로 user_locations에 배정
-            (STEP1·4 = 집, STEP2·3 = 차량/공원/마트 중 두 곳, app_settings: location_selection_prompt)
+            (STEP1·4 = 집, STEP2·3 = 차량/공원/마트 중 두 곳, app_settings: location_selection_prompt —
+             {{pool_list}}의 장소마다 활성 태스크 목록(제목 — tasks.selection_description "장소 선택용 설명",
+             공통 + 이 페르소나)이 함께 실려 LLM이 태스크 내용을 보고 장소를 고른다, 116)
           → STEP2(visit_order=2)에 일반(normal) 1건, STEP3(visit_order=3)에 돌발(sudden) 1건만
             LLM이 선택해 user_locations.event_id에 매핑 (STEP1·4는 없음,
             app_settings: event_selection_prompt). 후보는 create-persona 디바이스에 매핑된
