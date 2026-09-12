@@ -2297,6 +2297,12 @@ Content-Type: multipart/form-data
           액션 체인을 23번 큐에 적재. 결과는 automation_runs(백오피스 실행 로그)
           - trigger=arrive: 도착한 장소의 규칙. 태스크 규칙의 액션은 user_task_commands로 추적해
             전부 종결되면 태스크 자동 completed
+          - 순차 실행(117, tasks.execution_mode=sequential): 같은 장소에서 앞 순서(display_order)의
+            사용자 배정 태스크가 전부 종결(completed/skip)되기 전에는 그 태스크의 arrive 규칙·자동 시작을
+            보류(automation_runs skip_reason=waiting_predecessor). 앞 태스크가 종결되는 순간
+            (12·13번, 디바이스 명령 자동 완료, 어드민 강제 변경) 사용자가 아직 그 장소에 있으면
+            대기가 풀린 순차 태스크의 규칙만 다시 평가·실행하고, 떠났으면 다음 도착 때 평가.
+            parallel(기본)은 종전처럼 도착 즉시 실행
           - trigger=leave(114): 장소가 바뀔 때 **직전 장소**의 규칙(후처리 연출). 도착 규칙보다 먼저
             큐에 적재되고, 태스크 추적 없음. Vision은 프레임에서 사라져도 발행하지 않으므로
             "다른 장소 도착"만이 이탈 신호 — 마지막 장소는 세션 종료로 이탈이 발화하지 않음
