@@ -1369,11 +1369,11 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 |------|------|------|
 | `event_id` | string | 이벤트 ID (UUID v7) |
 | `title` | string | 팝업 제목 |
-| `type` | string | `choice` (선택지 포함) 또는 `confirm` (확인 버튼만) |
+| `type` | string | `choice` (선택지 포함) · `confirm` (확인 버튼만) · **`pipeline`** (118, 2026-09-12: 버튼별 로봇 명령 파이프라인 — 태블릿은 `choice` 와 동일하게 `options[]` 를 버튼으로 표시하고, 버튼을 누르면 `event/option/select` 를 보낸다. 서버가 그 버튼의 단계(SPOT 시나리오 → 로봇팔 → SPOT 이동 …)를 앞 단계 완료를 기다리며 순서대로 실행) |
 | `category` | string | `sudden` (돌발) 또는 `normal` (일반) |
 | `description` | string | 사용자에게 노출되는 설명 (선택 사항, 비어있으면 필드 생략) |
 | `image_url` | string | 이미지 URL (선택 사항) |
-| `options` | array | 선택지 목록 (`choice` 타입만 포함, 없을 수도 있음) |
+| `options` | array | 선택지 목록 (`choice`·`pipeline` 타입만 포함, 없을 수도 있음) |
 | `options[].id` | string | 선택지 ID |
 | `options[].label` | string | 선택지 라벨 |
 | `options[].required_product` | object\|null | 이 선택지를 프리미엄으로 쓰기 위해 필요한 상품 (없으면 필드 생략 = 기본/무료 선택지) |
@@ -2303,6 +2303,10 @@ Content-Type: multipart/form-data
             (12·13번, 디바이스 명령 자동 완료, 어드민 강제 변경) 사용자가 아직 그 장소에 있으면
             대기가 풀린 순차 태스크의 규칙만 다시 평가·실행하고, 떠났으면 다음 도착 때 평가.
             parallel(기본)은 종전처럼 도착 즉시 실행
+          - trigger=option_selected(118, pipeline 이벤트 전용): 관람객이 팝업 버튼을 누르면
+            (event/option/select) 그 버튼에 붙은 단계(액션 체인)를 실행 — 앞 단계의 종결 ack 를 기다린 뒤
+            다음 단계 발행. 선택지 응답은 {ok:true, status:"pipeline_queued"}. 결과는 automation_runs
+            (백오피스 이벤트 상세 → 파이프라인 → 최근 이력)
           - trigger=leave(114): 장소가 바뀔 때 **직전 장소**의 규칙(후처리 연출). 도착 규칙보다 먼저
             큐에 적재되고, 태스크 추적 없음. Vision은 프레임에서 사라져도 발행하지 않으므로
             "다른 장소 도착"만이 이탈 신호 — 마지막 장소는 세션 종료로 이탈이 발화하지 않음

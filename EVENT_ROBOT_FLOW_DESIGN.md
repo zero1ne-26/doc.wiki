@@ -1,6 +1,6 @@
 # 이벤트 로봇 플로우 (Event Robot Flow) 설계
 
-> 작성일: 2026-09-12 · 상태: **설계 제안 (미구현)** · 관련: [LOCATION_AUTOMATION_DESIGN](LOCATION_AUTOMATION_DESIGN), [sequence](sequence), [MQTT_SCHEMA-SPOT](MQTT_SCHEMA-SPOT), [MQTT_SCHEMA-ROBOT_ARM](MQTT_SCHEMA-ROBOT_ARM)
+> 작성일: 2026-09-12 · 상태: **1차 구현 완료** (orchestration-server 마이그레이션 118) — 아래 §7 "구현 결정" 참고. §1~§6 은 원안. · 관련: [LOCATION_AUTOMATION_DESIGN](LOCATION_AUTOMATION_DESIGN), [sequence](sequence), [MQTT_SCHEMA-SPOT](MQTT_SCHEMA-SPOT), [MQTT_SCHEMA-ROBOT_ARM](MQTT_SCHEMA-ROBOT_ARM)
 >
 > 목표 플로우 (마트 적재):
 > ```mermaid
@@ -142,3 +142,18 @@ device_queue `handle()` 종료 시 `finalActionStatus(res)` 가 failed/timeout �
 3. **트리거 기본값** — 마트 플로우를 `option_selected`(관람객이 "실어줘" 선택) 로 할지 `event_published`(팝업 뜨자마자) 로 할지.
    시연 통제 측면에서는 `option_selected` 를 권장한다(사람이 시작 시점을 쥔다).
 4. `location_task` 모드가 필요한지 — 없으면 `task_id` 만 두고 단순화.
+
+## 7. 구현 결정 (2026-09-12)
+
+원안 A~D 중 사용자 결정에 따라 다음과 같이 구현했다.
+
+| 원안 | 결정 | 구현 |
+|---|---|---|
+| A 트리거 | **팝업 버튼 클릭**만 | `trigger='option_selected'` (이벤트 소유 규칙 전용). `event_published` 는 만들지 않음 |
+| B 태스크 완료 | **없음** — 이벤트 도메인에는 완료 개념이 없다 | `complete_task_*` 컬럼 없음. 이벤트 규칙은 user_task_commands 로 추적하지 않는다 |
+| C 실패 시 중단 | **보류** — 실패하면 최근 이력으로 확인 | `stop_on_failure` 없음(실패해도 다음 단계 진행, 기존 동작). 이벤트 상세 파이프라인 카드의 "최근 이력"에서 단계별 상태·에러 확인 |
+| D 선택지 다단계 | **새 이벤트 타입 `pipeline`** | 팝업은 choice 처럼 버튼 표시. 버튼마다 파이프라인(규칙 1개 = `condition.option_ids=[버튼]`, 액션 = 단계)을 "단계 추가"로 쌓는다. pipeline 이벤트는 선택지의 단일 SPOT/반려로봇/LG 명령을 쓰지 않는다(편집 모달에서 숨김, 서버도 건너뜀) |
+
+- 서버: `ProcessEventOptionSelect`(MQTT 핸들러·테스트 패널 공용) → pipeline 이벤트면 `onOptionSelected` → `Run(Trigger=option_selected, TriggerEventID, TriggerOptionID)` → 규칙의 액션 체인을 디바이스 큐에 적재(앞 단계 종결 ack 대기). 응답 `{ok:true, status:"pipeline_queued"}`.
+- 백오피스: 이벤트 타입 "로봇 파이프라인" → "버튼(선택지)" 카드 + "🔁 파이프라인" 카드(버튼별 단계 편집, 시퀀스 다이어그램, 최근 이력). 이벤트 테스트 패널에 "버튼 선택 시뮬레이션"(가상 세션으로 종단 검증).
+- 미해결(§6-1): SPOT `run_scenario` 가 스텝 실패로 보내는 `ACCEPTED 이후 REJECTED` 는 아직 비종결로 취급돼 큐가 타임아웃(기본 30초)까지 기다린다 — 실패 정책과 함께 다음에 다룬다.
