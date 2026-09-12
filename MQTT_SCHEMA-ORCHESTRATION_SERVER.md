@@ -740,6 +740,16 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > `robot/{robotId}/command`에 발행된다. 로봇팔 자체도 명령을 동시 1개만 처리하며 실행 중
 > 수신은 `BUSY`로 거절한다.
 >
+> **가용성 판정 (2026-09-12):** 발행 직전에 `robot/{robotId}/state`로 추적한 로봇팔 상태를 본다 —
+> `connection: "offline"`(LWT)이거나 state가 **10초 이상** 끊겼으면 발행하지 않고 즉시 실패
+> (`arm unavailable: arm_offline | arm_state_stale`, 자동화 실행 로그/태스크 명령에 기록). state를 한 번도
+> 받지 못한 로봇팔은 막지 않는다(타임아웃으로 드러남).
+>
+> **BUSY 자동 재전송 (2026-09-12):** 로봇팔이 `BUSY`로 거절하면(서버 재기동·수동 발행·시뮬레이션과
+> 겹친 경우) 잡을 실패로 끝내지 않고, state가 `IDLE`로 돌아온 뒤 **같은 `command_id`·새 envelope
+> `id`**로 재발행한다(리스너가 envelope id로 dedup하므로 id는 새로 발급). 최대 5회, 큐 타임아웃 안에서만.
+> 재전송 수단이 없거나 기한을 넘기면 종전처럼 `BUSY`를 종결 실패로 기록한다.
+>
 > 상세 로봇 프로토콜(2단계 ack, FAULT의 result/fault_detail 표, state 스키마)은
 > [`MQTT_SCHEMA-ROBOT_ARM`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-ROBOT_ARM) 참고.
 
@@ -2064,6 +2074,8 @@ retained MQTT로 마지막 상태만 유지한다.
 [`MQTT_SCHEMA-ROBOT_ARM`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-ROBOT_ARM) 참고).
 리스너 death 시 LWT가 `connection: "offline"`을 retain 발행하며, envelope가 아닌 페이로드
 (LWT 등)는 원문 그대로 릴레이한다. `timestamp`가 10초 이상 오래되면 연결 이상으로 간주한다.
+서버도 이 state를 추적해 로봇팔 명령의 **가용성 판정**(offline/stale이면 즉시 실패)과 **BUSY 재전송
+시점**(IDLE 복귀) 판단에 쓴다 — "15. 로봇팔(UF850) 명령 요청" 참고.
 
 ---
 
