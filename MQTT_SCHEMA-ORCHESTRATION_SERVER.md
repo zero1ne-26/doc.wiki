@@ -1142,7 +1142,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `locations[].tasks[].packing_items[].name` | string | 준비물 이름 |
 | `locations[].tasks[].packing_items[].cctv_slot` | integer \| 생략 | CCTV 물건 슬롯(I1~I5) — 백오피스 "CCTV 관리"에서 이름이 매핑된 경우만 |
 | `locations[].tasks[].packing_items[].cctv_state` | string \| 생략 | `in_zone`(테이블 위) \| `out_of_zone`(가져감) \| `unknown` — 매핑되고 `cctv/item/state` 수신 후. 상태가 바뀌면 이 토픽이 재발행된다 |
-| `locations[].tasks[].packing_items[].picked` | boolean \| 생략 | 챙김 여부 (`out_of_zone`=true) — `cctv_state` 있을 때만 |
+| `locations[].tasks[].packing_items[].picked` | boolean \| 생략 | 챙김 여부 — `cctv_state` 가 `out_of_zone`(영역 밖) **또는 `unknown`(미인식, 집어 들어 가려짐)** 이면 true, `in_zone` 이면 false (2026-09-12부터 unknown 포함). `cctv_state` 있을 때만. ※ 물건 집음 자동화 트리거는 오탐 방지를 위해 `in_zone→out_of_zone` 전환만 판정 |
 
 **`pokemon_catch`(포켓몬 포획) / `trash_pickup`(쓰레기 처리) 추가 전용 필드**
 
