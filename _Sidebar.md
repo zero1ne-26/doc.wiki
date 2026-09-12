@@ -21,6 +21,7 @@
 
 ### 기획
 - [데이터 목록 정의](PLANNING)
+- [테스트 케이스 — 태스크 관리 (실데이터 기준)](TEST_CASES-TASK_MANAGEMENT)
 
 ### 논의 자료
 - [Google ADK 검토 (프레임워크·모델 비교)](ADK_REVIEW)
