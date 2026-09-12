@@ -16,6 +16,8 @@
 > `sequential`(순차). 순차 태스크의 도착 규칙·자동 시작은 같은 장소의 앞 순서 태스크가 전부 종결될 때까지
 > 보류(`skip_reason=waiting_predecessor`)되고, 앞 태스크 종결 시 `OnUserTaskFinished`가 사용자가 아직 그
 > 장소에 있으면 대기가 풀린 태스크의 규칙만 재평가한다(`RunArrivalParams.OnlyTaskIDs`). 시험 발화/강제 실행은 통과.
+> **2026-09-12 추가 (119):** `device_command_logs` — 큐가 보낸 명령(pub)과 로봇 응답(sub: ack·plan·hub response)을 command_id 로
+> 묶어 원문 저장. `GET /admin/automations/runs/:runId/logs` 로 실행 1건의 송수신 로그를 받아 파이프라인 실행 이력에서 단계별로 본다.
 > **2026-09-12 추가:** 태스크 상세 **테스트 패널** — 세션을 골라 전제조건(세션 활성·코스 포함·배정·상태·현재 위치·
 > 순차 앞 태스크·규칙·아이템·SPOT/로봇팔 가용성·타입별)을 점검하고 버튼으로 바로 조치한 뒤 도착 시뮬레이션(Vision
 > 경로 동일) 또는 강제 실행. `GET/POST /admin/tasks/:id/test/{preflight,fix}` (`internal/handlers/task_preflight.go`).
