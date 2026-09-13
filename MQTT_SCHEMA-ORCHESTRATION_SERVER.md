@@ -1250,6 +1250,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
   "image_url": "https://example.com/ari.png",
   "username": "홍길동",
   "has_children": false,
+  "gender": "female",
   "ai_companion": {
     "id": "019670ab-aaaa-7bbb-c001-dd1122334455",
     "title": "Ari",
@@ -1273,6 +1274,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > 갱신해 재발행한다(같은 값 재수신은 무시). 클라이언트는 `user_images`에서 `type == user_emotion`인 사진을
 > 보여주고, 그 type이 없으면 `default`를 쓴다. 첫 수신 이후에도 구독을 유지해야 갱신을 받는다. 서버 재시작 시
 > 표정 기억은 초기화된다(다음 표정 샘플부터 다시 판단).
+> ③ **성별 수집** — `cctv/person/profile` 분석으로 `users.gender`가 채워지는 순간 `gender`를 실어 재발행한다 (2026-09-13).
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
@@ -1288,6 +1290,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `user_images[].image_url` | string | 사진 URL |
 | `username` | string | 사용자 이름 — `create-persona` 요청의 `intro_message`에서 LLM으로 추출되거나, 추출하지 못했으면(자기소개 미제공, 이름 미언급 등) `"여행자"` |
 | `has_children` | boolean | 자녀 유무 — `users.has_children` 값 그대로 (`create-persona` 요청의 `user_meta_answers` 중 `effect: "has_children"` 문항 응답으로 결정, 기본 `false`) |
+| `gender` | string \| 생략 | 성별 — `male` \| `female`. Vision `cctv/person/profile` 분석 결과(`users.gender`)이며 관람객 입력값이 아니다. 세션 시작 직후 프로필이 아직 안 왔으면 **생략**되고, 수집되는 순간 이 토픽이 재발행된다(2026-09-13 추가). 클라이언트는 필드가 없을 수 있음을 전제할 것 |
 
 ---
 
