@@ -2,46 +2,36 @@
 
 ---
 
-## **목차**
-
-- 개요
-- REQUEST
-- RESPONSE
-- 좌표계
-- Zone 정의
-- QoS / 기타 설정
-- 비고
-
----
-
 ## **개요**
 
 | **항목** | **내용** |
 | --- | --- |
 | 작성 주체 | Vision 팀 |
-| 최종 수정일 | 2026-09-07 |
-| 수정 내용 | 공원 미션(포켓몬 포획/플로깅) 관련 토픽 추가 |
+| 최종 수정일 | 2026-09-14 |
+| 수정 내용 | 공원 action 인식 내용 추가 |
 
 
 ### **토픽 목록**
 
-| **구분** | **Topic** | **방향** | **설명** |
+| **구분** | **Topic (바로가기)** | **방향** | **설명** |
 | --- | --- | --- | --- |
-| REQUEST | `server/session/start` | 서버 → Vision | 세션(페르소나)이 시작됐음을 알림 |
-| REQUEST | `server/session/end` | 서버 → Vision | 세션(페르소나)이 끝났음을 알림 |
-| RESPONSE | `cctv/person/zone` | Vision → 서버 | 현재 추적 중인 사람이 위치한 zone |
-| RESPONSE | `cctv/person/emotion` | Vision → 서버 | 현재 추적 중인 사람의 표정 인식 결과 |
-| RESPONSE | `cctv/person/profile` | Vision → 서버 | 현재 추적 중인 사람의 외형 설명 (세션당 1회) |
-| RESPONSE | `cctv/item/state` | Vision → 서버 | CCTV 내 미리 설정된 영역내 물건의 위치 여부 상태 (초당 1회) |
-| REQUEST | `server/pokemon/start` | 서버 → Vision | 해당 포켓몬의 포획 판정을 시작하라는 알림 |
-| REQUEST | `server/trash/start` | 서버 → Vision | 쓰레기의 플로깅 판정을 시작하라는 알림 |
-| RESPONSE | `cctv/pokemon/complete` | Vision → 서버 | 해당 포켓몬 포획 완료 |
-| RESPONSE | `cctv/trash/complete` | Vision → 서버 | 플로깅(쓰레기 줍기) 완료 |
+| REQUEST | [`server/session/start`](#topic-server-session-start) | 서버 → Vision | 세션(페르소나)이 시작됐음을 알림 |
+| REQUEST | [`server/session/end`](#topic-server-session-end) | 서버 → Vision | 세션(페르소나)이 끝났음을 알림 |
+| RESPONSE | [`cctv/person/zone`](#topic-cctv-person-zone) | Vision → 서버 | 현재 추적 중인 사람이 위치한 zone |
+| RESPONSE | [`cctv/person/emotion`](#topic-cctv-person-emotion) | Vision → 서버 | 현재 추적 중인 사람의 표정 인식 결과 |
+| RESPONSE | [`cctv/person/profile`](#topic-cctv-person-profile) | Vision → 서버 | 현재 추적 중인 사람의 외형 설명 (세션당 1회) |
+| RESPONSE | [`cctv/item/state`](#topic-cctv-item-state) | Vision → 서버 | CCTV 내 미리 설정된 영역내 물건의 위치 여부 상태 (초당 1회) |
+| REQUEST | [`server/pokemon/start`](#topic-server-pokemon-start) | 서버 → Vision | 해당 포켓몬의 포획 판정을 시작하라는 알림 |
+| REQUEST | [`server/trash/start`](#topic-server-trash-start) | 서버 → Vision | 쓰레기의 플로깅 판정을 시작하라는 알림 |
+| RESPONSE | [`cctv/pokemon/complete`](#topic-cctv-pokemon-complete) | Vision → 서버 | 해당 포켓몬 포획 완료 |
+| RESPONSE | [`cctv/trash/complete`](#topic-cctv-trash-complete) | Vision → 서버 | 플로깅(쓰레기 줍기) 완료 |
+| RESPONSE | [`cctv/person/action`](#topic-cctv-person-action) | Vision → 서버 | 현재 추적 중인 사람의 동작 라벨 (동작이 바뀔 때) |
 
 ---
 
 ## **SERVER -> VISION**
 
+<a id="topic-server-session-start"></a>
 ### **Topic:** `server/session/start`
 
 방문객이 시작 장소에서 페르소나를 시작하면, 백엔드가 `session_id`를 Vision에 보내줍니다. 
@@ -68,6 +58,7 @@
 
 ---
 
+<a id="topic-server-session-end"></a>
 ### **Topic:** `server/session/end`
 
 방문객의 체험이 모두 끝나면, 백엔드가 `session_id`를 Vision에 보내줍니다. 
@@ -95,6 +86,7 @@
 ---
 
 ## **VISION -> SERVER**
+<a id="topic-cctv-person-zone"></a>
 ### **Topic:** `cctv/person/zone`
 
 세션의 주체가 위치한 zone을 발행합니다.
@@ -121,6 +113,7 @@
 
 ---
 
+<a id="topic-cctv-person-emotion"></a>
 ### **Topic:** `cctv/person/emotion`
 
 세션의 주체(페르소나를 시작한 사람)의 표정이 바뀔 때만 발행합니다. 내부적으로 0.5초마다 판정합니다.
@@ -179,6 +172,7 @@
 
 ---
 
+<a id="topic-cctv-person-profile"></a>
 ### **Topic:** `cctv/person/profile`
 
 세션의 주체의 겉모습을 VLM 이 줄글로 설명해 발행합니다. 세션 당 한 번 발행됩니다.
@@ -212,6 +206,7 @@
 ## **Item find**
 find specific item in cctv using trained network. 
 
+<a id="topic-cctv-item-state"></a>
 ### **Topic:** `cctv/item/state`
 
 cctv로 home table 에 있는 물건을 식별하고, 영역 밖에 있는지 확인합니다. 
@@ -249,6 +244,7 @@ cctv로 home table 에 있는 물건을 식별하고, 영역 밖에 있는지 �
 공원의 포켓몬 인형 3종과 쓰레기는 각각 미리 그려둔 구역(zone)을 갖습니다.
 `start` 를 보낸 물건만 판단하며, 미션을 완료하면 `complete` 를 발행합니다. 
 
+<a id="topic-server-pokemon-start"></a>
 ### **Topic:** `server/pokemon/start`
 
 해당 포켓몬의 포획 미션을 시작합니다. 
@@ -275,6 +271,7 @@ cctv로 home table 에 있는 물건을 식별하고, 영역 밖에 있는지 �
 
 ---
 
+<a id="topic-server-trash-start"></a>
 ### **Topic:** `server/trash/start`
 
 쓰레기의 플로깅 미션을 시작합니다.
@@ -293,6 +290,7 @@ cctv로 home table 에 있는 물건을 식별하고, 영역 밖에 있는지 �
 
 ---
 
+<a id="topic-cctv-pokemon-complete"></a>
 ### **Topic:** `cctv/pokemon/complete`
 
 포켓몬을 포획하여 미션을 완료하면 발행됩니다.
@@ -313,6 +311,7 @@ cctv로 home table 에 있는 물건을 식별하고, 영역 밖에 있는지 �
 
 ---
 
+<a id="topic-cctv-trash-complete"></a>
 ### **Topic:** `cctv/trash/complete`
 
 쓰레기를 주워 플로깅을 완료하면 발행됩니다.
@@ -341,3 +340,50 @@ vision 팀에서 보고 있는 비전용 대시보드가 따로 있는데요. �
 | `wobbuffet` | 주변에 파란색 샌드백 포켓몬인 마자용이 출몰했다! | 신난다-! 마자용을 붙잡았다! |
 | `exeggutor` | 주변에 야자수 포켓몬인 나시가 출몰했다! | 신난다-! 나시를 붙잡았다! |
 | 쓰레기 | 주변에 쓰레기가 있습니다. 플로깅 활동을 하면서 체력을 길러봅시다! | 쓰레기를 주웠다! 건강도 챙기고 환경도 챙기고! |
+
+
+<a id="topic-cctv-person-action"></a>
+### **Topic:** `cctv/person/action`
+
+사람의 action을 실시간으로 감지합니다.
+
+#### **Payload**
+
+```json
+{
+  "session_id": "abc123",
+  "action_label": "squat down"
+}
+```
+
+| **필드** | **타입** | **필수** | **설명** |
+| --- | --- | --- | --- |
+| `session_id` | string | Y | 세션 id |
+| `action_label` | string | Y | 행동 라벨 |
+---
+
+### **action label 종류**
+
+저희 프로젝트에서 나올 수 있는 라벨들입니다. 아래 라벨들 외의 action은 검출되지 않습니다!
+행동이 변경되었을 시에만 발행됩니다.
+
+| **action label** | **동작 설명** | **사용된 데이터** |
+| --- | --- | --- |
+| `sitting down` | 서 있다가 앉는 동작 | NTU60 |
+| `standing up (from sitting position)` | 앉아 있다가 일어서는 동작 | NTU60 |
+| `squat down` | 스쿼트처럼 무릎을 굽혀 쪼그려 앉는 동작 | NTU120 |
+| `jump up` | 제자리에서 위로 점프 | NTU60 |
+| `hopping (one foot jumping)` | 한 발로 폴짝폴짝 뛰기 | NTU60 |
+| `running on the spot` | 제자리 뛰기 | NTU120 |
+| `side kick` | 옆으로 발차기 | NTU120 |
+| `kicking something` | 앞으로 발로 차는 동작 | NTU60 |
+| `hand waving` | 손을 좌우로 흔들어 인사 | NTU60 |
+| `cheer up` | 두 팔을 위로 들기 | NTU60 |
+| `put the palms together` | 두 손바닥을 가슴 앞에 모음 (합장) | NTU60 |
+| `cross arms` | 팔짱 끼기 | NTU120 |
+| `arm circles` | 팔을 크게 원으로 돌리기 | NTU120 |
+| `arm swings` | 팔을 앞뒤로 흔들기 | NTU120 |
+| `stretch oneself` | 기지개 켜기 | NTU120 |
+| `touch head (headache)` | 머리를 손으로 짚음 (두통) | NTU60 |
+| `touch neck (neckache)` | 목을 손으로 짚음 (목 결림) | NTU60 |
+
