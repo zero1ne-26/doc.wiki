@@ -342,6 +342,8 @@ vision 팀에서 보고 있는 비전용 대시보드가 따로 있는데요. �
 | 쓰레기 | 주변에 쓰레기가 있습니다. 플로깅 활동을 하면서 체력을 길러봅시다! | 쓰레기를 주웠다! 건강도 챙기고 환경도 챙기고! |
 
 
+---
+
 <a id="topic-cctv-person-action"></a>
 ### **Topic:** `cctv/person/action`
 
@@ -360,7 +362,6 @@ vision 팀에서 보고 있는 비전용 대시보드가 따로 있는데요. �
 | --- | --- | --- | --- |
 | `session_id` | string | Y | 세션 id |
 | `action_label` | string | Y | 행동 라벨 |
----
 
 ### **action label 종류**
 
@@ -387,3 +388,4 @@ vision 팀에서 보고 있는 비전용 대시보드가 따로 있는데요. �
 | `touch head (headache)` | 머리를 손으로 짚음 (두통) | NTU60 |
 | `touch neck (neckache)` | 목을 손으로 짚음 (목 결림) | NTU60 |
 
+---
