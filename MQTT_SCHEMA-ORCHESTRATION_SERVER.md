@@ -68,7 +68,7 @@
 | 구독 토픽 | `orchestration/#` |
 | 제공값 | `session_id` — 페르소나 생성(`create-persona`) 응답에서 발급되며, 이후 모든 세션 토픽에 사용 |
 | 작성 주체 | 오케스트레이션 서버 팀 |
-| 최종 수정일 | 2026-09-06 |
+| 최종 수정일 | 2026-09-15 |
 
 ---
 
@@ -1299,7 +1299,17 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 **Topic:** `orchestration/{sessionId}/event`
 > 어드민이 `POST /admin/events/:id/publish`로 수동 발행하거나, 서버가 아래 규칙으로 자동 발행한다.
 
-**자동 발행 — 매핑과 시점 판단**
+**자동 발행 — 매핑과 시점 (2026-09-15 기본 방식 변경)**
+
+- 매핑은 아래 1과 같다(세션 생성 시 STEP2 일반·STEP3 돌발 각 1건, 발행 X).
+- **발행 시점(기본, 앱 설정 `event_timing_mode=task_completed`):** 그 장소에 매핑된 태스크(장소당 3개) 중
+  **하나라도 `task/complete`로 완료되는 순간 즉시 발행**한다. 장소는 완료된 태스크의 `location_id`로 정하므로
+  Vision 위치 이력이 없어도 동작한다. 도착·태스크 시작·건너뜀은 발행 계기가 아니며, LLM 판단·보류 횟수·
+  `event_timing_llm_enabled`·`event_timing_max_deferrals`·`event_timing_prompt`는 이 모드에서 전부 무시된다.
+  장소당 1회 발행 후 `event_published_at`이 기록되면 같은 장소의 다음 완료에는 다시 나가지 않는다.
+- `event_timing_mode=llm`으로 바꾸면 아래 2의 예전 방식(LLM 판단)으로 돌아간다.
+
+**자동 발행 — 매핑과 시점 판단 (`event_timing_mode=llm`일 때)**
 
 1. **매핑 (세션 생성 시, 발행 X):** `user_locations`의 STEP2(visit_order=2)에 일반(normal)
    이벤트 1건, STEP3(visit_order=3)에 돌발(sudden) 이벤트 1건을 LLM이 선택해 `event_id`에
