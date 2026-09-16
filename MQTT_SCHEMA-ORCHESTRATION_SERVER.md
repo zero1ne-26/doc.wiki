@@ -1094,7 +1094,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `locations[].tasks[].id` | string | 태스크 ID (UUID v7) |
 | `locations[].tasks[].location_id` | string | 장소 ID (UUID v7) |
 | `locations[].tasks[].title` | string | 태스크 제목 |
-| `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) \| `vehicle_ready`(출고 준비) \| `quote_briefing`(견적 브리핑) \| `business_trip_briefing`(출장 업무 브리핑) \| `schedule_briefing`(이동/일정 브리핑) \| `product_recommendation`(상품 추천/비교) \| `packing`(준비물 챙기기) \| `pokemon_catch`(포켓몬 포획) \| `trash_pickup`(쓰레기 처리) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음. vehicle_ready/quote_briefing/business_trip_briefing/schedule_briefing/product_recommendation은 LLM 브리핑 계열로 스키마가 일반화되어 있고(그중 quote_briefing/schedule_briefing/product_recommendation은 `vehicle_options[]` 추가), `packing`은 `packing_items[]`, `pokemon_catch`는 `pokemon`이 추가된다. `trash_pickup`은 추가 필드 없이 일반 태스크와 스키마가 동일하다 |
+| `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) \| `vehicle_ready`(출고 준비) \| `quote_briefing`(견적 브리핑) \| `business_trip_briefing`(출장 업무 브리핑) \| `schedule_briefing`(이동/일정 브리핑) \| `product_recommendation`(상품 추천/비교) \| `packing`(준비물 챙기기) \| `pokemon_catch`(포켓몬 포획) \| `trash_pickup`(쓰레기 처리) \| `person_action`(동작 인식, 2026-09-16) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음. vehicle_ready/quote_briefing/business_trip_briefing/schedule_briefing/product_recommendation은 LLM 브리핑 계열로 스키마가 일반화되어 있고(그중 quote_briefing/schedule_briefing/product_recommendation은 `vehicle_options[]` 추가), `packing`은 `packing_items[]`, `pokemon_catch`는 `pokemon`, `person_action`은 `action_labels[]`가 추가된다. `trash_pickup`은 추가 필드 없이 일반 태스크와 스키마가 동일하다 |
 | `locations[].tasks[].description` | string | 태스크 설명. **`tasks.description_prompt`가 있는 태스크는 관리자가 적은 `tasks.description`이 아니라 그 프롬프트와 사용자 정보를 보고 LLM이 세션별로 생성한 문장**(`user_task_descriptions`에 캐시, 세션당 1회 — 캐시 없는 태스크를 모아 한 번에 요청). `description_prompt`가 비었거나 `app_settings.task_description_enabled=0`이면 `tasks.description` 그대로. vehicle_ready 계열은 별도 LLM 브리핑 캐시가 우선 |
 | `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열). **`scheduled_time_mode='llm'`이고 `llm_task_time_enabled=1`이면 이 값은 관리자가 입력한 값이 아니라 로그인 시 LLM이 사용자별로 새로 계산한 개인화 시각(`user_task_schedules`에 저장)이다.** `tasks.scheduled_time`(백오피스에 남아있는 값)은 LLM 계산이 꺼져 있거나 실패했을 때만 쓰이는 공용 폴백이다. `scheduled_time_mode='manual'`이면 항상 `tasks.scheduled_time` 그대로 내려간다 |
 | `locations[].tasks[].attach_url` | string | 자료 링크 URL (없으면 빈 문자열) |
@@ -1144,6 +1144,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
+| `locations[].tasks[].action_labels` | string[] | 완료 조건 동작 라벨 (`type='person_action'`일 때만). Vision `cctv/person/action`의 `action_label`이 이 중 하나와 일치하면 서버가 태스크를 **자동 완료**한다(진행 중 우선, 대기면 시작→완료; `task/complete` 불필요). 라벨은 [Vision 스키마](MQTT_SCHEMA-VISION#topic-cctvpersonaction)의 17종 |
 | `locations[].tasks[].packing_items` | array | 준비물 목록 (`type='packing'`일 때만, 비어 있으면 필드 생략) |
 | `locations[].tasks[].packing_items[].name` | string | 준비물 이름 |
 | `locations[].tasks[].packing_items[].cctv_slot` | integer \| 생략 | CCTV 물건 슬롯(I1~I5) — 백오피스 "CCTV 관리"에서 이름이 매핑된 경우만 |
