@@ -307,7 +307,7 @@ consumer      → Receive → delay_ms 대기 → MQTT 발행 → 완료 신호 
 
 | 디바이스 | 입력 | 비고 |
 |---|---|---|
-| SPOT | `SpotOptionFields` **그대로 재사용** (`spot_action` / `spot_destination_mode` / scenario·variables·follow mode) | `navigate_to`의 destination은 지금과 동일하게 세션 장소 → waypoint label로 동적 계산 |
+| SPOT | `SpotOptionFields` **그대로 재사용** (`spot_action` / `spot_destination_mode` / scenario·variables·follow mode) | `navigate_to`의 destination은 세션 장소 → waypoint label로 동적 계산(own/next). 2026-09-16부터 `destination_mode=waypoint`이면 편집기에서 SPOT의 retained waypoints 목록(+장소 매핑)에서 고른 `params.destination`을 그대로 사용 — SPOT 테스트 화면과 동일 |
 | Hub | `command`, `target`, `scenario_id`, `payload`(JSON) | `physicalai/hub/request` 포맷 확정됨 |
 | 로봇팔 · 반려로봇 | **토픽 문자열 + payload JSON 자유 입력** + ⚠️ "스키마 미확정" 배지 | 스키마 확정되면 드롭다운/타입드 폼으로 교체. `session_id`는 서버가 자동 주입 |
 
