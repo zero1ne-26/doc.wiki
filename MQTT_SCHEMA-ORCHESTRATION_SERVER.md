@@ -549,6 +549,9 @@ sequenceDiagram
 > 이 세션의 다음 방문 장소(`user_locations` 기준)를 대상으로, 그 장소에 매핑된
 > waypoint label(`device_locations.spot_waypoint_label`, 백오피스 "SPOT 장소 관리")을
 > destination으로 사용한다. 매핑이 없으면 `rejected`로 응답한다.
+> `spot_destination_mode='waypoint'`(2026-09-16)이면 계산 없이 백오피스에서 고른 `spot_params.destination`
+> (waypoint label)을 그대로 쓴다 — SPOT 테스트 화면의 지점 이동과 같은 방식. 선택지 편집기가 SPOT의
+> `robot/{robotId}/waypoints`(retained)와 장소 매핑을 읽어 목록에서 고르게 한다.
 > 선택지에 SPOT 작업이 없으면 `{ok:true, status:"no_spot_job"}`으로 응답한다(에러 아님).
 >
 > 선택지에 반려로봇(REX) 작업(admin이 설정한 `task_options.companion_actions` — **복수 가능**,
@@ -613,7 +616,8 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > 세션의 다음 방문 장소(`user_locations` 기준)를 대상으로, 그 장소에 매핑된
 > waypoint label(`device_locations.spot_waypoint_label`, 백오피스 "SPOT 장소 관리")을
 > destination으로 사용한다. 이 세션에서 해당 이벤트가 아직 어떤 장소에도 매핑되지
-> 않았다면(잘못된 `event_id` 등) `rejected`로 응답한다. waypoint 매핑이 없어도
+> 않았다면(잘못된 `event_id` 등) `rejected`로 응답한다. `spot_destination_mode='waypoint'`이면
+> 역조회 없이 `spot_params.destination`을 그대로 쓴다(태스크 선택지와 동일). waypoint 매핑이 없어도
 > 동일하게 `rejected`. 선택지에 SPOT 작업이 없으면 `{ok:true, status:"no_spot_job"}`으로
 > 응답한다(에러 아님).
 >
