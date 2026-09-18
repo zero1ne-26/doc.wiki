@@ -1,6 +1,44 @@
-- 기준일: 2026-09-13
+기준일: 2026-09-18
 
-| [`좌표계 정의`](#coordinates) |<br>
+|[`위치 메시지 발행`](#mqtt) | <br>
+|[`좌표계 정의`](#coordinates) |<br>
+
+<a id="mqtt"></a>
+## 위치 메시지
+
+Vision → Spot 으로 발행하는 토픽입니다. <br>
+사람과 스팟의 최신 월드 좌표를 같은 발행 시각으로 묶어 1초마다 발행합니다.
+
+| Topic | 주기 | 설명 |
+|---|---|---|
+| `cctv/sync/pose` | 1초 | 사람 + 스팟의 위치·방향 |
+
+```json
+{
+  "timestamp": 1789732503.04,
+  "person": { "session_id": "abc123", "x": 12.3, "y": 45.6, "measured_at": 1789732502.71 },
+  "spot":   { "x": 149.4, "y": -11.6, "yaw": 155.4, "conf": 0.845, "stable": true, "measured_at": 1789732502.93 }
+}
+```
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `timestamp` | number | 발행 시각 (Unix epoch 초). |
+| `person` | object/null | 세션 주체. 세션이 없거나 1초 이상 안 보이면 `null` |
+| `person.x`, `person.y` | number | 좌표계 기준 위치, cm |
+| `spot` | object/null | 스팟. 1.5초 이상 안 보이면 `null` |
+| `spot.x`, `spot.y` | number | 좌표계 기준 위치, cm. 카메라 4대 평균 측정값 |
+| `spot.yaw` | number/null | 방향(도). +X축 방향이 0°, 반시계(CCW) 양수, 0~360. 방향 판정 불가 시 `null` |
+| `spot.conf` | number | 검출 confidence (0~1) |
+| `spot.stable` | bool | `false` 면 가림 등으로 방향이 불안정 |
+| `person.measured_at`, `spot.measured_at` | number | 각 값이 실제로 측정된 시각 (Unix epoch 초). |
+
+- yaw 는 나침반 방위각이 아니라 수학 표준(atan2) 입니다!
+- 스팟 위치는 카메라별 측정(바운딩박스 바닥 중심의 바닥 투영)을 평균한 값, 방향은 신뢰도 가중 원형 평균입니다.
+- stable 여부를 함께 보내드리는데요. 가림 등으로 방향이 불안정하다면 stable=false로 나갑니다. 이 값은 신뢰하지 않는다던가 하는 로직을 넣으시면 좋을 것 같습니다.
+- 사람 추적, spot 추적이 서로 다른 파이프라인에서 돌아가서 둘의 측정 시간이 다릅니다. timestamp 기준 가장 최근에 관측된 값으로 보내드리는데, 사람과 spot의 위치 결과가 완전히 equal 하지 않습니다! 그래서 measured_at도 같이 보내드립니다. 참고 부탁드려요.
+
+---
 
 <a id="coordinates"></a>
 ## 좌표계 정의
