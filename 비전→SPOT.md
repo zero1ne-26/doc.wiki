@@ -26,7 +26,7 @@ Vision → Spot 으로 발행하는 토픽입니다. <br>
 | `timestamp` | number | 발행 시각 (Unix epoch 초). |
 | `person` | object/null | 세션 주체. 세션이 없거나 1초 이상 안 보이면 `null` |
 | `person.x`, `person.y` | number | 좌표계 기준 위치, cm |
-| `spot` | object/null | 스팟. 1.5초 이상 안 보이면 `null` |
+| `spot` | object/null | 스팟. 1초 이상 안 보이면 `null` |
 | `spot.x`, `spot.y` | number | 좌표계 기준 위치, cm. 카메라 4대 평균 측정값 |
 | `spot.yaw` | number/null | 방향(도). +X축 방향이 0°, 반시계(CCW) 양수, 0~360. 방향 판정 불가 시 `null` |
 | `spot.conf` | number | 검출 confidence (0~1) |
