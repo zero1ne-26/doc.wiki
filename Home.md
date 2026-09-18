@@ -20,7 +20,7 @@
 | 5 | **[배포](DEPLOYMENT)** | cloud-build / local-run 모델, ghcr.io 태깅, 시크릿 로테이션, 백업·복구, 하드웨어 사이징 |
 | 6 | **[개발](DEVELOPMENT)** | 향후 개발 환경 — mock 어댑터, 페이즈 게이트, 코드 품질 기준 |
 | 7 | **[운영](OPERATIONS)** | 비기술 운영자용 일일 런오브쇼 — 폴백 / e-stop 동작 |
-| 7 | **[비전→spot](비전→spot)** | Vision - SPOT |
+| 7 | **[비전→spot](비전 → spot)** | Vision - SPOT |
 
 ## 기획
 
