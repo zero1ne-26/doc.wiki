@@ -176,7 +176,6 @@
 | `park` | 공원 |
 | `home` | 집 |
 | `mart` | 마트 |
-| `cafe` | 카페 |
 
 - 어느 zone 에도 속하지 않으면 `zone_id` 는 `none` 으로 나갑니다.
 
