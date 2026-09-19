@@ -24,6 +24,7 @@
    13. [반려로봇(REX) 명령 요청](#13-반려로봇rex-명령-요청)
    14. [세션 모드 설정](#14-세션-모드-설정)
    15. [로봇팔(UF850) 명령 요청](#15-로봇팔uf850-명령-요청)
+   16. [SPOT 다음 장소로 이동 요청](#16-spot-다음-장소로-이동-요청)
 4. [SERVER → CLIENT (응답 / 서버 발행)](#server--client-응답--서버-발행)
    1. [페르소나 생성 응답](#1-페르소나-생성-응답)
    2. [세션 종료 응답](#2-세션-종료-응답)
@@ -92,6 +93,7 @@
 | `orchestration/{sessionId}/event/option/select` | C→S | 1 | - | 이벤트 선택지 선택 요청 |
 | `orchestration/{sessionId}/companion/command` | C→S | 1 | - | 반려로봇(REX) 명령 요청 |
 | `orchestration/{sessionId}/arm/command` | C→S | 1 | - | 로봇팔(UF850) 명령 요청 |
+| `orchestration/{sessionId}/spot/navigate-next` | C→S | 1 | - | SPOT "다음 장소로 이동" 요청 — 목적지는 서버가 세션 코스에서 해석 (2026-09-19) |
 | `orchestration/{sessionId}/ai/mode` | C→S | 1 | O | 세션 모드 설정 (미래차가 발행, car/chat) |
 
 ### SERVER → CLIENT
@@ -117,6 +119,7 @@
 | `orchestration/{sessionId}/spot/command/response` | S→C | 1 | X | SPOT 명령 큐 등록 결과/거부 사유 |
 | `orchestration/{sessionId}/spot/ack` | S→C | 1 | X | SPOT 명령 접수·완료 응답 릴레이 |
 | `orchestration/{sessionId}/spot/plan` | S→C | 1 | X | SPOT 시나리오 진행 상황 릴레이 |
+| `orchestration/{sessionId}/spot/navigate-next/response` | S→C | 1 | X | "다음 장소로 이동" 큐 등록 결과(목적지·waypoint·command_id) 또는 거부 사유 (2026-09-19) |
 | `orchestration/spot/{robotId}/state` | S→C | 1 | O | SPOT 로봇 전역 상태 릴레이 |
 | `orchestration/spot/{robotId}/waypoints` | S→C | 1 | O | SPOT 이동 가능 지점 목록 릴레이 |
 | `orchestration/spot/{robotId}/scenarios` | S→C | 1 | O | SPOT 실행 가능 시나리오 목록 릴레이 |
@@ -785,6 +788,76 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 
 명령이 실제로 큐잉된 경우, 이후 진행 상황은 `orchestration/{sessionId}/arm/ack`로
 릴레이된다 ("24. 로봇팔(UF850) 명령 응답/릴레이" 참고).
+
+---
+
+### 16. SPOT 다음 장소로 이동 요청
+
+**Topic:** `orchestration/{sessionId}/spot/navigate-next`
+> (2026-09-19) 태블릿의 "SPOT, 다음 장소로" 버튼. 태블릿은 목적지(waypoint)를 몰라도 된다 — 서버가 세션 코스에서
+> 다음 장소를 고르고 그 장소에 매핑된 SPOT waypoint 로 `navigate_to` 를 보낸다.
+
+**Payload** (모든 필드 선택 — 빈 객체 `{}` 또는 빈 페이로드 허용)
+
+```json
+{
+  "from_location_id": "019a0b7e-..."
+}
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `from_location_id` | string | N | 지금 있는 장소 id. 비우면 서버가 Vision 위치 이력(`user_location_history`) 최신 장소를 현재로 본다. 이력도 없으면(출발 전) **첫 장소(visit_order 1)** 가 목적지 |
+
+**목적지 해석**
+
+1. 코스 = 이 세션의 `user_locations` (visit_order 오름차순, 활성 장소만)
+2. 현재 장소 = `from_location_id` → 없으면 위치 이력 최신 → 그것도 없으면 "출발 전"
+3. 목적지 = 현재 장소의 다음(visit_order+1). 출발 전이면 첫 장소. 현재가 코스에 없으면(비활성 등) 첫 장소.
+   현재가 마지막 장소면 `rejected` (`already at the last location of the course`)
+4. SPOT = 세션에 배정된 활성 spot 디바이스(`GetActiveSpotDeviceForUser`), waypoint = `device_locations.spot_waypoint_label`
+   (백오피스 "SPOT 장소 관리"에서 매핑). 매핑이 없으면 `rejected` (`destination not mapped …`)
+5. `navigate_to {destination: waypoint}` 를 디바이스 명령 큐에 적재 (`source: tablet`) — `spot/command` 와 같은 큐라
+   자동화·선택지 출처 명령과 로봇 단위로 직렬화된다
+
+**서버 발행 토픽**
+
+| 토픽 | Retained | 조건 | 설명 |
+|------|----------|------|------|
+| `orchestration/{sessionId}/spot/navigate-next/response` | X | 항상 | 아래 응답 |
+| `orchestration/{sessionId}/spot/ack` | X | 큐 적재 후 | SPOT 접수·완료 응답 릴레이 — `command_id` 로 매칭해 도착(`SUCCESS`)/실패(`ABORTED`/`FAULT_*`/`TIMEOUT`) 판단 |
+| `orchestration/{sessionId}/spot/plan` | X | 조건부 | 이동이 여러 스텝이면 진행 상황 릴레이 |
+
+**응답 페이로드** (`orchestration/{sessionId}/spot/navigate-next/response`)
+
+```json
+{
+  "ok": true,
+  "status": "queued",
+  "command_id": "019a0c11-...",
+  "from_location_id": "019a0b7e-...",
+  "from_location_name": "집",
+  "to_location_id": "019a0b7f-...",
+  "to_location_name": "마트",
+  "to_visit_order": 2,
+  "destination": "p2",
+  "robot_id": "spot-01"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `ok` | bool | 큐 적재 성공 여부 |
+| `status` | string | `queued` \| `rejected` |
+| `command_id` | string | 큐 잡 id = SPOT `command_id` (`spot/ack` 매칭 키) |
+| `error` | string | 거부 사유 — `no course assigned to this session` / `already at the last location of the course` / `no spot assigned to this session` / `spot device missing robot_id` / `destination not mapped to a SPOT waypoint …` / `invalid payload` |
+| `from_location_id` / `from_location_name` | string | 현재 장소로 본 장소 (출발 전이면 없음) |
+| `to_location_id` / `to_location_name` / `to_visit_order` | string / string / int | 목적지 장소와 방문 순서(1부터) |
+| `destination` | string | SPOT 에 보낸 waypoint label |
+| `robot_id` | string | 명령을 받은 SPOT |
+
+> 거부 응답에도 해석까지 된 `from_*`/`to_*` 는 채워서 내려준다(예: waypoint 미매핑이면 어느 장소가 문제인지 보이도록).
+> 사용자 위치 자체는 바꾸지 않는다 — 실제 도착은 Vision `cctv/person/zone` 으로 감지돼 `position`·도착 자동화가 돈다.
 
 ---
 
