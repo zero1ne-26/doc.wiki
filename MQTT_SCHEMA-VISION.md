@@ -372,6 +372,12 @@ vision 팀에서 보고 있는 비전용 대시보드가 따로 있는데요. �
 | `session_id` | string | Y | 세션 id |
 | `action_label` | string | Y | 행동 라벨 |
 
+> **서버 측 해석 (2026-09-19)** — Vision은 감지한 동작 1건만 발행하고, 태스크 완료 판정에는 관여하지 않는다.
+> 오케스트레이션 서버는 `type='person_action'` 태스크에 매핑된 `action_labels[]`를 **AND 조건**으로 본다 —
+> 배열의 동작을 *전부* 달성해야 태스크가 완료된다(순서 무관, 달성분은 유지). 달성/미달성 현황은 서버가
+> 태블릿에 `tasks[].action_progress.{cleared,remaining}`으로 내려보낸다.
+> 자세한 내용은 [오케스트레이션 서버 스키마](MQTT_SCHEMA-ORCHESTRATION_SERVER#dashboard)를 참고.
+
 ### **action label 종류**
 
 저희 프로젝트에서 나올 수 있는 라벨들입니다. 아래 라벨들 외의 action은 검출되지 않습니다!
