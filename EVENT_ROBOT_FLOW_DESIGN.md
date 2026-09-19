@@ -158,16 +158,16 @@ device_queue `handle()` 종료 시 `finalActionStatus(res)` 가 failed/timeout �
 - 백오피스: 이벤트 타입 "로봇 파이프라인" → "버튼(선택지)" 카드 + "🔁 파이프라인" 카드(버튼별 단계 편집, 시퀀스 다이어그램, 최근 이력). 이벤트 테스트 패널에 "버튼 선택 시뮬레이션"(가상 세션으로 종단 검증).
 - 미해결(§6-1): SPOT `run_scenario` 가 스텝 실패로 보내는 `ACCEPTED 이후 REJECTED` 는 아직 비종결로 취급돼 큐가 타임아웃(기본 30초)까지 기다린다 — 실패 정책과 함께 다음에 다룬다.
 
-## 8. 성공할 때까지 재시도 + 수동 재시도 (2026-09-19, 마이그레이션 126)
+## 8. 실패 시 멈춤 + 어드민 수동 재시도 (2026-09-19, 마이그레이션 126·127)
 
-§7-C 에서 보류했던 실패 정책의 첫 조각. "로봇팔 명령이 실패해도 SPOT 이 빈자리로 가 버리는" 문제를 액션 단위 재시도로 막는다.
+§7-C 에서 보류했던 실패 정책의 첫 조각. "로봇팔 명령이 실패해도 SPOT 이 빈자리로 가 버리는" 문제를 막는다.
+**재시도는 자동 반복이 아니라 어드민이 백오피스에서 직접 누른다** (126 에서 잠깐 넣었던 자동 반복·`automation_retry_max_attempts` 는 127 에서 폐기).
 
 | 항목 | 내용 |
 |---|---|
-| 켜는 곳 | 액션 카드 "🔁 성공까지 재시도" 체크 + 간격(초). 저장은 `params_json._retry_until_success=true`, `_retry_interval_ms`(기본 10000). 스키마 변경 없음. 디바이스로 나가는 params 에서는 서버가 제거(`popRetryParams`) |
-| 동작 | 큐 소비자(`device_queue.go retryJob`)가 종결 결과가 완료가 아니면(거절·FAULT_*·timeout·dispatch 오류) 같은 명령을 **새 command_id** 로 다시 적재(`attempt+1`, 지연=간격). 재시도 잡이 `Next` 체인을 그대로 물고 가므로 **뒤 단계(SPOT)는 성공한 뒤에만** 나간다 |
-| 중단 조건 | 강제 정지(FlushGroup) 또는 앱 설정 `automation_retry_max_attempts`(0=무제한) 도달 → 그때 failed 로 종결하고 체인은 기존대로 진행 |
-| 실행 로그 | `action_results[].status=retrying`(다음 시도 대기 중), `attempts`(시도 횟수), `retry_until_success`. `command_id` 는 최신 시도 것 |
-| 태스크 추적 잡 | 새 명령 행을 먼저 `user_task_commands` 에 남기고 이전 행을 failed 로 닫는다 — 전부 종결로 오인해 태스크가 조기 완료되지 않도록 |
-| 수동 재시도 | `POST /api/admin/automations/runs/{runId}/retry {action_id}` → `RetryRunFrom`: 그 단계부터 규칙의 **나머지 액션 전부**를 다시 체인 적재(같은 run 에 결과 덮어쓰기, attempts 이어 세기). 실패/타임아웃 단계에만 허용(아니면 409). 백오피스: 파이프라인 카드 실행 이력 · 자동화 실행 로그 페이지 · 사용자 상세 태스크 카드 · 테스트 패널의 실패 단계 옆 "🔁 재시도" 버튼 |
-| 미해결 | SPOT `run_scenario` 의 ACCEPTED→REJECTED 비종결 처리(§6-1)는 그대로. 재시도는 종결(timeout 포함) 뒤에만 걸린다 |
+| 켜는 곳 | 액션 카드 "⏸ 실패 시 멈춤 (재시도 버튼 대기)" 체크. 저장은 `params_json._hold_on_failure=true`(스키마 변경 없음). 디바이스로 나가는 params 에서는 서버가 제거(`popHoldOnFailure`) |
+| 동작 | 큐 소비자(`device_queue.go handle`)가 종결 결과가 완료가 아니면(거절·FAULT_*·timeout·dispatch 오류) 결과를 failed/timeout 으로 남기되 **Next 체인을 적재하지 않는다** — 뒤 단계(SPOT)는 `queued` 인 채 멈춤. 끄면 기존대로 실패해도 다음 단계 진행 |
+| 실행 로그 | `action_results[].hold_on_failure`, `awaiting_retry=true`(멈춰서 클릭을 기다리는 단계), `attempts`(수동 재시도 횟수). `command_id` 는 최신 시도 것 |
+| 수동 재시도 | `POST /api/admin/automations/runs/{runId}/retry {action_id}` → `RetryRunFrom`: 그 단계부터 규칙의 **나머지 액션 전부**를 새 command_id 로 다시 체인 적재(같은 run 에 결과 덮어쓰기, attempts 이어 세기). 실패/타임아웃 단계에만 허용(아니면 409). 태스크 추적 실행이면 되살아난 단계의 옛 `user_task_commands` 행을 superseded 로 닫아 자동 완료 판정이 새 행만 보게 한다 |
+| 버튼 위치 | 이벤트 상세 파이프라인 카드 실행 이력(단계별 로그 옆) · 자동화 실행 로그 페이지 · 사용자 상세 태스크 카드의 실행 로그 · 태스크/이벤트 테스트 패널. 실패/타임아웃 단계에만 나타난다 |
+| 미해결 | SPOT `run_scenario` 의 ACCEPTED→REJECTED 비종결 처리(§6-1)는 그대로. 멈춤은 종결(timeout 포함) 뒤에만 걸린다 |
