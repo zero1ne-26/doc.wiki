@@ -2358,6 +2358,9 @@ pending / in_progress → skip
 > `in_progress` 로 올린다(상세 타입처럼 태블릿이 `task/start` 를 보내지 않는 태스크도 로봇이 일하는 동안 "진행 중"으로 보인다).
 > 이 전이도 `task/start` 와 동일한 부수 효과를 낸다 — 대시보드 재발행, 이벤트 발행 시점 판단, 내레이션, **`ai/summary`(status=in_progress)**.
 > 명령이 전부 종결되면 자동 `completed`(→ `ai/summary` status=completed). 이미 진행 중/종결이면 무시.
+> **준비물 챙기기(packing, 2026-09-19):** `cctv/item/state` 로 준비물 중 하나라도 챙겨지면(`picked`) `in_progress`, **목록 전부**
+> 챙겨지면 자동 `completed`(포인트·`ai/summary`·순차 후속 동일). 단, 준비물 항목이 전부 CCTV 매핑돼 있어야 "전부 챙김"을 판정하며,
+> 미매핑 항목이 하나라도 있으면 자동 완료하지 않는다(태블릿 `task/complete` 또는 어드민 강제 완료 필요).
 
 ---
 
