@@ -27,15 +27,19 @@
 
 | 구분 | Topic | 방향 | 설명 |
 |------|-------|------|------|
-| REQUEST | physicalai/hub/request | 서버 → Hub | Hub 제어 명령 전송 |
-| RESPONSE | physicalai/hub/response | Hub → 서버 | Hub 상태 및 처리 결과 수신 |
-| STATUS | physicalai/hub/status | Hub → 서버 | Hub 실시간 상태 |
-| RESPONSE | physicalai/hub/event | Hub → 서버 | 시나리오 완료 및 이벤트 알림 |
+| REQUEST | `diorama/{device}/request` | 서버 → Hub | Hub 제어 명령 전송 |
+| RESPONSE | `diorama/{device}/response` | Hub → 서버 | Hub 상태 및 처리 결과 수신 |
+| STATUS | `diorama/{device}/status` | Hub → 서버 | Hub 실시간 상태 (retained) |
+| RESPONSE | `diorama/{device}/event` | Hub → 서버 | 시나리오 완료 및 이벤트 알림 |
+
+> **토픽 prefix (2026-09-19):** `physicalai/hub/*` → `diorama/{device}/*` 로 통일. `{device}` 는 요청 `target` 에서 서버가 정한다:
+> `NEURAL_TREE`→`ainueraltree`, `DRONE`→`dronestation`, `FACTORY`→`smartfactory`, `HYDROGEN`→`hydrogen`, `CAR1~4`→`autonomouscar/car1~4`,
+> 그 외는 소문자 영숫자. 서버는 `diorama/#` 를 구독해 `…/response` 만 처리한다. 브로커 ACL: `oc`·`hub` 계정 `diorama/#` 읽기/쓰기.
 ---
 
 ## REQUEST
 
-### Topic: physicalai/hub/request
+### Topic: diorama/{device}/request
 
 #### Payload
 
@@ -65,7 +69,7 @@
 
 #### REQUEST 
 
-### Topic: physicalai/hub/request
+### Topic: diorama/{device}/request
 ```json
 {
   "session_id":"SESSION001",
@@ -79,7 +83,7 @@
 }
 ```
 
-### Topic: physicalai/hub/request
+### Topic: diorama/{device}/request
 ```json
 {
   "session_id":"SESSION001",
@@ -89,7 +93,7 @@
 }
 ```
 
-### Topic: physicalai/hub/request
+### Topic: diorama/{device}/request
 ```json
 {
   "session_id":"SESSION001",
@@ -105,7 +109,7 @@
 
 ## RESPONSE
 
-### Topic: physicalai/hub/response
+### Topic: diorama/{device}/response
 
 #### Payload
 
@@ -149,7 +153,7 @@
 ## NEURAL_TREE (AI NEURAL TREE, Arduino) — 2026-09-19 구현 명세
 
 > 구현: [zero1ne-26/hub](https://github.com/zero1ne-26/hub) (Python, Arduino 시리얼 ↔ MQTT 브리지). 위 REQUEST/RESPONSE 포맷을 그대로 쓰며
-> `target: "NEURAL_TREE"` 인 요청만 처리한다(다른 target 은 무시). 브로커 계정 `hub` (`physicalai/#` 읽기/쓰기), 서버(`oc`)도 `physicalai/#` 허용.
+> `target: "NEURAL_TREE"` 인 요청만 처리한다(다른 target 은 무시). 브로커 계정 `hub` (`diorama/#` 읽기/쓰기), 서버(`oc`)도 `diorama/#` 허용.
 
 ### 명령 (`command`)
 
@@ -162,7 +166,7 @@
 
 대소문자 무시. 모르는 command 는 `result: "FAIL"`, `message: "unknown command …"`. `payload` 는 현재 사용하지 않는다(무시).
 
-### REQUEST 예시 — `physicalai/hub/request`
+### REQUEST 예시 — `diorama/ainueraltree/request`
 
 ```json
 {
@@ -177,7 +181,7 @@
 오케스트레이션 서버는 백오피스 자동화의 **Hub 액션**(command/target/scenario_id)을 이 형식으로 발행하고, 응답의
 `(session_id, scenario_id, command)` 로 매칭해 단계를 종결한다 — 그러므로 **응답은 요청의 세 값을 그대로 돌려준다**.
 
-### RESPONSE 예시 — `physicalai/hub/response`
+### RESPONSE 예시 — `diorama/ainueraltree/response`
 
 ```json
 {
@@ -200,7 +204,7 @@
 | `payload.arduino` | Arduino 원문 응답 줄 배열 |
 | `payload.elapsed_ms` / `payload.sent` | 처리 시간 / 실제 보낸 시리얼 명령 |
 
-### STATUS — `physicalai/hub/status` (retained, 10초 하트비트 + 명령 처리 직후)
+### STATUS — `diorama/ainueraltree/status` (retained, 10초 하트비트 + 명령 처리 직후)
 
 ```json
 { "target": "NEURAL_TREE", "connection": "online", "serial": "connected", "port": "/dev/ttyACM1",

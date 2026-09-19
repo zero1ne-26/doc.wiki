@@ -73,7 +73,7 @@
 | **SPOT 명령 정의 UI** | `task_options` / `event_options`의 `spot_action`, `spot_destination_mode`, `spot_params` + `backoffice/.../components/SpotOptionFields.tsx`, `spotOptions.ts` | "선택지를 고르면 SPOT 명령"이 이미 구현됨. 트리거만 "선택 → 도착"으로 바꾸면 같은 모델. **태스크·이벤트 상세 화면에 이미 SPOT 연동 UI가 있으므로 도착 자동화도 같은 화면에 붙인다** |
 | **SPOT 디스패치** | `internal/mqttx/spot.go` `DispatchSpotCommand()`, `SpotQueue` | 세션 → 배정 장소 → `devices.type='spot'` resolve + 큐잉 + ack/plan 릴레이 전부 재사용 |
 | **디바이스 ↔ 장소 배정** | `devices` + 장소 배정, `SpotManagement`(waypoint label 매핑) | 로봇팔·반려로봇도 같은 방식으로 `devices.type`만 추가하면 resolve 가능 |
-| **Hub 명령 포맷** | [`MQTT_SCHEMA-HUB`](MQTT_SCHEMA-HUB) `physicalai/hub/request` `{session_id, scenario_id, command, target, payload, timestamp}` | 범용 포맷이 이미 확정 |
+| **Hub 명령 포맷** | [`MQTT_SCHEMA-HUB`](MQTT_SCHEMA-HUB) `diorama/{device}/request` `{session_id, scenario_id, command, target, payload, timestamp}` | 범용 포맷이 이미 확정 |
 | **보유 아이템 판정** | `task_options.required_product_id` + 스토어 구매(`store_purchase.go`, `orchestration/{sessionId}/store/owned`) | "이 상품을 가진 세션만" 조건이 선택지 단위로 이미 존재 → 규칙 조건으로 그대로 확장 |
 | **테스트 경로** | 사용자 상세 "위치 테스트" 탭 (`POST /admin/users/:id/position/test`) | `recordLocationChange`를 타므로 자동화 규칙도 함께 발화 → 별도 테스트 화면 불필요 |
 
@@ -172,7 +172,7 @@ vision/position/person 수신
                       3. fire_policy · cooldown 검사 (automation_runs 최근 행 조회)
                       4. 액션을 display_order 순으로 goroutine에서 delay_ms 두고 디스패치
                            spot      → DispatchSpotCommand() 재사용 (세션 배정 장소의 spot 디바이스 resolve)
-                           hub       → physicalai/hub/request publish
+                           hub       → diorama/{device}/request publish
                            robot_arm / companion → params_json.topic 으로 payload publish (스키마 확정 전 임시)
                       5. automation_runs 기록 (skipped 포함), ack/response 릴레이 수신 시 결과 갱신
 ```
@@ -217,7 +217,7 @@ consumer      → Receive → delay_ms 대기 → MQTT 발행 → 완료 신호 
   내줄 수 있어 소비자도 그룹별 락으로 한 번 더 직렬화한다.)
 - **규칙 안 액션 체인**: 첫 액션만 큐에 넣고 `job.next`로 다음 액션을 실어, 앞 액션 완료 후
   소비자가 다음을 적재한다 → 디바이스가 달라도 액션은 순차. `delay_ms` = "앞 액션 완료 후 대기".
-- **완료 신호**: SPOT `robot/{id}/ack` 종결 status · Hub `physicalai/hub/response.result` ·
+- **완료 신호**: SPOT `robot/{id}/ack` 종결 status · Hub `diorama/{device}/response.result` ·
   로봇팔/반려로봇은 스키마 확정 전까지 `params.duration_ms`(기본 3초) 경과를 완료로 간주.
 - **타임아웃**: `arrival_automation_actions.timeout_ms`(기본 30초). 넘기면 `timeout`으로 기록하고
   다음으로 진행. 가시성 타임아웃을 delay+timeout+여유로 늘려 재전달을 막고, 소비자가 두 번 죽으면 DLQ.
@@ -308,7 +308,7 @@ consumer      → Receive → delay_ms 대기 → MQTT 발행 → 완료 신호 
 | 디바이스 | 입력 | 비고 |
 |---|---|---|
 | SPOT | `SpotOptionFields` **그대로 재사용** (`spot_action` / `spot_destination_mode` / scenario·variables·follow mode) | `navigate_to`의 destination은 세션 장소 → waypoint label로 동적 계산(own/next). 2026-09-16부터 `destination_mode=waypoint`이면 편집기에서 SPOT의 retained waypoints 목록(+장소 매핑)에서 고른 `params.destination`을 그대로 사용 — SPOT 테스트 화면과 동일 |
-| Hub | `command`, `target`, `scenario_id`, `payload`(JSON) | `physicalai/hub/request` 포맷 확정됨 |
+| Hub | `command`, `target`, `scenario_id`, `payload`(JSON) | `diorama/{device}/request` 포맷 확정됨 |
 | 로봇팔 · 반려로봇 | **토픽 문자열 + payload JSON 자유 입력** + ⚠️ "스키마 미확정" 배지 | 스키마 확정되면 드롭다운/타입드 폼으로 교체. `session_id`는 서버가 자동 주입 |
 
 공통: `delay_ms` 숫자 입력, 순서, **필요 아이템(선택)** — 이 액션만 해당 상품 보유 시 실행.

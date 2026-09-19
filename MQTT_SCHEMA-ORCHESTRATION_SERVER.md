@@ -2416,8 +2416,8 @@ Content-Type: multipart/form-data
           → { event_id, title, type, category, description, options[], device? }
 23. 디바이스 명령 큐 (ministack SQS FIFO, 디바이스별 직렬화)
           16·17·24에서 들어온 SPOT/Hub/로봇팔/반려로봇 명령을 앞 명령 완료(ack/timeout) 후
-          순서대로 발행: robot/{robotId}/command · physicalai/hub/request · …
-          완료 신호: robot/{robotId}/ack 종결 status · physicalai/hub/response
+          순서대로 발행: robot/{robotId}/command · diorama/{device}/request · …
+          완료 신호: robot/{robotId}/ack 종결 status · diorama/{device}/response
     수신: orchestration/{sessionId}/spot/ack · …/spot/plan (릴레이)
           orchestration/spot/{robotId}/state · waypoints · scenarios · estop (로봇 전역, retained)
 24. 도착/이탈 자동화 (19번 도착 시)

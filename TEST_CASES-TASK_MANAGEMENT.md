@@ -360,7 +360,7 @@
 | I-04 | SPOT fault | `fault BATTERY_LOW 15%` | 명령 요청 | 정책 확인(거부/경고), 백오피스 SPOT 테스트 화면에 표시 | 백오피스 |
 | I-05 | 반려로봇 태스크 | 집 "홈 발렛 모드"(디바이스 반려로봇, 첨부 있음) | task/start | 도착 자동화 규칙 있으면 `robot/REX/command` 발행 | Loki |
 | I-06 | LG 가전 태스크 | 차 "[TEST] LG 가전 공기청정기 실행"(lg_entity/lg_option 메타) | task/start | HA 호출 로그, 실패 시 태스크 상태는 유지 | Loki |
-| I-07 | Hub 태스크 | 마트 "[MART-17] AUM 드론 긴급배송"(Physical AI Hub) | 선택·시작 | `physicalai/hub/request` 발행 여부 | Loki |
+| I-07 | Hub 태스크 | 마트 "[MART-17] AUM 드론 긴급배송"(Physical AI Hub) | 선택·시작 | `diorama/{device}/request` 발행 여부 | Loki |
 | I-08 | 태스크 device 필드 | "빈 집 확인"(Space-CCTV#1), "컨디션 기반 하루 브리핑"(Diorama-CCTV#2) | dashboard | `device{id,name}`이 devices/list와 일치 | 둘 비교 |
 
 ### J. 백오피스 태스크 관리 → 발행 반영
