@@ -93,7 +93,7 @@
 | `orchestration/{sessionId}/event/option/select` | C→S | 1 | - | 이벤트 선택지 선택 요청 |
 | `orchestration/{sessionId}/companion/command` | C→S | 1 | - | 반려로봇(REX) 명령 요청 |
 | `orchestration/{sessionId}/arm/command` | C→S | 1 | - | 로봇팔(UF850) 명령 요청 |
-| `orchestration/{sessionId}/spot/navigate-next` | C→S | 1 | - | SPOT "다음 장소로 이동" 요청 — 목적지는 서버가 세션 코스에서 해석 (2026-09-19) |
+| `orchestration/{sessionId}/spot/navigate-next` | C→S | 1 | - | SPOT "다음 장소로 이동" 요청 — `to_location_id` 지정 시 그 장소로, 없으면 서버가 세션 코스에서 다음 장소 해석 (2026-09-19) |
 | `orchestration/{sessionId}/ai/mode` | C→S | 1 | O | 세션 모드 설정 (미래차가 발행, car/chat) |
 
 ### SERVER → CLIENT
@@ -794,26 +794,30 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 ### 16. SPOT 다음 장소로 이동 요청
 
 **Topic:** `orchestration/{sessionId}/spot/navigate-next`
-> (2026-09-19) 태블릿의 "SPOT, 다음 장소로" 버튼. 태블릿은 목적지(waypoint)를 몰라도 된다 — 서버가 세션 코스에서
-> 다음 장소를 고르고 그 장소에 매핑된 SPOT waypoint 로 `navigate_to` 를 보낸다.
+> (2026-09-19) 태블릿의 "SPOT, 다음 장소로" 버튼. `to_location_id` 로 목적지 장소를 직접 지정할 수 있고,
+> 없으면 태블릿은 목적지(waypoint)를 몰라도 된다 — 서버가 세션 코스에서 다음 장소를 고른다.
+> 어느 쪽이든 그 장소에 매핑된 SPOT waypoint 로 `navigate_to` 를 보낸다.
 
 **Payload** (모든 필드 선택 — 빈 객체 `{}` 또는 빈 페이로드 허용)
 
 ```json
 {
+  "to_location_id": "019a0b7f-...",
   "from_location_id": "019a0b7e-..."
 }
 ```
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| `from_location_id` | string | N | 지금 있는 장소 id. 비우면 서버가 Vision 위치 이력(`user_location_history`) 최신 장소를 현재로 본다. 이력도 없으면(출발 전) **첫 장소(visit_order 1)** 가 목적지 |
+| `to_location_id` | string | N | **목적지 장소 id.** 주면 그 장소로 바로 안내 — 단, 이 세션 코스(`user_locations`)에 포함된 장소여야 하고, 아니면 `rejected` (`destination not in this session's course`) |
+| `from_location_id` | string | N | 지금 있는 장소 id. `to_location_id` 가 없을 때만 다음 장소 계산에 쓰인다. 비우면 서버가 Vision 위치 이력(`user_location_history`) 최신 장소를 현재로 본다. 이력도 없으면(출발 전) **첫 장소(visit_order 1)** 가 목적지 |
 
 **목적지 해석**
 
 1. 코스 = 이 세션의 `user_locations` (visit_order 오름차순, 활성 장소만)
-2. 현재 장소 = `from_location_id` → 없으면 위치 이력 최신 → 그것도 없으면 "출발 전"
-3. 목적지 = 현재 장소의 다음(visit_order+1). 출발 전이면 첫 장소. 현재가 코스에 없으면(비활성 등) 첫 장소.
+2. `to_location_id` 가 있으면 → 목적지 = 그 장소 (코스에 없으면 `rejected`). 현재 장소는 응답 정보용으로만 해석. 3번은 건너뜀
+3. `to_location_id` 가 없으면: 현재 장소 = `from_location_id` → 없으면 위치 이력 최신 → 그것도 없으면 "출발 전".
+   목적지 = 현재 장소의 다음(visit_order+1). 출발 전이면 첫 장소. 현재가 코스에 없으면(비활성 등) 첫 장소.
    현재가 마지막 장소면 `rejected` (`already at the last location of the course`)
 4. SPOT = 세션에 배정된 활성 spot 디바이스(`GetActiveSpotDeviceForUser`), waypoint = `device_locations.spot_waypoint_label`
    (백오피스 "SPOT 장소 관리"에서 매핑). 매핑이 없으면 `rejected` (`destination not mapped …`)
@@ -850,7 +854,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `ok` | bool | 큐 적재 성공 여부 |
 | `status` | string | `queued` \| `rejected` |
 | `command_id` | string | 큐 잡 id = SPOT `command_id` (`spot/ack` 매칭 키) |
-| `error` | string | 거부 사유 — `no course assigned to this session` / `already at the last location of the course` / `no spot assigned to this session` / `spot device missing robot_id` / `destination not mapped to a SPOT waypoint …` / `invalid payload` |
+| `error` | string | 거부 사유 — `no course assigned to this session` / `already at the last location of the course` / `destination not in this session's course` / `no spot assigned to this session` / `spot device missing robot_id` / `destination not mapped to a SPOT waypoint …` / `invalid payload` |
 | `from_location_id` / `from_location_name` | string | 현재 장소로 본 장소 (출발 전이면 없음) |
 | `to_location_id` / `to_location_name` / `to_visit_order` | string / string / int | 목적지 장소와 방문 순서(1부터) |
 | `destination` | string | SPOT 에 보낸 waypoint label |
