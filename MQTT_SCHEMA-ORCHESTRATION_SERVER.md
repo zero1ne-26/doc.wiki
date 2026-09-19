@@ -921,6 +921,14 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > | `arrival` | 장소 도착(`cctv/person/zone`으로 장소가 바뀐 순간) | — | `narrative:arrival:{location_id}` |
 > | `task_status` | `task/start`·`task/complete`·`task/skip` 직후 | `task_id`, `status`(`started`\|`completed`\|`skipped`) | `narrative:task_status:{task_id}:{status}` |
 > | `car_step` | 미래차 `future-car/response`의 `route`(스텝 이동 시작)와 `state phase=arrived`(스텝 도착) | `step`(1~4) | `narrative:car_step:{step}:route` / `…:arrived` |
+> | `location_complete` | (2026-09-19) 한 장소의 태스크가 전부 끝난 순간(완료/건너뜀, 세션·장소당 1회) + `location_complete_summary_delay_seconds`(기본 5초) 지연 | `location_id` | `narrative:location_complete:{location_id}` |
+> | `event_precursor` | (2026-09-19) 이벤트 팝업 발행이 결정된 뒤 `event_precursor_summary_delay_seconds`(기본 5초) 지연 — "왜 이 상황이 생기는지" 전조. 이 뒤 `event_publish_after_precursor_seconds`(기본 5초) 더 기다렸다가 `orchestration/{sessionId}/event` 발행 | `event_id`, `location_id` | `narrative:event_precursor:{event_id}` |
+>
+> `location_complete`·`event_precursor`는 프롬프트가 각각 `location_complete_summary_prompt` / `event_precursor_summary_prompt`로 분리돼 있고
+> (앱 설정), 같은 세션의 두 요약이 같은 태스크 완료에서 동시에 생겨도 서로 지연(초)만큼 간격을 두고 나간다. 전조 요약 치환 변수:
+> `{{event_title}} {{event_category}} {{event_type}} {{event_description}} {{event_options}} {{trigger}}` + 공통(`{{persona_name}} {{persona_summary}} {{user_description}} {{location_name}} {{task_list}} {{journey}} {{recent}}`).
+> 장소 완료 요약 치환 변수: `{{task_list}}`(이 장소 태스크 + ↳ 결과) `{{completed_task_history}} {{next_location_name}} {{next_task_list}}` + 공통.
+> `event_precursor_summary_enabled=0`이면 예전처럼 결정 즉시 이벤트 발행.
 >
 > **LLM에 넘기는 컨텍스트** — 현재 태스크만 보지 않는다: 사용자 프로필(메타 응답 문장·자녀 여부), AI 동반자
 > (이름·요약, `prompt`는 system), **오늘 여정 전체**(방문 순서대로 장소·상황 요약·장소별 태스크의 상태/타입/
