@@ -9,6 +9,7 @@
 - [개요](#개요)
 - [REQUEST](#request)
 - [RESPONSE](#response)
+- [NEURAL_TREE 구현 명세](#neural_tree-ai-neural-tree-arduino--2026-09-19-구현-명세)
 - [QoS / 기타 설정](#qos--기타-설정)
 - [비고](#비고)
 
@@ -145,6 +146,72 @@
 ```
 
 ---
+## NEURAL_TREE (AI NEURAL TREE, Arduino) — 2026-09-19 구현 명세
+
+> 구현: [zero1ne-26/hub](https://github.com/zero1ne-26/hub) (Python, Arduino 시리얼 ↔ MQTT 브리지). 위 REQUEST/RESPONSE 포맷을 그대로 쓰며
+> `target: "NEURAL_TREE"` 인 요청만 처리한다(다른 target 은 무시). 브로커 계정 `hub` (`physicalai/#` 읽기/쓰기), 서버(`oc`)도 `physicalai/#` 허용.
+
+### 명령 (`command`)
+
+| `command` (별칭 허용) | Arduino 시리얼 | 설명 | 응답 대기 |
+|---|---|---|---|
+| `TREE_ON` (`ON`, `LED_ON`, `1`) | `ON` | 트리 켜기 | 2초 |
+| `TREE_OFF` (`OFF`, `LED_OFF`, `0`) | `OFF` | 트리 끄기 | 2초 |
+| `TREE_STATUS` (`STATUS`, `S`) | `STATUS` | 상태 조회 | 2초 |
+| `TREE_TEST` (`TEST`, `T`) | `TEST` | 테스트 패턴 실행 | 15초 |
+
+대소문자 무시. 모르는 command 는 `result: "FAIL"`, `message: "unknown command …"`. `payload` 는 현재 사용하지 않는다(무시).
+
+### REQUEST 예시 — `physicalai/hub/request`
+
+```json
+{
+  "session_id": "01a0b7a9-001c-...",
+  "scenario_id": "SCN-TREE",
+  "command": "TREE_ON",
+  "target": "NEURAL_TREE",
+  "timestamp": "2026-09-19T15:30:00+09:00"
+}
+```
+
+오케스트레이션 서버는 백오피스 자동화의 **Hub 액션**(command/target/scenario_id)을 이 형식으로 발행하고, 응답의
+`(session_id, scenario_id, command)` 로 매칭해 단계를 종결한다 — 그러므로 **응답은 요청의 세 값을 그대로 돌려준다**.
+
+### RESPONSE 예시 — `physicalai/hub/response`
+
+```json
+{
+  "session_id": "01a0b7a9-001c-...",
+  "scenario_id": "SCN-TREE",
+  "command": "TREE_ON",
+  "target": "NEURAL_TREE",
+  "result": "SUCCESS",
+  "message": "TREE ON",
+  "payload": { "tree": "on", "arduino": ["TREE ON"], "elapsed_ms": 312, "sent": "ON" },
+  "timestamp": "2026-09-19T15:30:00+09:00"
+}
+```
+
+| 필드 | 설명 |
+|---|---|
+| `result` | `SUCCESS` = 시리얼 전송·응답 수신 완료 / `FAIL` = 시리얼 미연결·I/O 오류·알 수 없는 command |
+| `message` | Arduino 응답 줄을 ` \| ` 로 이어 붙인 것, 실패면 오류 사유 |
+| `payload.tree` | 브리지가 추정한 트리 상태 `on` \| `off` \| `unknown` |
+| `payload.arduino` | Arduino 원문 응답 줄 배열 |
+| `payload.elapsed_ms` / `payload.sent` | 처리 시간 / 실제 보낸 시리얼 명령 |
+
+### STATUS — `physicalai/hub/status` (retained, 10초 하트비트 + 명령 처리 직후)
+
+```json
+{ "target": "NEURAL_TREE", "connection": "online", "serial": "connected", "port": "/dev/ttyACM1",
+  "simulate": false, "tree": "on", "last_error": "", "timestamp": "2026-09-19T15:30:10+09:00" }
+```
+
+- `connection`: `online` / `offline` — 브리지 프로세스가 죽으면 브로커 **LWT** 가 `offline` 을 대신 발행
+- `serial`: `connected` / `disconnected` — Arduino 가 빠지면 disconnected 로 바뀌고 다음 명령에서 자동 재연결 시도
+
+---
+
 ## QoS / 기타 설정
 
 | 항목 | 내용 |
