@@ -2349,10 +2349,15 @@ Content-Type: multipart/form-data
 ```
 pending → in_progress → completed
            (task/start)  (task/complete)
+           (로봇 명령 발행*)  (명령 전부 종결 → 자동 완료*)
 
 pending / in_progress → skip
                         (task/skip, 포인트 미지급)
 ```
+> \* **2026-09-19:** 태스크 소유 자동화 규칙이나 선택지로 SPOT·로봇팔·반려로봇·LG·Hub 명령이 나가는 순간 서버가 태스크를
+> `in_progress` 로 올린다(상세 타입처럼 태블릿이 `task/start` 를 보내지 않는 태스크도 로봇이 일하는 동안 "진행 중"으로 보인다).
+> 이 전이도 `task/start` 와 동일한 부수 효과를 낸다 — 대시보드 재발행, 이벤트 발행 시점 판단, 내레이션, **`ai/summary`(status=in_progress)**.
+> 명령이 전부 종결되면 자동 `completed`(→ `ai/summary` status=completed). 이미 진행 중/종결이면 무시.
 
 ---
 
