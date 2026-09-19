@@ -333,12 +333,32 @@ sequenceDiagram
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
 | `context_id` | string | N | 요청 고유 ID (UUID v7). 비어 있으면 서버가 자동 생성 |
-| `context` | string | Y | 요약할 원문 텍스트 |
+| `context` | string | 조건부 | 요약할 원문 텍스트. 프롬프트에 `{{context}}`가 있으면 그 자리에, 없으면 프롬프트 뒤에 붙는다. 프롬프트가 세션 치환 변수를 하나라도 쓰면 생략 가능(2026-09-19) |
+| `task_id` | string | N | (2026-09-19) `{{task_title}}`/`{{task_description}}`/`{{robot_label}}` 대상 태스크. 없으면 현재 장소의 `in_progress` → 첫 `pending` 태스크 |
+| `trigger` | string | N | (2026-09-19) `{{trigger}}` 값. 없으면 `사용자 요약 요청` |
+| `environment_state` | string | N | (2026-09-19) `{{environment_state}}` 값. 서버에 환경 센서 소스가 없어 미지정 시 `(정보 없음)` |
 
 > `prompt` 필드는 더 이상 클라이언트가 지정하지 않는다. 요약 프롬프트는 어드민 "앱 설정" 페이지의
 > `ai_summarize_prompt` 설정값으로 서버가 관리하며, 요청 수신 시 이 값을 사용해 LLM을 호출한다.
 > 2026-09-06부터 세션에 매핑된 **AI 동반자의 `prompt`(성격·말투 지시)를 system 프롬프트로 함께 태운다** —
 > `ai/request` 채팅과 같은 말투로 요약이 나온다. 페르소나가 없거나 prompt가 비어 있으면 system 없이 호출.
+>
+> **치환 변수 (2026-09-19):** `ai_summarize_prompt`의 `{{...}}`를 요청 수신 시 세션 상태로 채운다. 실데이터가 없으면 `(정보 없음)`.
+>
+> | 변수 | 출처 |
+> |---|---|
+> | `{{persona_name}}` `{{persona_summary}}` | 세션 AI 동반자 title / summary |
+> | `{{user_description}}` | `users.description` (CCTV 외형 분석 원문) |
+> | `{{location_name}}` | `user_location_history` 최신 행의 장소 |
+> | `{{task_list}}` | 현재 장소의 태스크 `- 제목 [대기/진행 중/완료/건너뜀]` 줄 |
+> | `{{task_title}}` `{{task_description}}` `{{robot_label}}` | `task_id`(없으면 현재 장소 in_progress → 첫 pending) 태스크; robot_label은 디바이스가 spot이면 `SPOT` 아니면 `반려로봇` |
+> | `{{trigger}}` | 요청 `trigger`, 없으면 `사용자 요약 요청` |
+> | `{{completed_task_history}}` | 완료한 태스크 `- [장소] 제목` 시간순(대상 태스크 제외) |
+> | `{{vision_state}}` | 현재 장소·체류시간, 표정(메모리 → `user_emotion_history` 최신), 성별(있을 때), packing 태스크면 준비물별 챙김/테이블 위/미확인 |
+> | `{{vision_updates}}` | 최근 장소 이동·표정 변화 이력 최신순 8건 (`- HH:MM (N분 전) 장소 이동 → 집`) |
+> | `{{device_state}}` | 로봇팔 state(온라인/오프라인·IDLE/EXECUTING·수신 경과). REX·SPOT은 서버가 state를 보관하지 않아 `실시간 상태 미수집` 고정 |
+> | `{{environment_state}}` | 요청 `environment_state`, 없으면 `(정보 없음)` (서버 측 소스 없음) |
+> | `{{context}}` | 요청 `context` 원문. 템플릿에 없으면 기존처럼 프롬프트 뒤에 빈 줄 두고 이어 붙임 |
 
 **서버 발행 토픽**
 
