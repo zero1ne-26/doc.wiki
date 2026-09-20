@@ -376,6 +376,12 @@ vision 팀에서 보고 있는 비전용 대시보드가 따로 있는데요. �
 > 오케스트레이션 서버는 `type='person_action'` 태스크에 매핑된 `action_labels[]`를 **AND 조건**으로 본다 —
 > 배열의 동작을 *전부* 달성해야 태스크가 완료된다(순서 무관, 달성분은 유지). 달성/미달성 현황은 서버가
 > 태블릿에 `tasks[].action_progress.{cleared,remaining}`으로 내려보낸다.
+>
+> **도착 직후 무시 구간 (2026-09-20)** — 서버는 세션이 그 태스크의 장소에 도착한 시각을 기준으로,
+> `app_settings.person_action_arrival_delay_seconds`(기본 5초)가 지나기 전에 수신한 `cctv/person/action`은
+> 무시한다. 도착 직후 카메라 프레임이 안정화되기 전 오탐으로 태스크가 로딩 중인데도 완료된 것처럼
+> 보이는 문제를 막기 위함 — Vision 쪽 발행 로직 변경은 필요 없다.
+>
 > 자세한 내용은 [오케스트레이션 서버 스키마](MQTT_SCHEMA-ORCHESTRATION_SERVER#dashboard)를 참고.
 
 ### **action label 종류**
