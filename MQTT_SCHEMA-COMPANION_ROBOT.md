@@ -131,7 +131,7 @@
 | capability | 채널 | params | 설명 |
 |------------|------|--------|------|
 | `stop` | 전 채널 | `channel`, `command_id`, `scenario_id` (모두 선택) | 정지·취소. 미지정 시 **전 채널** 중단 |
-| `say` | `audio` | `text`, `emotion`, `interrupt` | 발화 |
+| `say` | `audio` | `text`, `emotion`, `interrupt` | 발화. `voice_id`로 TTS 화자 선택|
 | `converse` | `audio` | `topic`, `goal`, `max_turns` | 대화 세션 |
 | `remind` | `audio` | `subject`, `when`, `repeat` | 리마인드 |
 | `led` | `led` | `pattern`, `color`, `duration_s` | LED 표현 |
@@ -151,6 +151,22 @@
 
 > 실제 지원 목록은 `robot/REX/capabilities`(retained)에 선언된다. 시나리오는 해당 토픽에 선언된 값만 사용한다.
 
+#### `say` voice 선택
+
+`say` 명령은 `params.voice_id`를 통해 발화 화자를 선택할 수 있다.
+`voice_id`는 `say` capability에만 적용하며 다른 capability에는 영향을 주지 않는다.
+
+| voice_id | TTS speaker | 설명 |
+|----------|-------------|------|
+| `sohee` | `Sohee` | Qwen CustomVoice Sohee |
+| `serena` | `Serena` | Qwen CustomVoice Serena |
+| `vivian` | `Vivian` | Qwen CustomVoice Vivian |
+| `eric` | `Eric` | Qwen CustomVoice Eric |
+
+`voice_id`는 선택 필드이며 생략 시 REX 기본 화자를 사용한다.
+지원하지 않는 값이 전달되면 `rejected(schema_invalid)`로 응답한다.
+화자 선택은 해당 `say` command에만 적용하며 이후 명령의 기본 화자를 변경하지 않는다.
+
 #### 예시
 
 ```json
@@ -167,6 +183,30 @@
     "step_index": 2,
     "reason": "관람객 부스 진입",
     "utterance_hint": "오랜만에 오셨네요!",
+    "must_complete": true
+  }
+}
+
+##### `say` + `voice_id` 예시
+
+```json
+{
+  "session_id": "abc123",
+  "command_id": "01KVOICE00000000000000001",
+  "robot_id": "REX",
+  "capability": "say",
+  "params": {
+    "text": "안녕하세요. 저는 REX예요!",
+    "voice_id": "sohee",
+    "emotion": "happy",
+    "interrupt": false
+  },
+  "priority": "operator",
+  "expires_at": "2026-09-20T07:00:00.000Z",
+  "context": {
+    "scenario_id": "SCN-VOICE-TEST-01",
+    "step_index": 1,
+    "reason": "REX 음성 화자 선택 테스트",
     "must_complete": true
   }
 }
