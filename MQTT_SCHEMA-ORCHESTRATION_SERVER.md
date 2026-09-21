@@ -1256,7 +1256,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | 필드 | 타입 | 설명 |
 |------|------|------|
 | `locations[].tasks[].action_labels` | string[] | 완료 조건 동작 라벨 (`type='person_action'`일 때만). **AND 조건** — 이 배열의 동작을 *전부* 달성해야 서버가 태스크를 **자동 완료**한다(진행 중 우선, 대기면 시작→완료; `task/complete` 불필요). 순서는 무관하고, 한 번 달성한 동작은 태스크가 끝날 때까지 유지된다. 진행 상황은 `action_progress`로 내려간다. 라벨은 [Vision 스키마](MQTT_SCHEMA-VISION#topic-cctvpersonaction)의 17종 |
-| `locations[].tasks[].action_progress` | object | 동작 달성 현황 (`type='person_action'`일 때만). 아래 두 배열의 합집합은 항상 `action_labels`와 같다 |
+| `locations[].tasks[].action_progress` | object | 동작 달성 현황 (`type='person_action'`일 때만). 아래 두 배열의 합집합은 항상 `action_labels`와 같다. **동일 취급 묶음(2026-09-21)**: Vision이 잘 구분하지 못하는 동작은 앱 설정 `person_action_equivalent_labels`(기본 `stretch oneself = cheer up`)로 한 묶음으로 보며, 묶음 중 하나만 감지돼도 묶음 전체가 `cleared`로 들어간다 |
 | `locations[].tasks[].action_progress.cleared` | string[] | **달성한** 동작 라벨. 달성 순서대로 |
 | `locations[].tasks[].action_progress.remaining` | string[] | **미달성** 동작 라벨. 비면 태스크가 완료된다 |
 | `locations[].tasks[].packing_items` | array | 준비물 목록 (`type='packing'`일 때만, 비어 있으면 필드 생략) |
