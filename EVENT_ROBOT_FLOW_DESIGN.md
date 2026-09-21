@@ -156,7 +156,7 @@ device_queue `handle()` 종료 시 `finalActionStatus(res)` 가 failed/timeout �
 
 - 서버: `ProcessEventOptionSelect`(MQTT 핸들러·테스트 패널 공용) → pipeline 이벤트면 `onOptionSelected` → `Run(Trigger=option_selected, TriggerEventID, TriggerOptionID)` → 규칙의 액션 체인을 디바이스 큐에 적재(앞 단계 종결 ack 대기). 응답 `{ok:true, status:"pipeline_queued"}`.
 - 백오피스: 이벤트 타입 "로봇 파이프라인" → "버튼(선택지)" 카드 + "🔁 파이프라인" 카드(버튼별 단계 편집, 시퀀스 다이어그램, 최근 이력). 이벤트 테스트 패널에 "버튼 선택 시뮬레이션"(가상 세션으로 종단 검증).
-- 미해결(§6-1): SPOT `run_scenario` 가 스텝 실패로 보내는 `ACCEPTED 이후 REJECTED` 는 아직 비종결로 취급돼 큐가 타임아웃(기본 30초)까지 기다린다 — 실패 정책과 함께 다음에 다룬다.
+- ~~미해결(§6-1)~~ **해결(2026-09-21)**: SPOT `REJECTED`·`BUSY` 를 종결(실패)로 처리 — 완료 응답이 오지 않는 ①단계 거절이라 즉시 실패로 끝내고 다음 명령으로 넘어간다(종전엔 30초 타임아웃을 채우며 큐가 밀렸음). `fault_detail` 이 실패 사유(예: `CHARGING`)로 남는다.
 
 ## 8. 실패 시 멈춤(기본) + 어드민 수동 재시도 (2026-09-19, 마이그레이션 126·127, 기본화 128)
 
@@ -170,4 +170,4 @@ device_queue `handle()` 종료 시 `finalActionStatus(res)` 가 failed/timeout �
 | 실행 로그 | `action_results[].hold_on_failure`, `awaiting_retry=true`(멈춰서 클릭을 기다리는 단계), `attempts`(수동 재시도 횟수). `command_id` 는 최신 시도 것 |
 | 수동 재시도 | `POST /api/admin/automations/runs/{runId}/retry {action_id}` → `RetryRunFrom`: 그 단계부터 규칙의 **나머지 액션 전부**를 새 command_id 로 다시 체인 적재(같은 run 에 결과 덮어쓰기, attempts 이어 세기). 실패/타임아웃 단계에만 허용(아니면 409). 태스크 추적 실행이면 되살아난 단계의 옛 `user_task_commands` 행을 superseded 로 닫아 자동 완료 판정이 새 행만 보게 한다 |
 | 버튼 위치 | 이벤트 상세 파이프라인 카드 실행 이력(단계별 로그 옆) · 자동화 실행 로그 페이지 · 사용자 상세 태스크 카드의 실행 로그 · 태스크/이벤트 테스트 패널. 실패/타임아웃 단계에만 나타난다 |
-| 미해결 | SPOT `run_scenario` 의 ACCEPTED→REJECTED 비종결 처리(§6-1)는 그대로. 멈춤은 종결(timeout 포함) 뒤에만 걸린다 |
+| 종결 조건 | SPOT `REJECTED`·`BUSY` 도 종결(실패, 2026-09-21). 멈춤은 종결(timeout 포함) 뒤에 걸린다 |

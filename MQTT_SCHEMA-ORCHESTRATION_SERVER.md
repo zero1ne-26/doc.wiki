@@ -531,7 +531,7 @@ sequenceDiagram
 > resolve한다. 배정된 장소에 활성 spot 디바이스가 없으면 `rejected`로 즉시 응답한다.
 >
 > 명령은 **디바이스 명령 큐**(ministack SQS FIFO, 로봇 단위 직렬화)에 적재되고(`status: "queued"`),
-> 같은 로봇의 앞 명령이 종결 ack(`SUCCESS`/`ABORTED`/`FAULT_*`/`TIMEOUT`)를 보내거나 타임아웃된 뒤
+> 같은 로봇의 앞 명령이 종결 ack(`SUCCESS`/`ABORTED`/`FAULT_*`/`TIMEOUT`, 그리고 완료 응답이 오지 않는 `REJECTED`/`BUSY` 는 즉시 실패 종결 — 2026-09-21)를 보내거나 타임아웃된 뒤
 > 순서대로 `robot/{robotId}/command`로 발행된다. 자동화 규칙·이벤트/태스크 선택지 출처의 SPOT 명령도
 > 같은 큐를 타므로 세션이 달라도 한 로봇엔 한 번에 하나만 나간다 (LOCATION_AUTOMATION_DESIGN §4.3).
 > 로봇별로 한 번에 하나의 명령만 실행되도록 오케스트레이션 서버가 큐를 관리한다
