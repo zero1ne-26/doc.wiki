@@ -19,6 +19,7 @@
 | REQUEST | [`server/session/end`](#topic-server-session-end) | 서버 → Vision | 세션(페르소나)이 끝났음을 알림 |
 | RESPONSE | [`cctv/person/zone`](#topic-cctv-person-zone) | Vision → 서버 | 현재 추적 중인 사람이 위치한 zone |
 | RESPONSE | [`cctv/person/emotion`](#topic-cctv-person-emotion) | Vision → 서버 | 현재 추적 중인 사람의 표정 인식 결과 |
+| RESPONSE | [`vision/position/spot`](#topic-vision-position-spot) | Vision → 서버 | 현재 추적 중인 Spot 의 위치 |
 | RESPONSE | [`cctv/person/profile`](#topic-cctv-person-profile) | Vision → 서버 | 현재 추적 중인 사람의 외형 설명 (세션당 1회) |
 | RESPONSE | [`cctv/item/state`](#topic-cctv-item-state) | Vision → 서버 | CCTV 내 미리 설정된 영역내 물건의 위치 여부 상태 (초당 1회) |
 | REQUEST | [`server/pokemon/start`](#topic-server-pokemon-start) | 서버 → Vision | 해당 포켓몬의 포획 판정을 시작하라는 알림 |
@@ -146,6 +147,39 @@
 
 - 표정에 변경이 있을 시에만 발행됩니다.
 - 얼굴이 잡히지 않으면 발행되지 않습니다.
+
+---
+
+<a id="topic-vision-position-spot"></a>
+### **Topic:** `vision/position/spot`
+
+Spot의 위치를 발행합니다. (1초 주기)
+
+#### **Payload**
+
+```json
+{
+  "session_id": "abc123",
+  "timestamp": 1690000000.123,
+  "x": 100.0,
+  "y": 100.0,
+  "zone_id": "home"
+}
+```
+
+| **필드** | **타입** | **필수** | **설명** |
+| --- | --- | --- | --- |
+| `session_id` | string | Y | 세션 id. 열린 세션이 없으면 `"none"` |
+| `timestamp` | number | Y | Unix epoch 초 (소수점 포함) |
+| `x` | number | Y | 월드 좌표 X (cm)|
+| `y` | number | Y | 월드 좌표 Y (cm)|
+| `zone_id` | string | Y | 현재 위치한 zone. 어느 zone에도 없으면 `"none"` |
+
+#### **서버 처리**
+
+- 서버는 이 토픽을 구독해 `zone_id`를 백오피스 장소(`locations.zone_id`)로 매핑한 뒤
+  `orchestration/{sessionId}/spot/position`(retained)으로 재발행한다. 자세한 내용은
+  [MQTT_SCHEMA-ORCHESTRATION_SERVER §20](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-ORCHESTRATION_SERVER#20-spot-현재-위치-vision-연동) 참고.
 
 ---
 
