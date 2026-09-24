@@ -233,3 +233,66 @@
 ## 비고
 
 <!-- 추가 사항이 있으면 작성해주세요 -->
+
+
+<html>
+<body>
+<!--StartFragment--><html><head></head><body><h2>SMART_FACTORY (Smart Factory, Raspberry Pi + Arduino) — 2026-09-24 구현 명세</h2><blockquote><p>구현: Raspberry Pi 기반 Smart Factory Hub (Python, Arduino 시리얼 ↔ MQTT 브리지 + Smart Factory 샘플 데이터 생성).<br>위 REQUEST/RESPONSE 포맷을 그대로 사용하며 <code inline="">target: "SMART_FACTORY"</code> 인 요청만 처리한다. 다른 <code inline="">target</code>은 무시한다.<br>브로커 계정 <code inline="">hub</code> (<code inline="">diorama/#</code> 읽기/쓰기), 서버(<code inline="">oc</code>)도 <code inline="">diorama/#</code> 읽기/쓰기를 허용한다.</p><p>현재 1차 구현 범위는 <strong>Smart Factory 이벤트 LED ON/OFF/STATUS 제어 + 샘플링된 Smart Factory 운영 데이터 MQTT 전송</strong>이다.<br>ACEBOTT 컨베이어 및 로봇팔 제어는 후속 단계에서 추가한다.</p></blockquote><hr><h2>MQTT Topic</h2>
+구분 | Topic | 방향
+-- | -- | --
+REQUEST | diorama/smartfactory/request | Orchestration → Hub
+RESPONSE | diorama/smartfactory/response | Hub → Orchestration
+STATUS | diorama/smartfactory/status | Hub → Orchestration
+TELEMETRY | diorama/smartfactory/telemetry | Hub → Orchestration
+
+<hr><h1>1차 구현 범위</h1><p>현재 SMART_FACTORY Hub의 1차 구현 범위는 다음과 같다.</p><pre><code class="language-text">Orchestration Server
+        │
+        │ MQTT
+        ▼
+Smart Factory Raspberry Pi
+        │
+        ├──── Sample Factory Data
+        │           │
+        │           └── MQTT TELEMETRY
+        │
+        └──── USB Serial
+                 │
+                 ▼
+              Arduino
+                 │
+          ┌──────┴──────┐
+          │             │
+       D6 RED         D7 GREEN
+       STOP            ACTIVE
+</code></pre><h3>현재 구현</h3><ul><li><p>MQTT REQUEST 수신</p></li><li><p><code inline="">target: SMART_FACTORY</code> 필터링</p></li><li><p>FACTORY_ON / FACTORY_OFF / FACTORY_STATUS</p></li><li><p>Arduino Serial 자동 연결</p></li><li><p>Arduino LED ON/OFF 제어</p></li><li><p>RESPONSE 반환</p></li><li><p>STATUS 10초 Heartbeat</p></li><li><p>MQTT LWT</p></li><li><p>샘플 Smart Factory 데이터 생성</p></li><li><p>TELEMETRY 3초 주기 발행</p></li><li><p>Raspberry Pi Terminal 로그</p></li></ul><h3>후속 구현</h3><p>2차 구현에서는 ACEBOTT ESP32를 Raspberry Pi Smart Factory Hub에 추가한다.</p><pre><code class="language-text">Smart Factory Raspberry Pi
+        │
+        ├── Arduino
+        │      └── LED
+        │
+        └── ACEBOTT ESP32
+               ├── Conveyor
+               └── Robot Arm
+</code></pre><p>이후 <code inline="">FACTORY_ON</code> 시나리오는 최종적으로 다음 흐름으로 확장한다.</p><pre><code class="language-text">FACTORY_ON
+    ↓
+GREEN LED ON
+    ↓
+Conveyor START
+    ↓
+Robot Arm PICK
+    ↓
+Robot Arm PLACE
+    ↓
+Conveyor START
+    ↓
+Production Complete
+    ↓
+Conveyor STOP
+    ↓
+GREEN LED OFF
+    ↓
+RED LED ON
+    ↓
+RESPONSE SUCCESS
+</code></pre></body></html><!--EndFragment-->
+</body>
+</html>
