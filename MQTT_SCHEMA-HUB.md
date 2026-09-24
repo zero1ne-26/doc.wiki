@@ -245,6 +245,69 @@ RESPONSE | diorama/smartfactory/response | Hub → Orchestration
 STATUS | diorama/smartfactory/status | Hub → Orchestration
 TELEMETRY | diorama/smartfactory/telemetry | Hub → Orchestration
 
+
+<html>
+<body>
+<!--StartFragment--><h1><span>REQUEST</span></h1><h2><span>Topic</span></h2><p class="isSelectedEnd"><code dir="ltr"><span>diorama/smartfactory/request</span></code></p><p class="isSelectedEnd"><span>오케스트레이션 서버에서 Smart Factory Hub로 제어 명령을 전달한다.</span></p><h3><span>REQUEST 예시 — FACTORY_ON</span></h3><pre dir="ltr"><code dir="ltr"><span>{
+  "session_id": "01a0b7a9-001c-...",
+  "scenario_id": "SCN-SMART-FACTORY",
+  "command": "FACTORY_ON",
+  "target": "SMART_FACTORY",
+  "timestamp": "2026-09-24T15:30:00+09:00"
+}</span></code></pre><p class="isSelectedEnd"><span>오케스트레이션 서버는 백오피스 자동화의 </span><strong><span>Hub 액션</span></strong><span>(</span><code dir="ltr"><span>command</span></code><span> / </span><code dir="ltr"><span>target</span></code><span> / </span><code dir="ltr"><span>scenario_id</span></code><span>)을 이 형식으로 발행한다.</span></p><p class="isSelectedEnd"><span>Hub는 </span><code dir="ltr"><span>target: "SMART_FACTORY"</span></code><span> 요청만 처리한다.</span></p><p class="isSelectedEnd"><span>다른 target의 요청은 무시한다.</span></p><p class="isSelectedEnd"><span>오케스트레이션 서버는 RESPONSE의</span></p><p class="isSelectedEnd"><code dir="ltr"><span>(session_id, scenario_id, command)</span></code></p><p class="isSelectedEnd"><span>조합으로 요청과 응답을 매칭하여 해당 시나리오 단계를 종결한다.</span></p><p class="isSelectedEnd"><span>따라서 RESPONSE에서는 요청의 다음 값을 </span><strong><span>변경하지 않고 그대로 반환한다.</span></strong></p><ul data-spread="false"><li><code dir="ltr"><span>session_id</span></code></li><li><code dir="ltr"><span>scenario_id</span></code></li><li><code dir="ltr"><span>command</span></code></li><li><code dir="ltr"><span>target</span></code></li></ul><div contenteditable="false"><hr></div><h1><span>RESPONSE</span></h1><h2><span>Topic</span></h2><p class="isSelectedEnd"><code dir="ltr"><span>diorama/smartfactory/response</span></code></p><h3><span>RESPONSE 예시 — FACTORY_ON</span></h3><pre dir="ltr"><code dir="ltr"><span>{
+  "session_id": "01a0b7a9-001c-...",
+  "scenario_id": "SCN-SMART-FACTORY",
+  "command": "FACTORY_ON",
+  "target": "SMART_FACTORY",
+  "result": "SUCCESS",
+  "message": "FACTORY ON",
+  "payload": {
+    "factory": "on",
+    "led": "green",
+    "arduino": <span data-placeholder-token="true" class="text-token-text-primary cursor-text rounded-sm">[
+      "OK:LED_ON"
+    ]</span>,
+    "elapsed_ms": 285,
+    "sent": "LED_ON"
+  },
+  "timestamp": "2026-09-24T15:30:00+09:00"
+}</span></code></pre><h3><span>RESPONSE 예시 — FACTORY_OFF</span></h3><pre dir="ltr"><code dir="ltr"><span>{
+  "session_id": "01a0b7a9-001c-...",
+  "scenario_id": "SCN-SMART-FACTORY",
+  "command": "FACTORY_OFF",
+  "target": "SMART_FACTORY",
+  "result": "SUCCESS",
+  "message": "FACTORY OFF",
+  "payload": {
+    "factory": "off",
+    "led": "red",
+    "arduino": <span data-placeholder-token="true" class="text-token-text-primary cursor-text rounded-sm">[
+      "OK:LED_OFF"
+    ]</span>,
+    "elapsed_ms": 291,
+    "sent": "LED_OFF"
+  },
+  "timestamp": "2026-09-24T15:31:00+09:00"
+}</span></code></pre><h3><span>RESPONSE 필드</span></h3>
+필드 | 설명
+-- | --
+session_id | REQUEST의 session_id를 그대로 반환
+scenario_id | REQUEST의 scenario_id를 그대로 반환
+command | REQUEST의 command를 그대로 반환
+target | SMART_FACTORY
+result | SUCCESS = 시리얼 명령 전송 및 Arduino 응답 수신 완료 / FAIL = 시리얼 미연결, I/O 오류, 알 수 없는 command
+message | Arduino 응답 또는 처리 결과
+payload.factory | Hub가 관리하는 Smart Factory 이벤트 상태 on / off / unknown
+payload.led | 현재 이벤트 LED 상태 green / red / unknown
+payload.arduino | Arduino 원문 응답 줄 배열
+payload.elapsed_ms | 명령 처리 시간(ms)
+payload.sent | Arduino로 실제 전송한 명령
+timestamp | 응답 생성 시각
+
+<!--EndFragment-->
+</body>
+</html>
+
 <hr><h1>1차 구현 범위</h1><p>현재 SMART_FACTORY Hub의 1차 구현 범위는 다음과 같다.</p><pre><code class="language-text">Orchestration Server
         │
         │ MQTT
