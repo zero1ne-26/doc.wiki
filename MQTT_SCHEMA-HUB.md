@@ -701,3 +701,513 @@ RED LED ON
     ↓
 RESPONSE SUCCESS
 ```
+
+
+## HYDROGEN / BATTERY — 2026-09-24 구현 명세
+
+> 수소·배터리 충전소 디오라마는 오케스트레이션 서버의 MQTT 명령을 Raspberry Pi에서 수신하고, USB Serial을 통해 Arduino의 상태 LED를 제어한다.
+>
+> Raspberry Pi는 실제 센서 연결 전까지 수소·배터리 관련 테스트 데이터를 지속적으로 생성하여 MQTT를 통해 오케스트레이션 서버로 전송한다.
+
+---
+
+## 1. 시스템 구성
+
+    Orchestration Server
+            |
+            | MQTT
+            v
+    Mosquitto Broker
+    jscouple.site:1883
+            |
+            | diorama/hydrogen/#
+            v
+       Raspberry Pi
+            |
+            | USB Serial
+            | 115200 bps
+            v
+         Arduino
+         |     |
+        D6     D7
+       RED    GREEN
+
+---
+
+## 2. MQTT Broker
+
+    Broker   : jscouple.site
+    Port     : 1883
+    Username : oc
+    Password : 1234
+
+---
+
+## 3. MQTT Topic
+
+### REQUEST
+
+    diorama/hydrogen/request
+
+오케스트레이션 서버에서 수소·배터리 디오라마로 제어 명령을 전송한다.
+
+### RESPONSE
+
+    diorama/hydrogen/response
+
+Raspberry Pi가 오케스트레이션 명령 처리 결과를 반환한다.
+
+### STATUS
+
+    diorama/hydrogen/status
+
+수소·배터리 충전소의 현재 상태와 테스트 데이터를 1초 주기로 전송한다.
+
+---
+
+## 4. LED 제어 규칙
+
+| Arduino Pin | LED | 의미 |
+|---|---|---|
+| D6 | RED | 이벤트 중지 / IDLE |
+| D7 | GREEN | 이벤트 실행 / RUNNING |
+
+### IDLE
+
+    D6 RED   = ON
+    D7 GREEN = OFF
+
+### RUNNING
+
+    D6 RED   = OFF
+    D7 GREEN = ON
+
+---
+
+## 5. START_SCENARIO
+
+### Topic
+
+    diorama/hydrogen/request
+
+### Payload
+
+    {
+      "session_id": "SESSION-20260924-0001",
+      "scenario_id": "SCN-HYDROGEN-001",
+      "command": "START_SCENARIO",
+      "target": "HYDROGEN",
+      "payload": {
+        "mode": "HYDROGEN_CHARGING",
+        "vehicle": "CAR1"
+      },
+      "timestamp": "2026-09-24T18:00:00+09:00"
+    }
+
+### 처리 흐름
+
+    START_SCENARIO
+          |
+          v
+    Raspberry Pi
+          |
+          +-- system_state = RUNNING
+          |
+          +-- Serial "START"
+          |
+          v
+       Arduino
+          |
+          +-- D6 RED   = OFF
+          |
+          +-- D7 GREEN = ON
+
+---
+
+## 6. START_SCENARIO Response
+
+### Topic
+
+    diorama/hydrogen/response
+
+### Payload
+
+    {
+      "session_id": "SESSION-20260924-0001",
+      "scenario_id": "SCN-HYDROGEN-001",
+      "device": "HYDROGEN",
+      "command": "START_SCENARIO",
+      "result": "ACCEPTED",
+      "state": "RUNNING",
+      "timestamp": "2026-09-24T18:00:00+09:00"
+    }
+
+---
+
+## 7. STOP_SCENARIO
+
+### Topic
+
+    diorama/hydrogen/request
+
+### Payload
+
+    {
+      "session_id": "SESSION-20260924-0001",
+      "scenario_id": "SCN-HYDROGEN-001",
+      "command": "STOP_SCENARIO",
+      "target": "HYDROGEN",
+      "payload": {},
+      "timestamp": "2026-09-24T18:05:00+09:00"
+    }
+
+### 처리 흐름
+
+    STOP_SCENARIO
+          |
+          v
+    Raspberry Pi
+          |
+          +-- system_state = IDLE
+          |
+          +-- Serial "STOP"
+          |
+          v
+       Arduino
+          |
+          +-- D6 RED   = ON
+          |
+          +-- D7 GREEN = OFF
+
+충전 출력은 즉시 다음 상태로 변경한다.
+
+    charging_power_kw = 0.0
+
+---
+
+## 8. STOP_SCENARIO Response
+
+### Topic
+
+    diorama/hydrogen/response
+
+### Payload
+
+    {
+      "session_id": "SESSION-20260924-0001",
+      "scenario_id": "SCN-HYDROGEN-001",
+      "device": "HYDROGEN",
+      "command": "STOP_SCENARIO",
+      "result": "COMPLETED",
+      "state": "IDLE",
+      "timestamp": "2026-09-24T18:05:00+09:00"
+    }
+
+---
+
+## 9. STATUS
+
+### Topic
+
+    diorama/hydrogen/status
+
+Raspberry Pi에서 1초마다 테스트 데이터를 생성하여 MQTT로 전송한다.
+
+### Payload
+
+    {
+      "device": "HYDROGEN",
+      "station_state": "RUNNING",
+      "session_id": "SESSION-20260924-0001",
+      "scenario_id": "SCN-HYDROGEN-001",
+
+      "hydrogen": {
+        "pressure_bar": 701.2,
+        "level_percent": 84.7
+      },
+
+      "battery": {
+        "soc_percent": 73.6,
+        "soh_percent": 97.0,
+        "temperature_c": 28.1,
+        "charging_power_kw": 63.4
+      },
+
+      "environment": {
+        "eco_index": 91.2
+      },
+
+      "led": {
+        "D6_RED": false,
+        "D7_GREEN": true
+      },
+
+      "timestamp": "2026-09-24T18:03:10+09:00"
+    }
+
+---
+
+## 10. STATUS 데이터 정의
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| device | string | 디바이스 구분 |
+| station_state | string | IDLE / RUNNING |
+| session_id | string | 오케스트레이션 세션 ID |
+| scenario_id | string | 시나리오 ID |
+| hydrogen.pressure_bar | number | 수소 압력 |
+| hydrogen.level_percent | number | 수소 잔량 |
+| battery.soc_percent | number | 배터리 SOC |
+| battery.soh_percent | number | 배터리 SOH |
+| battery.temperature_c | number | 배터리 온도 |
+| battery.charging_power_kw | number | 충전 출력 |
+| environment.eco_index | number | 친환경 지수 |
+| led.D6_RED | boolean | RED LED 상태 |
+| led.D7_GREEN | boolean | GREEN LED 상태 |
+| timestamp | string | 데이터 생성 시간 |
+
+---
+
+## 11. 테스트 데이터 동작
+
+실제 센서가 연결되지 않은 현재 구성에서는 Raspberry Pi에서 테스트 데이터를 생성한다.
+
+각 데이터는 완전한 난수로 생성하지 않고 이전 값을 기준으로 조금씩 변화하도록 구현한다.
+
+### Hydrogen Pressure
+
+범위:
+
+    680 ~ 720 bar
+
+예:
+
+    700.1
+    699.4
+    700.8
+    701.3
+    700.7
+
+### Hydrogen Level
+
+RUNNING 상태에서는 점진적으로 감소한다.
+
+    85.0 %
+    84.9 %
+    84.8 %
+    84.7 %
+    84.6 %
+
+### Battery SOC
+
+RUNNING 상태에서는 점진적으로 증가한다.
+
+    72.0 %
+    72.3 %
+    72.6 %
+    72.9 %
+    73.2 %
+
+### Battery SOH
+
+SOH는 거의 일정하게 유지하면서 미세하게 변화한다.
+
+    97.0 %
+    97.0 %
+    96.9 %
+    97.0 %
+
+### Battery Temperature
+
+RUNNING 상태에서는 충전 상황을 표현하기 위해 조금씩 상승하거나 변화한다.
+
+    27.5 C
+    27.7 C
+    27.8 C
+    28.0 C
+    28.1 C
+
+### Charging Power
+
+IDLE:
+
+    0.0 kW
+
+RUNNING:
+
+    61.7 kW
+    64.1 kW
+    62.8 kW
+    65.3 kW
+    63.9 kW
+
+일반적인 동작 범위:
+
+    55 ~ 70 kW
+
+### Eco Index
+
+    91.0
+    91.1
+    91.0
+    91.2
+    91.1
+
+---
+
+## 12. Arduino Serial Protocol
+
+통신 속도:
+
+    115200 bps
+
+### Raspberry Pi -> Arduino
+
+| Command | 설명 |
+|---|---|
+| START | 이벤트 실행 |
+| STOP | 이벤트 중지 |
+| STATUS | Arduino 상태 요청 |
+| PING | Serial 연결 확인 |
+
+### Arduino -> Raspberry Pi
+
+부팅:
+
+    READY:HYDROGEN_CONTROLLER
+
+START:
+
+    RX:START
+    ACK:START
+    STATUS:RUNNING
+
+STOP:
+
+    RX:STOP
+    ACK:STOP
+    STATUS:IDLE
+
+PING:
+
+    PONG
+
+---
+
+## 13. 전체 이벤트 시나리오
+
+    AI Neural Hub
+          |
+          | Event
+          v
+    Orchestration Server
+          |
+          | START_SCENARIO
+          v
+    MQTT Broker
+          |
+          | diorama/hydrogen/request
+          v
+    Raspberry Pi
+          |
+          +----------------------+
+          |                      |
+          v                      v
+    Arduino START          Test Data Generator
+          |                      |
+          v                      |
+    D6 RED OFF                   |
+    D7 GREEN ON                  |
+                                 |
+                                 v
+                       diorama/hydrogen/status
+                                 |
+                                 v
+                       Orchestration Server
+
+
+    Orchestration Server
+          |
+          | STOP_SCENARIO
+          v
+    Raspberry Pi
+          |
+          | Serial STOP
+          v
+       Arduino
+          |
+          +-- D6 RED ON
+          |
+          +-- D7 GREEN OFF
+
+---
+
+## 14. 최종 동작
+
+### IDLE
+
+    D6 RED      = ON
+    D7 GREEN    = OFF
+    POWER       = 0 kW
+    STATUS      = IDLE
+
+### START_SCENARIO
+
+    IDLE
+      |
+      v
+    START_SCENARIO
+      |
+      v
+    RUNNING
+
+### RUNNING
+
+    D6 RED      = OFF
+    D7 GREEN    = ON
+
+    Battery SOC       = 점진적 증가
+    Hydrogen Level    = 점진적 감소
+    Hydrogen Pressure = 지속 변화
+    Battery Temp      = 지속 변화
+    Charging Power    = 약 55 ~ 70 kW
+    Eco Index         = 지속 변화
+
+### STOP_SCENARIO
+
+    RUNNING
+      |
+      v
+    STOP_SCENARIO
+      |
+      v
+    IDLE
+
+    D6 RED      = ON
+    D7 GREEN    = OFF
+    POWER       = 0 kW
+
+---
+
+## 15. 구현 요약
+
+수소·배터리 디오라마는 오케스트레이션 서버로부터 MQTT 기반의 START_SCENARIO, STOP_SCENARIO, GET_STATUS 명령을 수신한다.
+
+Raspberry Pi는 수신된 명령에 따라 Arduino를 USB Serial로 제어하고 Arduino D6/D7 LED를 통해 이벤트 실행 상태를 표시한다.
+
+실제 센서가 연결되지 않은 상태에서는 Raspberry Pi에서 다음 테스트 데이터를 지속적으로 생성한다.
+
+- Hydrogen Pressure
+- Hydrogen Level
+- Battery SOC
+- Battery SOH
+- Battery Temperature
+- Charging Power
+- Eco Index
+
+생성된 상태 데이터는 1초 주기로 다음 MQTT Topic에 전송한다.
+
+    diorama/hydrogen/status
+
+이를 통해 실제 센서 및 충전 장비가 없는 전시 환경에서도 오케스트레이션 서버, Raspberry Pi, Arduino LED 및 대시보드 간 연동 상태를 실시간으로 시연할 수 있다.
+
