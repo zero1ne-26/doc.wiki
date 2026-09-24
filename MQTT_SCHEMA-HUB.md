@@ -234,4 +234,470 @@
 
 <!-- 추가 사항이 있으면 작성해주세요 -->
 
+## SMART_FACTORY (Smart Factory, Raspberry Pi + Arduino) — 2026-09-24 구현 명세
 
+<!-- Smart Factory MQTT Hub 구현 명세 -->
+
+> 구현: Raspberry Pi 기반 Smart Factory Hub  
+> Python 기반 MQTT 통신 및 Arduino Serial 제어를 수행한다.
+>
+> 오케스트레이션 서버에서 MQTT REQUEST를 수신하여 Smart Factory 이벤트를 제어하고,
+> 처리 결과를 RESPONSE로 반환한다.
+>
+> 현재 구현 범위는 **Smart Factory 이벤트 LED ON/OFF/STATUS 제어 및 Smart Factory 운영 데이터 MQTT 전송**이다.
+>
+> ACEBOTT ESP32 기반 Conveyor 및 Robot Arm 제어는 후속 단계에서 추가한다.
+
+---
+
+## 시스템 구성
+
+<!-- system-architecture -->
+
+```text
+Orchestration Server
+        │
+        │ MQTT
+        ▼
+   MQTT Broker
+ jscouple.site:1883
+        │
+        ▼
+Smart Factory Raspberry Pi
+   smartfactory.py
+        │
+        ├── MQTT RESPONSE
+        ├── MQTT STATUS
+        ├── MQTT TELEMETRY
+        │
+        └── USB Serial
+                │
+                ▼
+             Arduino
+                │
+        ┌───────┴───────┐
+        │               │
+     D6 RED           D7 GREEN
+     READY            OPERATING
+```
+
+---
+
+## MQTT Topic
+
+<!-- mqtt-topic -->
+
+| 구분 | Topic | 방향 | QoS | Retain |
+|---|---|---|---:|---|
+| REQUEST | `diorama/smartfactory/request` | Orchestration → Hub | 1 | False |
+| RESPONSE | `diorama/smartfactory/response` | Hub → Orchestration | 1 | False |
+| STATUS | `diorama/smartfactory/status` | Hub → Orchestration | 1 | True |
+| TELEMETRY | `diorama/smartfactory/telemetry` | Hub → Orchestration | 1 | False |
+
+---
+
+## Command
+
+<!-- command -->
+
+| Command | 별칭 | Arduino Serial | 기능 |
+|---|---|---|---|
+| `FACTORY_ON` | `ON`, `LED_ON`, `1` | `LED_ON` | Smart Factory 이벤트 시작 |
+| `FACTORY_OFF` | `OFF`, `LED_OFF`, `0` | `LED_OFF` | Smart Factory 이벤트 종료 |
+| `FACTORY_STATUS` | `STATUS`, `S` | `STATUS` | Smart Factory 상태 조회 |
+
+명령은 대소문자를 구분하지 않는다.
+
+---
+
+## REQUEST
+
+<!-- request -->
+
+### Topic
+
+`diorama/smartfactory/request`
+
+### FACTORY_ON
+
+```json
+{
+  "session_id": "SESSION-001",
+  "scenario_id": "SCN-SMART-FACTORY",
+  "command": "FACTORY_ON",
+  "target": "SMART_FACTORY",
+  "timestamp": "2026-09-24T18:00:00+09:00"
+}
+```
+
+### FACTORY_OFF
+
+```json
+{
+  "session_id": "SESSION-002",
+  "scenario_id": "SCN-SMART-FACTORY",
+  "command": "FACTORY_OFF",
+  "target": "SMART_FACTORY",
+  "timestamp": "2026-09-24T18:01:00+09:00"
+}
+```
+
+### FACTORY_STATUS
+
+```json
+{
+  "session_id": "SESSION-003",
+  "scenario_id": "SCN-SMART-FACTORY",
+  "command": "FACTORY_STATUS",
+  "target": "SMART_FACTORY",
+  "timestamp": "2026-09-24T18:02:00+09:00"
+}
+```
+
+---
+
+## RESPONSE
+
+<!-- response -->
+
+### Topic
+
+`diorama/smartfactory/response`
+
+### FACTORY_ON 성공
+
+```json
+{
+  "session_id": "SESSION-001",
+  "scenario_id": "SCN-SMART-FACTORY",
+  "command": "FACTORY_ON",
+  "target": "SMART_FACTORY",
+  "result": "SUCCESS",
+  "message": "FACTORY ON",
+  "payload": {
+    "factory": "on",
+    "led": "green",
+    "arduino": [
+      "OK:LED_ON"
+    ],
+    "elapsed_ms": 285,
+    "sent": "LED_ON"
+  },
+  "timestamp": "2026-09-24T18:00:01+09:00"
+}
+```
+
+### FACTORY_OFF 성공
+
+```json
+{
+  "session_id": "SESSION-002",
+  "scenario_id": "SCN-SMART-FACTORY",
+  "command": "FACTORY_OFF",
+  "target": "SMART_FACTORY",
+  "result": "SUCCESS",
+  "message": "FACTORY OFF",
+  "payload": {
+    "factory": "off",
+    "led": "red",
+    "arduino": [
+      "OK:LED_OFF"
+    ],
+    "elapsed_ms": 291,
+    "sent": "LED_OFF"
+  },
+  "timestamp": "2026-09-24T18:01:01+09:00"
+}
+```
+
+---
+
+## STATUS
+
+<!-- status -->
+
+### Topic
+
+`diorama/smartfactory/status`
+
+STATUS는 **10초 주기 Heartbeat**로 발행하며 Retain한다.
+
+명령 처리 직후에도 STATUS를 즉시 갱신한다.
+
+```json
+{
+  "target": "SMART_FACTORY",
+  "connection": "online",
+  "serial": "connected",
+  "port": "/dev/ttyACM0",
+  "simulate": false,
+  "factory": "on",
+  "led": "green",
+  "last_error": "",
+  "timestamp": "2026-09-24T18:00:10+09:00"
+}
+```
+
+---
+
+## TELEMETRY
+
+<!-- telemetry -->
+
+### Topic
+
+`diorama/smartfactory/telemetry`
+
+Smart Factory Hub는 공장 운영 정보를 **3초 주기**로 발행한다.
+
+TELEMETRY는 Retain하지 않는다.
+
+```json
+{
+  "target": "SMART_FACTORY",
+  "factory_status": "OPERATING",
+  "conveyor": {
+    "status": "RUNNING",
+    "speed_mps": 0.52
+  },
+  "robot_arm": {
+    "status": "ASSEMBLING",
+    "operation_count": 324
+  },
+  "production": {
+    "model": "IONIQ 5",
+    "progress": 68,
+    "target": 100,
+    "completed": 82
+  },
+  "quality": {
+    "inspection": "PASS",
+    "score": 98.7
+  },
+  "environment": {
+    "temperature": 24.6,
+    "humidity": 47.3
+  },
+  "energy": {
+    "power_kw": 11.8,
+    "carbon_kg": 3.21
+  },
+  "timestamp": "2026-09-24T18:00:03+09:00"
+}
+```
+
+---
+
+## LED 상태
+
+<!-- led-status -->
+
+| Smart Factory 상태 | D6 RED | D7 GREEN | 의미 |
+|---|---|---|---|
+| `READY` | ON | OFF | 이벤트 대기 / 정지 |
+| `OPERATING` | OFF | ON | 이벤트 실행 중 |
+
+### FACTORY_ON
+
+```text
+FACTORY_ON
+    ↓
+Raspberry Pi
+    ↓
+Arduino : LED_ON
+    ↓
+D6 RED   OFF
+D7 GREEN ON
+    ↓
+factory = on
+```
+
+### FACTORY_OFF
+
+```text
+FACTORY_OFF
+    ↓
+Raspberry Pi
+    ↓
+Arduino : LED_OFF
+    ↓
+D6 RED   ON
+D7 GREEN OFF
+    ↓
+factory = off
+```
+
+---
+
+## Arduino Serial Protocol
+
+<!-- arduino-serial -->
+
+| Raspberry Pi → Arduino | Arduino → Raspberry Pi | 의미 |
+|---|---|---|
+| `LED_ON` | `OK:LED_ON` | GREEN ON / RED OFF |
+| `LED_OFF` | `OK:LED_OFF` | GREEN OFF / RED ON |
+| `STATUS` | `STATUS:ON` | 이벤트 실행 중 |
+| `STATUS` | `STATUS:OFF` | 이벤트 정지 |
+
+Serial 설정:
+
+| 항목 | 값 |
+|---|---|
+| Port | `/dev/ttyACM0` |
+| Baud Rate | `9600` |
+| Serial Timeout | `0.2초` |
+| Response Timeout | `2초` |
+
+---
+
+## 전체 제어 흐름
+
+<!-- control-flow -->
+
+```text
+Orchestration Server
+        │
+        │ FACTORY_ON
+        ▼
+diorama/smartfactory/request
+        │
+        ▼
+Smart Factory Raspberry Pi
+        │
+        │ LED_ON
+        ▼
+Arduino
+        │
+        ├── RED OFF
+        └── GREEN ON
+        │
+        │ OK:LED_ON
+        ▼
+Smart Factory Raspberry Pi
+        │
+        ├── RESPONSE
+        │     └─ diorama/smartfactory/response
+        │
+        ├── STATUS
+        │     └─ diorama/smartfactory/status
+        │
+        └── TELEMETRY
+              └─ diorama/smartfactory/telemetry
+```
+
+---
+
+## MQTT 설정
+
+<!-- mqtt-setting -->
+
+| 항목 | 값 |
+|---|---|
+| Broker | `jscouple.site` |
+| Port | `1883` |
+| Account | `oc` |
+| REQUEST QoS | `1` |
+| RESPONSE QoS | `1` |
+| STATUS QoS | `1` |
+| TELEMETRY QoS | `1` |
+| REQUEST Retain | `False` |
+| RESPONSE Retain | `False` |
+| STATUS Retain | `True` |
+| TELEMETRY Retain | `False` |
+| Keep Alive | `60초` |
+| STATUS Heartbeat | `10초` |
+| TELEMETRY Interval | `3초` |
+| Payload | UTF-8 JSON |
+
+---
+
+## MQTT LWT
+
+<!-- mqtt-lwt -->
+
+Smart Factory Hub가 정상 동작하는 경우:
+
+```text
+connection = online
+```
+
+Hub 프로세스가 비정상 종료되거나 MQTT 연결이 끊기면 LWT를 통해:
+
+```text
+connection = offline
+```
+
+상태를 `diorama/smartfactory/status`에 Retain한다.
+
+---
+
+## 현재 구현 범위
+
+<!-- current-scope -->
+
+- MQTT REQUEST 수신
+- `target: SMART_FACTORY` 필터링
+- `FACTORY_ON`
+- `FACTORY_OFF`
+- `FACTORY_STATUS`
+- Arduino USB Serial 연결
+- Arduino Serial 자동 재연결
+- D6 RED / D7 GREEN LED 제어
+- Arduino 응답 확인
+- MQTT RESPONSE 발행
+- MQTT STATUS 발행
+- STATUS 10초 Heartbeat
+- MQTT LWT
+- Smart Factory 운영 데이터 생성
+- TELEMETRY 3초 주기 발행
+- Raspberry Pi Terminal 로그
+
+---
+
+## 후속 구현
+
+<!-- next-step -->
+
+후속 단계에서는 ACEBOTT ESP32를 Smart Factory Raspberry Pi Hub에 추가한다.
+
+```text
+Smart Factory Raspberry Pi
+        │
+        ├── Arduino
+        │      └── Event LED
+        │
+        └── ACEBOTT ESP32
+               ├── Conveyor
+               └── Robot Arm
+```
+
+최종 Smart Factory 시나리오는 다음과 같이 확장한다.
+
+```text
+FACTORY_ON
+    ↓
+GREEN LED ON
+    ↓
+Conveyor START
+    ↓
+Robot Arm PICK
+    ↓
+Robot Arm PLACE
+    ↓
+Conveyor MOVE
+    ↓
+Quality Inspection
+    ↓
+Production Complete
+    ↓
+Conveyor STOP
+    ↓
+FACTORY_OFF
+    ↓
+GREEN LED OFF
+    ↓
+RED LED ON
+    ↓
+RESPONSE SUCCESS
+```
