@@ -1043,6 +1043,11 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > | `car_step` | 미래차 `future-car/response`의 `route`(스텝 이동 시작)와 `state phase=arrived`(스텝 도착) | `step`(1~4) | `narrative:car_step:{step}:route` / `…:arrived` |
 > | `location_complete` | (2026-09-19) 한 장소의 태스크가 전부 끝난 순간(완료/건너뜀, 세션·장소당 1회) + `location_complete_summary_delay_seconds`(기본 5초) 지연 | `location_id` | `narrative:location_complete:{location_id}` |
 > | `event_precursor` | (2026-09-19) 이벤트 팝업 발행이 결정된 뒤 `event_precursor_summary_delay_seconds`(기본 5초) 지연 — "왜 이 상황이 생기는지" 전조. 이 뒤 `event_publish_after_precursor_seconds`(기본 5초) 더 기다렸다가 `orchestration/{sessionId}/event` 발행 | `event_id`, `location_id` | `narrative:event_precursor:{event_id}` |
+> | `task_pre_start` | (2026-09-26) 장소 도착 내레이션 직후, 그 장소의 첫 대기 태스크(scheduled_time 이른 것 → display_order 최소) — 세션·태스크당 1회. 큐에서 꺼낼 때 태스크가 이미 시작됐거나 장소가 바뀌었으면 취소 | `task_id`, `status: pending` | `narrative:task_pre_start:{task_id}` |
+> | `event_handled` | (2026-09-26) `event/option/select` 처리 직후 — 고른 선택지 라벨을 재료로(선택 이력 `user_event_selections`) | `event_id` | `narrative:event_handled:{event_id}:{option_id}` |
+> | `journey_complete` | (2026-09-26) 마지막 장소(visit_order 최대)의 태스크가 전부 끝난 순간 — 이 장소에서는 `location_complete` 대신 이것만 (여정 내레이션이 꺼져 있으면 기존 장소 완료 요약) | `location_id` | `narrative:journey_complete` |
+>
+> **발화 간격 (2026-09-26):** 같은 세션의 내레이션(여정 내레이션 + 장소 완료·이벤트 전조 요약)은 세션별 큐로 순서대로 나가며 직전 발행 뒤 `narrative_min_gap_seconds`(앱 설정, 기본 1초) 이상 띄운다. 큐에 대기 중인 같은 키는 버리고, 처리 직전 상황이 바뀐 안내(시작 전 → 이미 시작)는 취소한다. 이전(2026-09-26 전)에는 같은 세션의 동시 요청을 버렸다.
 >
 > `location_complete`·`event_precursor`는 프롬프트가 각각 `location_complete_summary_prompt` / `event_precursor_summary_prompt`로 분리돼 있고
 > (앱 설정), 같은 세션의 두 요약이 같은 태스크 완료에서 동시에 생겨도 서로 지연(초)만큼 간격을 두고 나간다. 전조 요약 치환 변수:
