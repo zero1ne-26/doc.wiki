@@ -31,6 +31,7 @@
    3. [AI 채팅 응답](#3-ai-채팅-응답)
    4. [AI 답변 제안](#4-ai-답변-제안-suggestions)
    5. [FE 내부 요약 응답](#5-fe-내부-요약-응답)
+   5-1. [세션 공유 컨텍스트](#5-1-세션-공유-컨텍스트-2026-09-26)
    6. [대시보드 장소·태스크 목록](#6-대시보드-장소태스크-목록)
    7. [사용자 정보 조회](#7-사용자-정보-조회)
    8. [이벤트 팝업](#8-이벤트-팝업)
@@ -77,7 +78,7 @@
 
 ### CLIENT → SERVER
 
-| Topic | 방향 | QoS | Retained | 설명 |
+| Topic | 방향 | QoS | Retained | 설명, `orchestration/{sessionId}/context` |
 |-------|------|-----|----------|------|
 | `orchestration/{deviceInternalId}/create-persona` | C→S | 1 | - | 페르소나 생성 요청 |
 | `orchestration/{sessionId}/signout` | C→S | 1 | - | 세션 종료 요청 |
@@ -106,6 +107,7 @@
 | `orchestration/{sessionId}/ai/suggestions` | S→C | 1 | X | AI 답변 제안 2개 (ai/response 직후 자동 발행) |
 | `orchestration/{sessionId}/ai/summary` | S→C | 1 | X | FE 내부 요약 응답 (ai/summarize 요청에 대한 결과) + **여정 내레이션 서버 자발 발행**(`source: intro` \| `arrival` \| `task_status` \| `car_step`, 2026-09-06) |
 | `orchestration/{sessionId}/dashboard` | S→C | 1 | O | 장소·태스크 목록 (페르소나 생성 시 자동 발행) |
+| `orchestration/{sessionId}/context` | S→C | 1 | O | **세션 공유 컨텍스트** — 내러티브 재료(사용자·여정·태스크 결과·이벤트 처리·차량 스텝·최근 발화) 구조화 JSON. 미래차·반려로봇 구독용 (2026-09-26, §5-1) |
 | `orchestration/{sessionId}/me` | S→C | 1 | O | 사용자 정보 조회 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
 | `orchestration/{sessionId}/task/report/response` | S→C | 1 | X | 태스크 리포트 조회 응답 (완료/건너뜀/진행중/대기 분류) |
@@ -200,6 +202,7 @@
 | *(대기)* `cctv/person/profile` 수신 | – | Vision → 서버. 수신(또는 타임아웃) 후 아래를 발행 |
 | `orchestration/{sessionId}/point` | O | 초기 포인트 1,000pt 지급 |
 | `orchestration/{sessionId}/me` | O | 사용자 정보 (아바타 이미지 등) — 외모 분석 수신 시 성별·설명이 반영된 상태 |
+| `orchestration/{sessionId}/context` | O | 세션 공유 컨텍스트 (§5-1) — 프로필 대기 뒤 `reason: session_start` 로 첫 발행 |
 | `orchestration/{sessionId}/dashboard` | O | 장소·태스크 목록 (pending 상태로 초기화) — 선택된 이벤트의 설명이 태스크 선택 LLM 컨텍스트로 반영됨. 이벤트 팝업(`orchestration/{sessionId}/event`)은 로그인 시 장소에 매핑만 되고 실제 발행은 도착/타이밍 판단 시(event_timing) 이뤄진다 |
 | `orchestration/{sessionId}/store/owned` | O | 보유 상품 목록 (`product_ids` + `products` — 초기 빈 배열) |
 | `orchestration/{sessionId}/future-car/request` | O | 미래차 플랜 (`type: "plan"`) — 활성 플랜이 있을 때만 |
@@ -395,6 +398,7 @@ sequenceDiagram
 |------|----------|------|
 | `orchestration/{sessionId}/task/start/response` | X | `{ "ok": true, "task_id": "...", "status": "in_progress" }` |
 | `orchestration/{sessionId}/dashboard` | O | 태스크 상태 반영된 장소·태스크 목록 갱신 |
+| `orchestration/{sessionId}/context` | O | 세션 공유 컨텍스트 갱신 (`reason: task_status`, §5-1) |
 
 > **`pokemon_catch`/`trash_pickup`는 클라이언트가 이 토픽을 보낼 필요가 없다.** 사용자가
 > 그 태스크의 장소에 **도착**하면(`cctv/person/zone` → 장소 매핑 성공) 서버가
@@ -429,6 +433,7 @@ sequenceDiagram
 | 토픽 | Retained | 조건 | 설명 |
 |------|----------|------|------|
 | `orchestration/{sessionId}/dashboard` | O | 항상 | 완료 상태 반영된 장소·태스크 목록 갱신 |
+| `orchestration/{sessionId}/context` | O | 항상 | 세션 공유 컨텍스트 갱신 (`reason: task_status`, §5-1) |
 | `orchestration/{sessionId}/point` | O | 항상 | 포인트 잔액 업데이트 (+task_complete_point pt) |
 
 ---
@@ -457,6 +462,7 @@ sequenceDiagram
 |------|----------|------|------|
 | `orchestration/{sessionId}/task/skip/response` | X | 항상 | `{ "ok": true, "task_id": "...", "status": "skip" }` |
 | `orchestration/{sessionId}/dashboard` | O | 항상 | 건너뛴 상태 반영된 장소·태스크 목록 갱신 |
+| `orchestration/{sessionId}/context` | O | 항상 | 세션 공유 컨텍스트 갱신 (`reason: task_status`, §5-1) |
 
 ---
 
@@ -654,6 +660,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | 토픽 | Retained | 설명 |
 |------|----------|------|
 | `orchestration/{sessionId}/event/option/select/response` | X | `{ok, command_id, status, error}` — SPOT 명령 응답(10번 항목)과 동일 형태. SPOT과 무관한 선택지는 `status:"no_spot_job"` |
+| `orchestration/{sessionId}/context` | O | 세션 공유 컨텍스트 갱신 (`reason: event_selected`, §5-1) — 선택 이력은 `user_event_selections` 에 남고 `journey[].event.state=handled` 로 반영 |
 
 SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명령 요청"과 동일하게
 `orchestration/{sessionId}/spot/ack`·`/plan`으로 릴레이된다. 반려로봇(REX) 명령이 큐잉된
@@ -982,6 +989,42 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `suggestions` | string[] | 사용자가 이어서 할 만한 답변 제안 (항상 2개) |
 
 ---
+
+### 5-1. 세션 공유 컨텍스트 (2026-09-26)
+
+**Topic:** `orchestration/{sessionId}/context` (retained, QoS 1)
+> 내러티브(§5 여정 내레이션)가 프롬프트에 넣는 재료를 그대로 구조화한 것. 미래차 서버·반려로봇이 구독해
+> 내러티브와 **같은 세션 데이터**로 말한다. 갱신 계기(`reason`): `session_start`(로그인 발행 직후, 비전 프로필 대기 뒤)
+> `vision_profile` `task_status` `arrival` `event_published` `event_selected` `vehicle_step`(미래차 route/state) `narrative`.
+> 같은 세션의 300ms 안 연속 갱신은 마지막 것 하나만 나간다. signout 시 빈 페이로드 retained 로 삭제.
+
+```json
+{
+  "session_id": "01a0…", "updated_at": "2026-09-26T14:03:10+09:00", "reason": "task_status",
+  "user": { "description": "검정 코트, 30대", "gender": "female", "has_children": false, "username": "예찬" },
+  "companion": { "title": "Ari", "summary": "New Journey Planner" },
+  "journey": [
+    { "location_id": "…", "name": "공장", "short_summary": "…", "visit_order": 2, "current": true, "arrived_minutes_ago": 3,
+      "tasks": [ { "id": "…", "title": "…", "type": "packing", "status": "completed", "scheduled_time": "14:30",
+                   "description": "첫 문장", "packing": { "picked": 2, "total": 3 },
+                   "result": "준비물 챙김: A, B / 남음: C; 명령: spot navigate_to→P1 완료" } ],
+      "event": { "id": "…", "title": "타이어 펑크", "category": "sudden", "state": "handled",
+                 "published_at": "…", "selected_option": "정비소로 이동", "handled_at": "…" } }
+  ],
+  "vehicle": { "step": 3, "phase": "driving", "from_place": "충전소", "to_place": "마트", "prev_place": "", "next_place": "", "next": "", "updated_at": "…" },
+  "recent_narratives": [ { "at": "14:01", "source": "arrival", "text": "…" } ]
+}
+```
+
+| 필드 | 설명 |
+|---|---|
+| `user.description` / `gender` | 비전 외형 분석(`cctv/person/profile`) 결과. gender 는 `male`/`female`/`''` |
+| `journey[]` | 방문 순서대로. `current` 는 마지막 `cctv/person/zone` 기준 현재 위치 |
+| `journey[].tasks[].status` | `pending` / `in_progress` / `completed` / `skipped` |
+| `journey[].tasks[].result` | 내러티브 "↳ 결과" 줄과 같은 문자열 — 고른 선택지, 디바이스 명령 상태(최근 3건), 준비물 챙김/남음, 자동화 결과 |
+| `journey[].event.state` | `pending`(미발행) / `published`(발행됨, 미처리) / `handled`(선택지 선택함 — `user_event_selections`) |
+| `vehicle` | 미래차 `future-car/response` 의 route(from/to)·state(phase/prev/next) 마지막 값. 받은 적 없으면 생략 |
+| `recent_narratives` | 이 세션의 최근 내러티션 최대 5개(시간순). 서버 재시작 시 비워진다 |
 
 ### 5. FE 내부 요약 응답
 
@@ -2318,7 +2361,7 @@ Content-Type: multipart/form-data
 |------|------|
 | QoS | 모든 토픽 QoS 1 |
 | Retained | `orchestration/persona/list`, `orchestration/ai-companion/list`, `orchestration/store/list`, `orchestration/{sessionId}/dashboard`, `orchestration/{sessionId}/me`, `orchestration/{sessionId}/store/owned`, `orchestration/{sessionId}/point`, `orchestration/companion/{robotId}/state`, `orchestration/companion/{robotId}/fault`, `orchestration/companion/{robotId}/capabilities`, `orchestration/arm/{robotId}/state` |
-| 세션 종료 시 | `orchestration/{sessionId}/me`에 빈 페이로드로 retained 삭제 |
+| 세션 종료 시 | `orchestration/{sessionId}/me`·`orchestration/{sessionId}/context`에 빈 페이로드로 retained 삭제 |
 | MQTT 브로커 | 기본 `tcp://127.0.0.1:1883` |
 | 구독 패턴 | `orchestration/#` |
 
