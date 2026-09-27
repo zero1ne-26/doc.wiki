@@ -11,7 +11,7 @@
    - [Future Car](MQTT_SCHEMA-FUTURE_CAR)
      - [↳ OC 구현 스펙](FUTURE_CAR-SPEC-OC)
      - [↳ tablet-fe 구현 스펙](FUTURE_CAR-SPEC-TABLET)
-   - [중앙Hub](MQTT_SCHEMA-HUB)
+   - [중앙 Hub 디오라마](MQTT_SCHEMA-HUB)
      - [AI_NEURAL_Tree](MQTT_SCHEMA-HUB)
      - [SmartFactory](MQTT_SCHEMA-HUB)
      - [DroneCenter](MQTT_SCHEMA-HUB)
