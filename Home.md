@@ -15,7 +15,8 @@
 | 4-3 | **[로봇팔](MQTT_SCHEMA-ROBOT_ARM)** | 로봇팔 토픽 스펙 |
 | 4-4 | **[오케스트레이션 서버](MQTT_SCHEMA-ORCHESTRATION_SERVER)** | 오케스트레이션 서버 토픽 스펙 |
 | 4-5 | **[Future Car](MQTT_SCHEMA-FUTURE_CAR)** | Future Car 토픽 스펙 |
-| 4-6 | **[Hub](MQTT_SCHEMA-HUB)** | Hub 토픽 스펙 |
+| 4-6 | **[중앙Hub](MQTT_SCHEMA-HUB)** | Hub 토픽 스펙 |
+| 4-6-1 | **[중앙Hub](MQTT_SCHEMA-HUB)** | Hub 토픽 스펙 |
 | 4-7 | **[Vision](MQTT_SCHEMA-VISION)** | Vision 토픽 스펙 |
 | 5 | **[배포](DEPLOYMENT)** | cloud-build / local-run 모델, ghcr.io 태깅, 시크릿 로테이션, 백업·복구, 하드웨어 사이징 |
 | 6 | **[개발](DEVELOPMENT)** | 향후 개발 환경 — mock 어댑터, 페이즈 게이트, 코드 품질 기준 |
