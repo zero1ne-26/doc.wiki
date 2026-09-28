@@ -25,1191 +25,880 @@
 | 작성 주체 | Hub 팀 (신승훈 책임) |
 | 최종 수정일 | 2026-09-29 |
 
-### 토픽 목록
 
-| 구분 | Topic | 방향 | 설명 |
-|------|-------|------|------|
-| REQUEST | `diorama/{device}/request` | 서버 → Hub | Hub 제어 명령 전송 |
-| RESPONSE | `diorama/{device}/response` | Hub → 서버 | Hub 상태 및 처리 결과 수신 |
-| STATUS | `diorama/{device}/status` | Hub → 서버 | Hub 실시간 상태 (retained) |
-| RESPONSE | `diorama/{device}/event` | Hub → 서버 | 시나리오 완료 및 이벤트 알림 |
+# AI Neural TREE 구현 명세
 
-> **토픽 prefix (2026-09-19):** `physicalai/hub/*` → `diorama/{device}/*` 로 통일. `{device}` 는 요청 `target` 에서 서버가 정한다:
-> `NEURAL_TREE`→`ainueraltree`, `DRONE`→`dronestation`, `FACTORY`→`smartfactory`, `HYDROGEN`→`hydrogen`, `CAR1~4`→`autonomouscar/car1~4`,
-> 그 외는 소문자 영숫자. 서버는 `diorama/#` 를 구독해 `…/response` 만 처리한다. 브로커 ACL: `oc`·`hub` 계정 `diorama/#` 읽기/쓰기.
+## 1. 개요
+
+AI Neural TREE는 Physical AI Diorama의 중앙 HUB 역할을 수행한다.
+Orchestration Server에서 MQTT 이벤트 명령을 수신하면 Raspberry i가 명령을 처리하고 Arduino에 Serial 명령을 전달한다.
+Arduino는 AI Neural TREE 전원 Relay와 이벤트 상태 LED를 제어한다.
+
+### 이벤트 상태
+
+| 상태 | LED | 설명 |
+|---|---|---|
+| `IDLE` | RED | 이벤트 대기 |
+| `OPERATING` | GREEN | 이벤트 실행 중 |
+| `COMPLETE` | RED | 이벤트 종료 |
+| `ERROR` | RED | 오류 발생 |
+
 ---
 
-## REQUEST
+## 2. 이벤트 명령(Command)
 
-### Topic: diorama/{device}/request
+| Command | 설명 |
+|---|---|
+| `START_SCENARIO` | AI Neural TREE 이벤트 시작 |
+| `STOP_SCENARIO` | AI Neural TREE 이벤트 종료 |
+| `LED_ON` | Neural TREE 전원 ON |
+| `LED_OFF` | Neural TREE 전원 OFF |
+| `STATUS_REQUEST` | 현재 상태 요청 |
 
-#### Payload
+---
+
+## 3. 토픽 목록
+
+| Topic | 방향 | 설명 |
+|---|---|---|
+| `diorama/ainueraltree/request` | Orchestration → AI Neural HUB | 이벤트/제어 명령 |
+| `diorama/ainueraltree/response` | AI Neural HUB → Orchestration | 명령 처리 결과 |
+| `diorama/ainueraltree/status` | AI Neural HUB → Orchestration | 실시간 상태 정보 |
+
+### 전체 Subscribe
+
+```text
+diorama/ainueraltree/#
+```
+
+> `ainueraltree` Topic 명칭은 현재 구현 시스템과의 호환성을 위해 그대로 사용한다.
+
+---
+
+## 4. REQUEST
+
+### Topic
+
+```text
+diorama/ainueraltree/request
+```
+
+### START_SCENARIO
 
 ```json
 {
-  "session_id": "SESSION-20260719-0001",
-  "scenario_id": "SCN-001",
+  "session_id": "SESSION-20260929-0001",
+  "scenario_id": "SCN-HUB-001",
+  "command": "START_SCENARIO",
+  "target": "AI_NEURAL_TREE",
+  "payload": {},
+  "timestamp": "2026-09-29T08:00:00+09:00"
+}
+```
+
+### STOP_SCENARIO
+
+```json
+{
+  "session_id": "SESSION-20260929-0001",
+  "scenario_id": "SCN-HUB-001",
+  "command": "STOP_SCENARIO",
+  "target": "AI_NEURAL_TREE",
+  "payload": {},
+  "timestamp": "2026-09-29T08:01:00+09:00"
+}
+```
+
+---
+
+## 5. RESPONSE
+
+### Topic
+
+```text
+diorama/ainueraltree/response
+```
+
+### Payload
+
+```json
+{
+  "session_id": "SESSION-20260929-0001",
+  "scenario_id": "SCN-HUB-001",
+  "command": "START_SCENARIO",
+  "target": "AI_NEURAL_TREE",
+  "result": "SUCCESS",
+  "message": "AI Neural Tree activated",
+  "timestamp": "2026-09-29T08:00:01+09:00"
+}
+```
+
+---
+
+## 6. 오케스트레이션 송신 정보
+
+### Topic
+
+```text
+diorama/ainueraltree/status
+```
+
+| 필드 | 타입 | 데이터 출처 | 설명 |
+|---|---|---|---|
+| `device` | string | System | `AI_NEURAL_TREE` |
+| `status` | string | System | `IDLE`, `OPERATING`, `COMPLETE`, `ERROR` |
+| `tree_power` | string | Arduino | Neural TREE 전원 `ON/OFF` |
+| `relay_status` | string | Arduino | Relay 동작 상태 |
+| `event_led` | string | Arduino | 이벤트 LED `RED/GREEN` |
+| `scenario_id` | string | System | 현재 Scenario ID |
+| `event_active` | boolean | System | 이벤트 실행 여부 |
+| `connection` | string | System | Arduino 연결 상태 |
+| `uptime` | number | System | 프로그램 동작 시간(sec) |
+| `timestamp` | string | System | 데이터 생성 시간 |
+
+### STATUS Payload
+
+```json
+{
+  "device": "AI_NEURAL_TREE",
+  "status": "OPERATING",
+  "tree_power": "ON",
+  "relay_status": "ON",
+  "event_led": "GREEN",
+  "scenario_id": "SCN-HUB-001",
+  "event_active": true,
+  "connection": "CONNECTED",
+  "uptime": 3820,
+  "timestamp": "2026-09-29T08:00:05+09:00"
+}
+```
+
+---
+
+## 7. QoS / 기타 설정
+
+| 항목 | 설정 |
+|---|---|
+| REQUEST QoS | `1` |
+| RESPONSE QoS | `1` |
+| STATUS QoS | `1` |
+| REQUEST Retain | `false` |
+| RESPONSE Retain | `false` |
+| STATUS Retain | `true` |
+| Payload | JSON |
+| Encoding | UTF-8 |
+| Raspberry Pi ↔ Arduino | USB Serial |
+
+# SmartFactory 구현 명세
+
+## 1. 개요
+
+Smart Factory는 Physical AI 기반 차량 생산 공정을 표현한다.
+
+Orchestration Server에서 MQTT 이벤트 명령을 수신하면 Raspberry Pi가 이벤트를 처리하고 ESP32를 통해 Conveyor Belt와 Robot Arm을 제어한다.
+
+### 기본 이벤트 흐름
+
+```text
+START_SCENARIO
+      ↓
+GREEN LED
+      ↓
+Conveyor Belt 동작
+      ↓
+Robot Arm 동작
+      ↓
+Robot Arm 2회 작업
+      ↓
+작업 완료
+      ↓
+RED LED
+      ↓
+RESPONSE
+```
+
+---
+
+## 2. 이벤트 명령(Command)
+
+| Command | 설명 |
+|---|---|
+| `START_SCENARIO` | 생산 이벤트 시작 |
+| `STOP_SCENARIO` | 생산 이벤트 중지 |
+| `STATUS_REQUEST` | 생산 상태 요청 |
+
+---
+
+## 3. 토픽 목록
+
+| Topic | 방향 | 설명 |
+|---|---|---|
+| `diorama/smartfactory/request` | Orchestration → Smart Factory | 이벤트 명령 |
+| `diorama/smartfactory/response` | Smart Factory → Orchestration | 처리 결과 |
+| `diorama/smartfactory/status` | Smart Factory → Orchestration | 생산 상태 |
+
+### 전체 Subscribe
+
+```text
+diorama/smartfactory/#
+```
+
+---
+
+## 4. REQUEST
+
+### Topic
+
+```text
+diorama/smartfactory/request
+```
+
+```json
+{
+  "session_id": "SESSION-20260929-0002",
+  "scenario_id": "SCN-FACTORY-001",
+  "command": "START_SCENARIO",
+  "target": "SMART_FACTORY",
+  "payload": {
+    "production": "VEHICLE",
+    "quantity": 1
+  },
+  "timestamp": "2026-09-29T08:10:00+09:00"
+}
+```
+
+---
+
+## 5. RESPONSE
+
+### Topic
+
+```text
+diorama/smartfactory/response
+```
+
+```json
+{
+  "session_id": "SESSION-20260929-0002",
+  "scenario_id": "SCN-FACTORY-001",
+  "command": "START_SCENARIO",
+  "target": "SMART_FACTORY",
+  "result": "SUCCESS",
+  "message": "Production scenario completed",
+  "payload": {
+    "conveyor": "COMPLETED",
+    "robot_arm": "COMPLETED",
+    "robot_cycle": 2
+  },
+  "timestamp": "2026-09-29T08:10:20+09:00"
+}
+```
+
+---
+
+## 6. 오케스트레이션 송신 정보
+
+### Topic
+
+```text
+diorama/smartfactory/status
+```
+
+| 필드 | 타입 | 데이터 출처 | 설명 |
+|---|---|---|---|
+| `device` | string | System | `SMART_FACTORY` |
+| `status` | string | System | `IDLE`, `OPERATING`, `COMPLETE`, `ERROR` |
+| `event_led` | string | Arduino | `RED/GREEN` |
+| `conveyor_status` | string | ESP32 | `RUNNING/STOPPED` |
+| `conveyor_direction` | string | ESP32 | `FORWARD/REVERSE/STOP` |
+| `robot_arm_status` | string | ESP32 | Robot Arm 동작 상태 |
+| `robot_cycle` | number | ESP32 | Robot Arm 작업 횟수 |
+| `production_status` | string | System | 현재 생산 단계 |
+| `production_count` | number | Simulation | 생산 완료 수량 |
+| `progress` | number | Simulation | 생산 진행률 `%` |
+| `quality_status` | string | Simulation | 품질 검사 상태 |
+| `temperature` | number | Simulation | 설비 온도 `℃` |
+| `scenario_id` | string | System | Scenario ID |
+| `timestamp` | string | System | 데이터 생성 시간 |
+
+### STATUS Payload
+
+```json
+{
+  "device": "SMART_FACTORY",
+  "status": "OPERATING",
+  "event_led": "GREEN",
+  "conveyor_status": "RUNNING",
+  "conveyor_direction": "FORWARD",
+  "robot_arm_status": "OPERATING",
+  "robot_cycle": 1,
+  "production_status": "ASSEMBLY",
+  "production_count": 12,
+  "progress": 65,
+  "quality_status": "NORMAL",
+  "temperature": 32.4,
+  "scenario_id": "SCN-FACTORY-001",
+  "timestamp": "2026-09-29T08:10:10+09:00"
+}
+```
+
+---
+
+## 7. QoS / 기타 설정
+
+| 항목 | 설정 |
+|---|---|
+| REQUEST QoS | `1` |
+| RESPONSE QoS | `1` |
+| STATUS QoS | `1` |
+| REQUEST Retain | `false` |
+| RESPONSE Retain | `false` |
+| STATUS Retain | `true` |
+| Payload | JSON |
+| Encoding | UTF-8 |
+| Raspberry Pi ↔ ESP32 | USB Serial |
+| Event Active | GREEN |
+| Event Idle/Stop | RED |
+
+# Drone Center 구현 명세
+
+## 1. 개요
+
+Drone Center는 Physical AI 기반 물품 배송 시나리오를 수행한다.
+
+Orchestration Server에서 이벤트 명령을 수신하면 Raspberry Pi가 CoDrone Mini를 제어하고 이벤트 상태를 MQTT로 송신한다.
+
+### 기본 이벤트 흐름
+
+```text
+START_SCENARIO
+      ↓
+GREEN LED
+      ↓
+Drone Takeoff
+      ↓
+약 20cm 상승
+      ↓
+Hover
+      ↓
+Landing
+      ↓
+RED LED
+      ↓
+RESPONSE
+```
+
+---
+
+## 2. 이벤트 명령(Command)
+
+| Command | 설명 |
+|---|---|
+| `START_SCENARIO` | 드론 배송 이벤트 시작 |
+| `STOP_SCENARIO` | 이벤트 중지 |
+| `TAKEOFF` | 드론 이륙 |
+| `LAND` | 드론 착륙 |
+| `STATUS_REQUEST` | 드론 상태 요청 |
+
+---
+
+## 3. 토픽 목록
+
+| Topic | 방향 | 설명 |
+|---|---|---|
+| `diorama/dronestation/request` | Orchestration → Drone Center | 이벤트 명령 |
+| `diorama/dronestation/response` | Drone Center → Orchestration | 처리 결과 |
+| `diorama/dronestation/status` | Drone Center → Orchestration | 드론/배송 상태 |
+
+### 전체 Subscribe
+
+```text
+diorama/dronestation/#
+```
+
+---
+
+## 4. REQUEST
+
+### Topic
+
+```text
+diorama/dronestation/request
+```
+
+```json
+{
+  "session_id": "SESSION-20260929-0003",
+  "scenario_id": "SCN-DRONE-001",
   "command": "START_SCENARIO",
   "target": "DRONE",
   "payload": {
     "from": "P1",
-    "to": "P2"
+    "to": "P2",
+    "delivery_type": "MEDICINE"
   },
-  "timestamp": "2026-07-19T15:30:00+09:00"
-}
-```
-
-| 필드 | 타입 | 필수 | 설명 |
-|------|------|------|------|
-| `session_id` | string | Y | 오케스트레이션 서버 세션 ID |
-| `scenario_id` | string | Y | 실행할 시나리오 ID |
-| `command` | string | Y | Hub 제어 명령 |
-| `target` | string | Y | 제어 대상 |
-| `payload` | Object | N | 대상별 추가 데이터 |
-| `timestamp` | string | Y | 명령 생성 시간 |
-| | | | |
-
-#### REQUEST 
-
-### Topic: diorama/{device}/request
-```json
-{
-  "session_id":"SESSION001",
-  "scenario_id":"SCN001",
-  "command":"MOVE",
-  "target":"DRONE",
-  "payload":{
-      "from":"P1",
-      "to":"P2"
-  }
-}
-```
-
-### Topic: diorama/{device}/request
-```json
-{
-  "session_id":"SESSION001",
-  "scenario_id":"SCN007",
-  "command":"START_FACTORY",
-  "target":"FACTORY"
-}
-```
-
-### Topic: diorama/{device}/request
-```json
-{
-  "session_id":"SESSION001",
-  "scenario_id":"SCN003",
-  "command":"LED_ON",
-  "target":"NEURAL_TREE",
-  "payload":{
-      "color":"BLUE"
-  }
-}
-```
----
-
-## RESPONSE
-
-### Topic: diorama/{device}/response
-
-#### Payload
-
-```json
-{
-  "session_id":"SESSION001",
-  "scenario_id":"SCN001",
-  "command":"MOVE",
-  "target":"DRONE",
-  "result":"SUCCESS",
-  "message":"Drone dispatched",
-  "timestamp":"2026-07-19T15:30:05+09:00"
-}
-```
-
-| 필드 | 타입 | 필수 | 설명 |
-|------|------|------|------|
-| `session_id` | string | Y | 세션 ID |
-| `scenario_id` | string | Y | 시나리오 ID |
-| `command` | string | Y | 수행 명령 |
-| `target` | string | Y | 대상 장치 |
-| `result` | string | Y | SUCCESS/FAIL |
-| `message` | String | N | 결과 메시지 |
-| `timestamp` | string | Y | 처리 완료 시간 |
-| | | | |
-
-#### 예시
-
-```json
-{
-  "session_id":"SESSION001",
-  "scenario_id":"SCN007",
-  "command":"START_FACTORY",
-  "target":"FACTORY",
-  "result":"SUCCESS",
-  "message":"Factory production started"
+  "timestamp": "2026-09-29T08:20:00+09:00"
 }
 ```
 
 ---
-## NEURAL_TREE (AI NEURAL TREE, Arduino) — 2026-09-19 구현 명세
 
-> 구현: [zero1ne-26/hub](https://github.com/zero1ne-26/hub) (Python, Arduino 시리얼 ↔ MQTT 브리지). 위 REQUEST/RESPONSE 포맷을 그대로 쓰며
-> `target: "NEURAL_TREE"` 인 요청만 처리한다(다른 target 은 무시). 브로커 계정 `hub` (`diorama/#` 읽기/쓰기), 서버(`oc`)도 `diorama/#` 허용.
+## 5. RESPONSE
 
-### 명령 (`command`)
-
-| `command` (별칭 허용) | Arduino 시리얼 | 설명 | 응답 대기 |
-|---|---|---|---|
-| `TREE_ON` (`ON`, `LED_ON`, `1`) | `ON` | 트리 켜기 | 2초 |
-| `TREE_OFF` (`OFF`, `LED_OFF`, `0`) | `OFF` | 트리 끄기 | 2초 |
-| `TREE_STATUS` (`STATUS`, `S`) | `STATUS` | 상태 조회 | 2초 |
-| `TREE_TEST` (`TEST`, `T`) | `TEST` | 테스트 패턴 실행 | 15초 |
-
-대소문자 무시. 모르는 command 는 `result: "FAIL"`, `message: "unknown command …"`. `payload` 는 현재 사용하지 않는다(무시).
-
-### REQUEST 예시 — `diorama/ainueraltree/request`
-
-```json
-{
-  "session_id": "01a0b7a9-001c-...",
-  "scenario_id": "SCN-TREE",
-  "command": "TREE_ON",
-  "target": "NEURAL_TREE",
-  "timestamp": "2026-09-19T15:30:00+09:00"
-}
-```
-
-오케스트레이션 서버는 백오피스 자동화의 **Hub 액션**(command/target/scenario_id)을 이 형식으로 발행하고, 응답의
-`(session_id, scenario_id, command)` 로 매칭해 단계를 종결한다 — 그러므로 **응답은 요청의 세 값을 그대로 돌려준다**.
-
-### RESPONSE 예시 — `diorama/ainueraltree/response`
-
-```json
-{
-  "session_id": "01a0b7a9-001c-...",
-  "scenario_id": "SCN-TREE",
-  "command": "TREE_ON",
-  "target": "NEURAL_TREE",
-  "result": "SUCCESS",
-  "message": "TREE ON",
-  "payload": { "tree": "on", "arduino": ["TREE ON"], "elapsed_ms": 312, "sent": "ON" },
-  "timestamp": "2026-09-19T15:30:00+09:00"
-}
-```
-
-| 필드 | 설명 |
-|---|---|
-| `result` | `SUCCESS` = 시리얼 전송·응답 수신 완료 / `FAIL` = 시리얼 미연결·I/O 오류·알 수 없는 command |
-| `message` | Arduino 응답 줄을 ` \| ` 로 이어 붙인 것, 실패면 오류 사유 |
-| `payload.tree` | 브리지가 추정한 트리 상태 `on` \| `off` \| `unknown` |
-| `payload.arduino` | Arduino 원문 응답 줄 배열 |
-| `payload.elapsed_ms` / `payload.sent` | 처리 시간 / 실제 보낸 시리얼 명령 |
-
-### STATUS — `diorama/ainueraltree/status` (retained, 10초 하트비트 + 명령 처리 직후)
-
-```json
-{ "target": "NEURAL_TREE", "connection": "online", "serial": "connected", "port": "/dev/ttyACM1",
-  "simulate": false, "tree": "on", "last_error": "", "timestamp": "2026-09-19T15:30:10+09:00" }
-```
-
-- `connection`: `online` / `offline` — 브리지 프로세스가 죽으면 브로커 **LWT** 가 `offline` 을 대신 발행
-- `serial`: `connected` / `disconnected` — Arduino 가 빠지면 disconnected 로 바뀌고 다음 명령에서 자동 재연결 시도
-
----
-
-## QoS / 기타 설정
-
-| 항목 | 내용 |
-|------|------|
-| QoS | 1 (At least Once) |
-| Retain | False |
-| Keep Alive | 60초 |
-| Payload | UTF-8 JSON |
-| Maximum messgae size | 256KB 이하 |
-| 재전송 | QOS1 기본 재전송 사용 |
-
-
----
-
-## 비고
-
-<!-- 추가 사항이 있으면 작성해주세요 -->
-
-## SMART_FACTORY (Smart Factory, Raspberry Pi + Arduino) — 2026-09-24 구현 명세
-
-<!-- Smart Factory MQTT Hub 구현 명세 -->
-
-> 구현: Raspberry Pi 기반 Smart Factory Hub  
-> Python 기반 MQTT 통신 및 Arduino Serial 제어를 수행한다.
->
-> 오케스트레이션 서버에서 MQTT REQUEST를 수신하여 Smart Factory 이벤트를 제어하고,
-> 처리 결과를 RESPONSE로 반환한다.
->
-> 현재 구현 범위는 **Smart Factory 이벤트 LED ON/OFF/STATUS 제어 및 Smart Factory 운영 데이터 MQTT 전송**이다.
->
-> ACEBOTT ESP32 기반 Conveyor 및 Robot Arm 제어는 후속 단계에서 추가한다.
-
----
-
-## 시스템 구성
-
-<!-- system-architecture -->
+### Topic
 
 ```text
-Orchestration Server
-        │
-        │ MQTT
-        ▼
-   MQTT Broker
- jscouple.site:1883
-        │
-        ▼
-Smart Factory Raspberry Pi
-   smartfactory.py
-        │
-        ├── MQTT RESPONSE
-        ├── MQTT STATUS
-        ├── MQTT TELEMETRY
-        │
-        └── USB Serial
-                │
-                ▼
-             Arduino
-                │
-        ┌───────┴───────┐
-        │               │
-     D6 RED           D7 GREEN
-     READY            OPERATING
+diorama/dronestation/response
 ```
-
----
-
-## MQTT Topic
-
-<!-- mqtt-topic -->
-
-| 구분 | Topic | 방향 | QoS | Retain |
-|---|---|---|---:|---|
-| REQUEST | `diorama/smartfactory/request` | Orchestration → Hub | 1 | False |
-| RESPONSE | `diorama/smartfactory/response` | Hub → Orchestration | 1 | False |
-| STATUS | `diorama/smartfactory/status` | Hub → Orchestration | 1 | True |
-| TELEMETRY | `diorama/smartfactory/telemetry` | Hub → Orchestration | 1 | False |
-
----
-
-## Command
-
-<!-- command -->
-
-| Command | 별칭 | Arduino Serial | 기능 |
-|---|---|---|---|
-| `FACTORY_ON` | `ON`, `LED_ON`, `1` | `LED_ON` | Smart Factory 이벤트 시작 |
-| `FACTORY_OFF` | `OFF`, `LED_OFF`, `0` | `LED_OFF` | Smart Factory 이벤트 종료 |
-| `FACTORY_STATUS` | `STATUS`, `S` | `STATUS` | Smart Factory 상태 조회 |
-
-명령은 대소문자를 구분하지 않는다.
-
----
-
-## REQUEST
-
-<!-- request -->
-
-### Topic
-
-`diorama/smartfactory/request`
-
-### FACTORY_ON
 
 ```json
 {
-  "session_id": "SESSION-001",
-  "scenario_id": "SCN-SMART-FACTORY",
-  "command": "FACTORY_ON",
-  "target": "SMART_FACTORY",
-  "timestamp": "2026-09-24T18:00:00+09:00"
-}
-```
-
-### FACTORY_OFF
-
-```json
-{
-  "session_id": "SESSION-002",
-  "scenario_id": "SCN-SMART-FACTORY",
-  "command": "FACTORY_OFF",
-  "target": "SMART_FACTORY",
-  "timestamp": "2026-09-24T18:01:00+09:00"
-}
-```
-
-### FACTORY_STATUS
-
-```json
-{
-  "session_id": "SESSION-003",
-  "scenario_id": "SCN-SMART-FACTORY",
-  "command": "FACTORY_STATUS",
-  "target": "SMART_FACTORY",
-  "timestamp": "2026-09-24T18:02:00+09:00"
-}
-```
-
----
-
-## RESPONSE
-
-<!-- response -->
-
-### Topic
-
-`diorama/smartfactory/response`
-
-### FACTORY_ON 성공
-
-```json
-{
-  "session_id": "SESSION-001",
-  "scenario_id": "SCN-SMART-FACTORY",
-  "command": "FACTORY_ON",
-  "target": "SMART_FACTORY",
+  "session_id": "SESSION-20260929-0003",
+  "scenario_id": "SCN-DRONE-001",
+  "command": "START_SCENARIO",
+  "target": "DRONE",
   "result": "SUCCESS",
-  "message": "FACTORY ON",
+  "message": "Drone scenario completed",
   "payload": {
-    "factory": "on",
-    "led": "green",
-    "arduino": [
-      "OK:LED_ON"
-    ],
-    "elapsed_ms": 285,
-    "sent": "LED_ON"
+    "delivery_completed": true
   },
-  "timestamp": "2026-09-24T18:00:01+09:00"
-}
-```
-
-### FACTORY_OFF 성공
-
-```json
-{
-  "session_id": "SESSION-002",
-  "scenario_id": "SCN-SMART-FACTORY",
-  "command": "FACTORY_OFF",
-  "target": "SMART_FACTORY",
-  "result": "SUCCESS",
-  "message": "FACTORY OFF",
-  "payload": {
-    "factory": "off",
-    "led": "red",
-    "arduino": [
-      "OK:LED_OFF"
-    ],
-    "elapsed_ms": 291,
-    "sent": "LED_OFF"
-  },
-  "timestamp": "2026-09-24T18:01:01+09:00"
+  "timestamp": "2026-09-29T08:20:10+09:00"
 }
 ```
 
 ---
 
-## STATUS
-
-<!-- status -->
+## 6. 오케스트레이션 송신 정보
 
 ### Topic
 
-`diorama/smartfactory/status`
-
-STATUS는 **10초 주기 Heartbeat**로 발행하며 Retain한다.
-
-명령 처리 직후에도 STATUS를 즉시 갱신한다.
-
-```json
-{
-  "target": "SMART_FACTORY",
-  "connection": "online",
-  "serial": "connected",
-  "port": "/dev/ttyACM0",
-  "simulate": false,
-  "factory": "on",
-  "led": "green",
-  "last_error": "",
-  "timestamp": "2026-09-24T18:00:10+09:00"
-}
+```text
+diorama/dronestation/status
 ```
 
----
-
-## TELEMETRY
-
-<!-- telemetry -->
-
-### Topic
-
-`diorama/smartfactory/telemetry`
-
-Smart Factory Hub는 공장 운영 정보를 **3초 주기**로 발행한다.
-
-TELEMETRY는 Retain하지 않는다.
-
-```json
-{
-  "target": "SMART_FACTORY",
-  "factory_status": "OPERATING",
-  "conveyor": {
-    "status": "RUNNING",
-    "speed_mps": 0.52
-  },
-  "robot_arm": {
-    "status": "ASSEMBLING",
-    "operation_count": 324
-  },
-  "production": {
-    "model": "IONIQ 5",
-    "progress": 68,
-    "target": 100,
-    "completed": 82
-  },
-  "quality": {
-    "inspection": "PASS",
-    "score": 98.7
-  },
-  "environment": {
-    "temperature": 24.6,
-    "humidity": 47.3
-  },
-  "energy": {
-    "power_kw": 11.8,
-    "carbon_kg": 3.21
-  },
-  "timestamp": "2026-09-24T18:00:03+09:00"
-}
-```
-
----
-
-## LED 상태
-
-<!-- led-status -->
-
-| Smart Factory 상태 | D6 RED | D7 GREEN | 의미 |
+| 필드 | 타입 | 데이터 출처 | 설명 |
 |---|---|---|---|
-| `READY` | ON | OFF | 이벤트 대기 / 정지 |
-| `OPERATING` | OFF | ON | 이벤트 실행 중 |
+| `station_status` | string | System | `READY`, `OPERATING`, `ERROR` |
+| `drone1_status` | string | Drone | `DOCKED`, `FLYING`, `LANDING` |
+| `drone2_status` | string | Simulation | Drone 2 상태 |
+| `delivery_type` | string | System | `MEDICINE`, `GROCERY` |
+| `from` | string | System | 출발 위치 |
+| `to` | string | System | 목적지 |
+| `progress` | number | Simulation | 배송 진행률 `%` |
+| `battery` | number | Drone | 배터리 `%` |
+| `altitude` | number | Drone | 비행 고도 `m` |
+| `speed` | number | Drone/Simulation | 이동 속도 `m/s` |
+| `position` | string | System/Simulation | 현재 위치 |
+| `delivery_completed` | boolean | System | 배송 완료 여부 |
+| `event_led` | string | Arduino | `RED/GREEN` |
+| `connection` | string | System | 드론 연결 상태 |
+| `scenario_id` | string | System | Scenario ID |
+| `timestamp` | string | System | 데이터 생성 시간 |
 
-### FACTORY_ON
+### STATUS Payload
 
-```text
-FACTORY_ON
-    ↓
-Raspberry Pi
-    ↓
-Arduino : LED_ON
-    ↓
-D6 RED   OFF
-D7 GREEN ON
-    ↓
-factory = on
-```
-
-### FACTORY_OFF
-
-```text
-FACTORY_OFF
-    ↓
-Raspberry Pi
-    ↓
-Arduino : LED_OFF
-    ↓
-D6 RED   ON
-D7 GREEN OFF
-    ↓
-factory = off
+```json
+{
+  "station_status": "OPERATING",
+  "drone1_status": "FLYING",
+  "drone2_status": "DOCKED",
+  "delivery_type": "MEDICINE",
+  "from": "P1",
+  "to": "P2",
+  "progress": 55,
+  "battery": 82,
+  "altitude": 0.2,
+  "speed": 0.0,
+  "position": "P1",
+  "delivery_completed": false,
+  "event_led": "GREEN",
+  "connection": "CONNECTED",
+  "scenario_id": "SCN-DRONE-001",
+  "timestamp": "2026-09-29T08:20:05+09:00"
+}
 ```
 
 ---
 
-## Arduino Serial Protocol
+## 7. QoS / 기타 설정
 
-<!-- arduino-serial -->
-
-| Raspberry Pi → Arduino | Arduino → Raspberry Pi | 의미 |
-|---|---|---|
-| `LED_ON` | `OK:LED_ON` | GREEN ON / RED OFF |
-| `LED_OFF` | `OK:LED_OFF` | GREEN OFF / RED ON |
-| `STATUS` | `STATUS:ON` | 이벤트 실행 중 |
-| `STATUS` | `STATUS:OFF` | 이벤트 정지 |
-
-Serial 설정:
-
-| 항목 | 값 |
+| 항목 | 설정 |
 |---|---|
-| Port | `/dev/ttyACM0` |
-| Baud Rate | `9600` |
-| Serial Timeout | `0.2초` |
-| Response Timeout | `2초` |
-
----
-
-## 전체 제어 흐름
-
-<!-- control-flow -->
-
-```text
-Orchestration Server
-        │
-        │ FACTORY_ON
-        ▼
-diorama/smartfactory/request
-        │
-        ▼
-Smart Factory Raspberry Pi
-        │
-        │ LED_ON
-        ▼
-Arduino
-        │
-        ├── RED OFF
-        └── GREEN ON
-        │
-        │ OK:LED_ON
-        ▼
-Smart Factory Raspberry Pi
-        │
-        ├── RESPONSE
-        │     └─ diorama/smartfactory/response
-        │
-        ├── STATUS
-        │     └─ diorama/smartfactory/status
-        │
-        └── TELEMETRY
-              └─ diorama/smartfactory/telemetry
-```
-
----
-
-## MQTT 설정
-
-<!-- mqtt-setting -->
-
-| 항목 | 값 |
-|---|---|
-| Broker | `jscouple.site` |
-| Port | `1883` |
-| Account | `oc` |
 | REQUEST QoS | `1` |
 | RESPONSE QoS | `1` |
 | STATUS QoS | `1` |
-| TELEMETRY QoS | `1` |
-| REQUEST Retain | `False` |
-| RESPONSE Retain | `False` |
-| STATUS Retain | `True` |
-| TELEMETRY Retain | `False` |
-| Keep Alive | `60초` |
-| STATUS Heartbeat | `10초` |
-| TELEMETRY Interval | `3초` |
-| Payload | UTF-8 JSON |
+| REQUEST Retain | `false` |
+| RESPONSE Retain | `false` |
+| STATUS Retain | `true` |
+| Drone | CoDrone Mini |
+| Event Active | GREEN |
+| Event Idle/Stop | RED |
+| Emergency | 안전 Landing |
 
----
+# Hydrogen Center 구현 명세
 
-## MQTT LWT
+## 1. 개요
 
-<!-- mqtt-lwt -->
+Hydrogen Center는 Physical AI 기반 수소 및 배터리 충전 시나리오를 표현한다.
 
-Smart Factory Hub가 정상 동작하는 경우:
+이벤트 실행 시 GREEN LED가 활성화되며 D5 → D4 → D3 → D2 순서의 LED를 이용하여 충전 진행 상태를 표현한다.
 
-```text
-connection = online
-```
-
-Hub 프로세스가 비정상 종료되거나 MQTT 연결이 끊기면 LWT를 통해:
+### 기본 이벤트 흐름
 
 ```text
-connection = offline
+START_SCENARIO
+      ↓
+GREEN LED
+      ↓
+D5 → D4 → D3 → D2
+      ↓
+Charging Complete
+      ↓
+RED LED
+      ↓
+RESPONSE
 ```
 
-상태를 `diorama/smartfactory/status`에 Retain한다.
-
 ---
 
-## 현재 구현 범위
-
-<!-- current-scope -->
-
-- MQTT REQUEST 수신
-- `target: SMART_FACTORY` 필터링
-- `FACTORY_ON`
-- `FACTORY_OFF`
-- `FACTORY_STATUS`
-- Arduino USB Serial 연결
-- Arduino Serial 자동 재연결
-- D6 RED / D7 GREEN LED 제어
-- Arduino 응답 확인
-- MQTT RESPONSE 발행
-- MQTT STATUS 발행
-- STATUS 10초 Heartbeat
-- MQTT LWT
-- Smart Factory 운영 데이터 생성
-- TELEMETRY 3초 주기 발행
-- Raspberry Pi Terminal 로그
-
----
-
-## 후속 구현
-
-<!-- next-step -->
-
-후속 단계에서는 ACEBOTT ESP32를 Smart Factory Raspberry Pi Hub에 추가한다.
-
-```text
-Smart Factory Raspberry Pi
-        │
-        ├── Arduino
-        │      └── Event LED
-        │
-        └── ACEBOTT ESP32
-               ├── Conveyor
-               └── Robot Arm
-```
-
-최종 Smart Factory 시나리오는 다음과 같이 확장한다.
-
-```text
-FACTORY_ON
-    ↓
-GREEN LED ON
-    ↓
-Conveyor START
-    ↓
-Robot Arm PICK
-    ↓
-Robot Arm PLACE
-    ↓
-Conveyor MOVE
-    ↓
-Quality Inspection
-    ↓
-Production Complete
-    ↓
-Conveyor STOP
-    ↓
-FACTORY_OFF
-    ↓
-GREEN LED OFF
-    ↓
-RED LED ON
-    ↓
-RESPONSE SUCCESS
-```
-
-
-## HYDROGEN / BATTERY — 2026-09-24 구현 명세
-
-> 수소·배터리 충전소 디오라마는 오케스트레이션 서버의 MQTT 명령을 Raspberry Pi에서 수신하고, USB Serial을 통해 Arduino의 상태 LED를 제어한다.
->
-> Raspberry Pi는 실제 센서 연결 전까지 수소·배터리 관련 테스트 데이터를 지속적으로 생성하여 MQTT를 통해 오케스트레이션 서버로 전송한다.
-
----
-
-## 1. 시스템 구성
-
-    Orchestration Server
-            |
-            | MQTT
-            v
-    Mosquitto Broker
-    jscouple.site:1883
-            |
-            | diorama/hydrogen/#
-            v
-       Raspberry Pi
-            |
-            | USB Serial
-            | 115200 bps
-            v
-         Arduino
-         |     |
-        D6     D7
-       RED    GREEN
-
----
-
-## 2. MQTT Broker
-
-    Broker   : jscouple.site
-    Port     : 1883
-    Username : oc
-    Password : 1234
-
----
-
-## 3. MQTT Topic
-
-### REQUEST
-
-    diorama/hydrogen/request
-
-오케스트레이션 서버에서 수소·배터리 디오라마로 제어 명령을 전송한다.
-
-### RESPONSE
-
-    diorama/hydrogen/response
-
-Raspberry Pi가 오케스트레이션 명령 처리 결과를 반환한다.
-
-### STATUS
-
-    diorama/hydrogen/status
-
-수소·배터리 충전소의 현재 상태와 테스트 데이터를 1초 주기로 전송한다.
-
----
-
-## 4. LED 제어 규칙
-
-| Arduino Pin | LED | 의미 |
-|---|---|---|
-| D6 | RED | 이벤트 중지 / IDLE |
-| D7 | GREEN | 이벤트 실행 / RUNNING |
-
-### IDLE
-
-    D6 RED   = ON
-    D7 GREEN = OFF
-
-### RUNNING
-
-    D6 RED   = OFF
-    D7 GREEN = ON
-
----
-
-## 5. START_SCENARIO
-
-### Topic
-
-    diorama/hydrogen/request
-
-### Payload
-
-    {
-      "session_id": "SESSION-20260924-0001",
-      "scenario_id": "SCN-HYDROGEN-001",
-      "command": "START_SCENARIO",
-      "target": "HYDROGEN",
-      "payload": {
-        "mode": "HYDROGEN_CHARGING",
-        "vehicle": "CAR1"
-      },
-      "timestamp": "2026-09-24T18:00:00+09:00"
-    }
-
-### 처리 흐름
-
-    START_SCENARIO
-          |
-          v
-    Raspberry Pi
-          |
-          +-- system_state = RUNNING
-          |
-          +-- Serial "START"
-          |
-          v
-       Arduino
-          |
-          +-- D6 RED   = OFF
-          |
-          +-- D7 GREEN = ON
-
----
-
-## 6. START_SCENARIO Response
-
-### Topic
-
-    diorama/hydrogen/response
-
-### Payload
-
-    {
-      "session_id": "SESSION-20260924-0001",
-      "scenario_id": "SCN-HYDROGEN-001",
-      "device": "HYDROGEN",
-      "command": "START_SCENARIO",
-      "result": "ACCEPTED",
-      "state": "RUNNING",
-      "timestamp": "2026-09-24T18:00:00+09:00"
-    }
-
----
-
-## 7. STOP_SCENARIO
-
-### Topic
-
-    diorama/hydrogen/request
-
-### Payload
-
-    {
-      "session_id": "SESSION-20260924-0001",
-      "scenario_id": "SCN-HYDROGEN-001",
-      "command": "STOP_SCENARIO",
-      "target": "HYDROGEN",
-      "payload": {},
-      "timestamp": "2026-09-24T18:05:00+09:00"
-    }
-
-### 처리 흐름
-
-    STOP_SCENARIO
-          |
-          v
-    Raspberry Pi
-          |
-          +-- system_state = IDLE
-          |
-          +-- Serial "STOP"
-          |
-          v
-       Arduino
-          |
-          +-- D6 RED   = ON
-          |
-          +-- D7 GREEN = OFF
-
-충전 출력은 즉시 다음 상태로 변경한다.
-
-    charging_power_kw = 0.0
-
----
-
-## 8. STOP_SCENARIO Response
-
-### Topic
-
-    diorama/hydrogen/response
-
-### Payload
-
-    {
-      "session_id": "SESSION-20260924-0001",
-      "scenario_id": "SCN-HYDROGEN-001",
-      "device": "HYDROGEN",
-      "command": "STOP_SCENARIO",
-      "result": "COMPLETED",
-      "state": "IDLE",
-      "timestamp": "2026-09-24T18:05:00+09:00"
-    }
-
----
-
-## 9. STATUS
-
-### Topic
-
-    diorama/hydrogen/status
-
-Raspberry Pi에서 1초마다 테스트 데이터를 생성하여 MQTT로 전송한다.
-
-### Payload
-
-    {
-      "device": "HYDROGEN",
-      "station_state": "RUNNING",
-      "session_id": "SESSION-20260924-0001",
-      "scenario_id": "SCN-HYDROGEN-001",
-
-      "hydrogen": {
-        "pressure_bar": 701.2,
-        "level_percent": 84.7
-      },
-
-      "battery": {
-        "soc_percent": 73.6,
-        "soh_percent": 97.0,
-        "temperature_c": 28.1,
-        "charging_power_kw": 63.4
-      },
-
-      "environment": {
-        "eco_index": 91.2
-      },
-
-      "led": {
-        "D6_RED": false,
-        "D7_GREEN": true
-      },
-
-      "timestamp": "2026-09-24T18:03:10+09:00"
-    }
-
----
-
-## 10. STATUS 데이터 정의
-
-| 필드 | 타입 | 설명 |
-|---|---|---|
-| device | string | 디바이스 구분 |
-| station_state | string | IDLE / RUNNING |
-| session_id | string | 오케스트레이션 세션 ID |
-| scenario_id | string | 시나리오 ID |
-| hydrogen.pressure_bar | number | 수소 압력 |
-| hydrogen.level_percent | number | 수소 잔량 |
-| battery.soc_percent | number | 배터리 SOC |
-| battery.soh_percent | number | 배터리 SOH |
-| battery.temperature_c | number | 배터리 온도 |
-| battery.charging_power_kw | number | 충전 출력 |
-| environment.eco_index | number | 친환경 지수 |
-| led.D6_RED | boolean | RED LED 상태 |
-| led.D7_GREEN | boolean | GREEN LED 상태 |
-| timestamp | string | 데이터 생성 시간 |
-
----
-
-## 11. 테스트 데이터 동작
-
-실제 센서가 연결되지 않은 현재 구성에서는 Raspberry Pi에서 테스트 데이터를 생성한다.
-
-각 데이터는 완전한 난수로 생성하지 않고 이전 값을 기준으로 조금씩 변화하도록 구현한다.
-
-### Hydrogen Pressure
-
-범위:
-
-    680 ~ 720 bar
-
-예:
-
-    700.1
-    699.4
-    700.8
-    701.3
-    700.7
-
-### Hydrogen Level
-
-RUNNING 상태에서는 점진적으로 감소한다.
-
-    85.0 %
-    84.9 %
-    84.8 %
-    84.7 %
-    84.6 %
-
-### Battery SOC
-
-RUNNING 상태에서는 점진적으로 증가한다.
-
-    72.0 %
-    72.3 %
-    72.6 %
-    72.9 %
-    73.2 %
-
-### Battery SOH
-
-SOH는 거의 일정하게 유지하면서 미세하게 변화한다.
-
-    97.0 %
-    97.0 %
-    96.9 %
-    97.0 %
-
-### Battery Temperature
-
-RUNNING 상태에서는 충전 상황을 표현하기 위해 조금씩 상승하거나 변화한다.
-
-    27.5 C
-    27.7 C
-    27.8 C
-    28.0 C
-    28.1 C
-
-### Charging Power
-
-IDLE:
-
-    0.0 kW
-
-RUNNING:
-
-    61.7 kW
-    64.1 kW
-    62.8 kW
-    65.3 kW
-    63.9 kW
-
-일반적인 동작 범위:
-
-    55 ~ 70 kW
-
-### Eco Index
-
-    91.0
-    91.1
-    91.0
-    91.2
-    91.1
-
----
-
-## 12. Arduino Serial Protocol
-
-통신 속도:
-
-    115200 bps
-
-### Raspberry Pi -> Arduino
+## 2. 이벤트 명령(Command)
 
 | Command | 설명 |
 |---|---|
-| START | 이벤트 실행 |
-| STOP | 이벤트 중지 |
-| STATUS | Arduino 상태 요청 |
-| PING | Serial 연결 확인 |
-
-### Arduino -> Raspberry Pi
-
-부팅:
-
-    READY:HYDROGEN_CONTROLLER
-
-START:
-
-    RX:START
-    ACK:START
-    STATUS:RUNNING
-
-STOP:
-
-    RX:STOP
-    ACK:STOP
-    STATUS:IDLE
-
-PING:
-
-    PONG
+| `START_SCENARIO` | 충전 이벤트 시작 |
+| `STOP_SCENARIO` | 충전 이벤트 중지 |
+| `LED_ON` | 충전 이벤트 ON |
+| `LED_OFF` | 충전 이벤트 OFF |
+| `STATUS_REQUEST` | 충전소 상태 요청 |
 
 ---
 
-## 13. 전체 이벤트 시나리오
+## 3. 토픽 목록
 
-    AI Neural Hub
-          |
-          | Event
-          v
-    Orchestration Server
-          |
-          | START_SCENARIO
-          v
-    MQTT Broker
-          |
-          | diorama/hydrogen/request
-          v
-    Raspberry Pi
-          |
-          +----------------------+
-          |                      |
-          v                      v
-    Arduino START          Test Data Generator
-          |                      |
-          v                      |
-    D6 RED OFF                   |
-    D7 GREEN ON                  |
-                                 |
-                                 v
-                       diorama/hydrogen/status
-                                 |
-                                 v
-                       Orchestration Server
+| Topic | 방향 | 설명 |
+|---|---|---|
+| `diorama/hydrogen/request` | Orchestration → Hydrogen Center | 이벤트 명령 |
+| `diorama/hydrogen/response` | Hydrogen Center → Orchestration | 처리 결과 |
+| `diorama/hydrogen/status` | Hydrogen Center → Orchestration | 충전 상태 |
 
+### 전체 Subscribe
 
-    Orchestration Server
-          |
-          | STOP_SCENARIO
-          v
-    Raspberry Pi
-          |
-          | Serial STOP
-          v
-       Arduino
-          |
-          +-- D6 RED ON
-          |
-          +-- D7 GREEN OFF
+```text
+diorama/hydrogen/#
+```
 
 ---
 
-## 14. 최종 동작
+## 4. REQUEST
 
-### IDLE
+### Topic
 
-    D6 RED      = ON
-    D7 GREEN    = OFF
-    POWER       = 0 kW
-    STATUS      = IDLE
+```text
+diorama/hydrogen/request
+```
 
-### START_SCENARIO
-
-    IDLE
-      |
-      v
-    START_SCENARIO
-      |
-      v
-    RUNNING
-
-### RUNNING
-
-    D6 RED      = OFF
-    D7 GREEN    = ON
-
-    Battery SOC       = 점진적 증가
-    Hydrogen Level    = 점진적 감소
-    Hydrogen Pressure = 지속 변화
-    Battery Temp      = 지속 변화
-    Charging Power    = 약 55 ~ 70 kW
-    Eco Index         = 지속 변화
-
-### STOP_SCENARIO
-
-    RUNNING
-      |
-      v
-    STOP_SCENARIO
-      |
-      v
-    IDLE
-
-    D6 RED      = ON
-    D7 GREEN    = OFF
-    POWER       = 0 kW
+```json
+{
+  "session_id": "SESSION-20260929-0004",
+  "scenario_id": "SCN-HYDROGEN-001",
+  "command": "START_SCENARIO",
+  "target": "HYDROGEN",
+  "payload": {
+    "vehicle_id": "CAR1",
+    "charging_type": "HYDROGEN"
+  },
+  "timestamp": "2026-09-29T08:30:00+09:00"
+}
+```
 
 ---
 
-## 15. 구현 요약
+## 5. RESPONSE
 
-수소·배터리 디오라마는 오케스트레이션 서버로부터 MQTT 기반의 START_SCENARIO, STOP_SCENARIO, GET_STATUS 명령을 수신한다.
+### Topic
 
-Raspberry Pi는 수신된 명령에 따라 Arduino를 USB Serial로 제어하고 Arduino D6/D7 LED를 통해 이벤트 실행 상태를 표시한다.
+```text
+diorama/hydrogen/response
+```
 
-실제 센서가 연결되지 않은 상태에서는 Raspberry Pi에서 다음 테스트 데이터를 지속적으로 생성한다.
+```json
+{
+  "session_id": "SESSION-20260929-0004",
+  "scenario_id": "SCN-HYDROGEN-001",
+  "command": "START_SCENARIO",
+  "target": "HYDROGEN",
+  "result": "SUCCESS",
+  "message": "Charging completed",
+  "payload": {
+    "charging_completed": true,
+    "charging_level": 100
+  },
+  "timestamp": "2026-09-29T08:30:15+09:00"
+}
+```
 
-- Hydrogen Pressure
-- Hydrogen Level
-- Battery SOC
-- Battery SOH
-- Battery Temperature
-- Charging Power
-- Eco Index
+---
 
-생성된 상태 데이터는 1초 주기로 다음 MQTT Topic에 전송한다.
+## 6. 오케스트레이션 송신 정보
 
-    diorama/hydrogen/status
+### Topic
 
-이를 통해 실제 센서 및 충전 장비가 없는 전시 환경에서도 오케스트레이션 서버, Raspberry Pi, Arduino LED 및 대시보드 간 연동 상태를 실시간으로 시연할 수 있다.
+```text
+diorama/hydrogen/status
+```
+
+| 필드 | 타입 | 데이터 출처 | 설명 |
+|---|---|---|---|
+| `station_status` | string | System | `READY`, `CHARGING`, `COMPLETE`, `ERROR` |
+| `vehicle_id` | string | System | 충전 차량 ID |
+| `charging` | boolean | System | 충전 여부 |
+| `charging_type` | string | System | `HYDROGEN`, `BATTERY` |
+| `charging_level` | number | Simulation | 충전 진행률 `%` |
+| `hydrogen_level` | number | Simulation | 수소 잔량 `%` |
+| `battery_level` | number | Simulation | 배터리 잔량 `%` |
+| `temperature` | number | Simulation | 시스템 온도 `℃` |
+| `pressure` | number | Simulation | 수소 충전 압력 |
+| `eco_index` | number | Simulation | 친환경 지수 |
+| `event_led` | string | Arduino | `RED/GREEN` |
+| `charging_led_step` | number | Arduino | 충전 LED 진행 단계 |
+| `scenario_id` | string | System | Scenario ID |
+| `timestamp` | string | System | 데이터 생성 시간 |
+
+### STATUS Payload
+
+```json
+{
+  "station_status": "CHARGING",
+  "vehicle_id": "CAR1",
+  "charging": true,
+  "charging_type": "HYDROGEN",
+  "charging_level": 72,
+  "hydrogen_level": 68,
+  "battery_level": 84,
+  "temperature": 31.5,
+  "pressure": 71.2,
+  "eco_index": 94,
+  "event_led": "GREEN",
+  "charging_led_step": 3,
+  "scenario_id": "SCN-HYDROGEN-001",
+  "timestamp": "2026-09-29T08:30:08+09:00"
+}
+```
+
+---
+
+## 7. QoS / 기타 설정
+
+| 항목 | 설정 |
+|---|---|
+| REQUEST QoS | `1` |
+| RESPONSE QoS | `1` |
+| STATUS QoS | `1` |
+| REQUEST Retain | `false` |
+| RESPONSE Retain | `false` |
+| STATUS Retain | `true` |
+| Payload | JSON |
+| Encoding | UTF-8 |
+| Event Active | GREEN |
+| Event Idle/Stop | RED |
+| Charging LED | D5 → D4 → D3 → D2 |
+| Simulation Data | Random 주기 생성 |
+
+# Autonomous Center 구현 명세
+
+## 1. 개요
+
+Autonomous Center는 Physical AI 기반 자율주행 차량의 이동 및 도로 상황을 표현한다.
+
+총 4대의 자율주행 차량을 각각 독립적인 MQTT Topic으로 관리한다.
+
+- CAR1
+- CAR2
+- CAR3
+- CAR4
+
+---
+
+## 2. 이벤트 명령(Command)
+
+| Command | 설명 |
+|---|---|
+| `START_SCENARIO` | 자율주행 시나리오 시작 |
+| `STOP_SCENARIO` | 자율주행 시나리오 종료 |
+| `MOVE` | 차량 이동 |
+| `STOP` | 차량 정지 |
+| `STATUS_REQUEST` | 차량 상태 요청 |
+
+---
+
+## 3. 토픽 목록
+
+각 차량은 다음 구조를 사용한다.
+
+```text
+diorama/autonomouscar/{car_id}/request
+diorama/autonomouscar/{car_id}/response
+diorama/autonomouscar/{car_id}/status
+```
+
+### CAR1
+
+```text
+diorama/autonomouscar/car1/request
+diorama/autonomouscar/car1/response
+diorama/autonomouscar/car1/status
+```
+
+### CAR2
+
+```text
+diorama/autonomouscar/car2/request
+diorama/autonomouscar/car2/response
+diorama/autonomouscar/car2/status
+```
+
+### CAR3
+
+```text
+diorama/autonomouscar/car3/request
+diorama/autonomouscar/car3/response
+diorama/autonomouscar/car3/status
+```
+
+### CAR4
+
+```text
+diorama/autonomouscar/car4/request
+diorama/autonomouscar/car4/response
+diorama/autonomouscar/car4/status
+```
+
+---
+
+## 4. REQUEST
+
+### CAR1 예시
+
+Topic:
+
+```text
+diorama/autonomouscar/car1/request
+```
+
+Payload:
+
+```json
+{
+  "session_id": "SESSION-20260929-0005",
+  "scenario_id": "SCN-AUTO-001",
+  "command": "START_SCENARIO",
+  "target": "CAR1",
+  "payload": {
+    "from": "STATION_A",
+    "to": "HYDROGEN_CENTER"
+  },
+  "timestamp": "2026-09-29T08:40:00+09:00"
+}
+```
+
+---
+
+## 5. RESPONSE
+
+### Topic
+
+```text
+diorama/autonomouscar/car1/response
+```
+
+### Payload
+
+```json
+{
+  "session_id": "SESSION-20260929-0005",
+  "scenario_id": "SCN-AUTO-001",
+  "command": "START_SCENARIO",
+  "target": "CAR1",
+  "result": "SUCCESS",
+  "message": "Autonomous driving scenario completed",
+  "payload": {
+    "destination_reached": true
+  },
+  "timestamp": "2026-09-29T08:40:20+09:00"
+}
+```
+
+---
+
+## 6. 오케스트레이션 송신 정보
+
+### Topic
+
+```text
+diorama/autonomouscar/{car_id}/status
+```
+
+CAR1 ~ CAR4는 각각 독립적으로 자신의 상태 정보를 Orchestration Server로 송신한다.
+
+| 필드 | 타입 | 데이터 출처 | 설명 |
+|---|---|---|---|
+| `vehicle_id` | string | System | `CAR1` ~ `CAR4` |
+| `status` | string | System | `IDLE`, `DRIVING`, `STOPPED`, `ARRIVED`, `ERROR` |
+| `autopilot` | boolean | System | 자율주행 활성화 여부 |
+| `speed` | number | Vehicle/Simulation | 현재 속도 `km/h` |
+| `battery` | number | Vehicle/Simulation | 차량 배터리 `%` |
+| `traffic` | string | Simulation | `LOW`, `NORMAL`, `HIGH` |
+| `current_position` | string | System/Simulation | 현재 위치 |
+| `destination` | string | System | 목적지 |
+| `progress` | number | Simulation | 이동 진행률 `%` |
+| `estimated_time` | number | Simulation | 목적지까지 예상 시간(sec) |
+| `distance_remaining` | number | Simulation | 잔여 거리 |
+| `climate_control` | boolean | Simulation | 공조 시스템 동작 여부 |
+| `event_led` | string | Arduino | Station 이벤트 LED |
+| `destination_reached` | boolean | System | 목적지 도착 여부 |
+| `scenario_id` | string | System | Scenario ID |
+| `timestamp` | string | System | 데이터 생성 시간 |
+
+### STATUS Payload
+
+```json
+{
+  "vehicle_id": "CAR1",
+  "status": "DRIVING",
+  "autopilot": true,
+  "speed": 32.5,
+  "battery": 78,
+  "traffic": "NORMAL",
+  "current_position": "ROAD_A",
+  "destination": "HYDROGEN_CENTER",
+  "progress": 62,
+  "estimated_time": 35,
+  "distance_remaining": 1.8,
+  "climate_control": true,
+  "event_led": "GREEN",
+  "destination_reached": false,
+  "scenario_id": "SCN-AUTO-001",
+  "timestamp": "2026-09-29T08:40:10+09:00"
+}
+```
+
+---
+
+## 7. QoS / 기타 설정
+
+| 항목 | 설정 |
+|---|---|
+| REQUEST QoS | `1` |
+| RESPONSE QoS | `1` |
+| STATUS QoS | `1` |
+| REQUEST Retain | `false` |
+| RESPONSE Retain | `false` |
+| STATUS Retain | `true` |
+| Payload | JSON |
+| Encoding | UTF-8 |
+| Vehicle | CAR1 ~ CAR4 |
+| Traffic Data | Simulation |
+| Speed | Vehicle/Simulation |
+| Battery | Vehicle/Simulation |
+
 
