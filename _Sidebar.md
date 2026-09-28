@@ -12,7 +12,7 @@
      - [↳ OC 구현 스펙](FUTURE_CAR-SPEC-OC)
      - [↳ tablet-fe 구현 스펙](FUTURE_CAR-SPEC-TABLET)
    - [중앙 Hub 디오라마](MQTT_SCHEMA-HUB)
-     - [AI_Neural_Tree](MQTT_SCHEMA-HUB#autonomous-center-구현-명세)
+     - [AI_Neural_Tree](MQTT_SCHEMA-HUB#ai-neural-tree-구현-명세)
      - [SmartFactory](MQTT_SCHEMA-HUB#smartfactory-구현-명세)
      - [DroneCenter](MQTT_SCHEMA-HUB#drone-center-구현-명세)
      - [HydrogenCenter](MQTT_SCHEMA-HUB#hydrogen-center-구현-명세)
