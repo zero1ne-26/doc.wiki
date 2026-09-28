@@ -7,8 +7,6 @@
 ## 목차
 
 - [개요](#개요)
-- [REQUEST](#request)
-- [RESPONSE](#response)
 - [AI_Neural_TREE 구현 명세]
 - [Smartfactory 구현 명세] 
 - [DroneCenter 구현 명세]
