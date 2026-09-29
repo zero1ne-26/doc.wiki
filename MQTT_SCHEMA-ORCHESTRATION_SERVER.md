@@ -543,6 +543,12 @@ sequenceDiagram
 > 로봇별로 한 번에 하나의 명령만 실행되도록 오케스트레이션 서버가 큐를 관리한다
 > ([`MQTT_SCHEMA-SPOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-SPOT) §8.1).
 >
+> `navigate_to`·`run_scenario` 가 `FAULT_NAV` 로 끝나면 서버가 3초 뒤 **같은 `command_id` 로
+> 다시 발행**한다. 횟수는 앱 설정 `spot_fault_nav_retry_max`(기본 2, 0=끔). 길막힘은 대개
+> 사람이 잠깐 앞을 막은 것이라 다시 보내면 성공한다. 위치 상실(`NOT_LOCALIZED`)은 스키마대로
+> 재시도하지 않고, `FAULT_HW`·`FAULT_LEASE`·`REJECTED`·타임아웃은 예전처럼 체인을 멈추고
+> 어드민 재시도 버튼을 기다린다. 재시도해도 실패하면 그때 멈춘다.
+>
 > 응답(`ack`·`plan`)의 `command_id` 가 `cmd-` 로 시작하면 서버는 그 접두사를 떼고
 > 큐 매칭·명령 로그에 쓴다. 서버가 발행하는 `command_id` 는 uuidv7 이라 접두사가 붙을 일이
 > 없고, 붙은 채로 맞추면 대기 잡을 못 찾아 타임아웃을 채운다. 세션으로 릴레이하는 페이로드는
