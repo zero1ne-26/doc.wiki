@@ -543,6 +543,11 @@ sequenceDiagram
 > 로봇별로 한 번에 하나의 명령만 실행되도록 오케스트레이션 서버가 큐를 관리한다
 > ([`MQTT_SCHEMA-SPOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-SPOT) §8.1).
 >
+> 응답(`ack`·`plan`)의 `command_id` 가 `cmd-` 로 시작하면 서버는 그 접두사를 떼고
+> 큐 매칭·명령 로그에 쓴다. 서버가 발행하는 `command_id` 는 uuidv7 이라 접두사가 붙을 일이
+> 없고, 붙은 채로 맞추면 대기 잡을 못 찾아 타임아웃을 채운다. 세션으로 릴레이하는 페이로드는
+> 로봇이 보낸 원문 그대로다.
+>
 > `warm_up`(준비 점검)은 태블릿이 아니라 백오피스에서 쓰는 것이 전제라 관리자 경로도 있다 —
 > `POST /api/admin/spot/{robotId}/warm-up` 이 세션 없이 같은 큐로 넣고,
 > `GET /api/admin/spot/warm-up/{commandId}` 가 로봇 응답을 돌려준다. 미준비 응답
