@@ -530,7 +530,7 @@ sequenceDiagram
 
 | 필드 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| `action` | string | Y | `navigate_to`\|`run_scenario`\|`follow`\|`return_home`\|`stop`\|`stand`\|`sit`\|`power_off` 중 하나 (SPOT 문서 3절 기준 고정 8종 — stand/sit/power_off는 2026-09-06 계약 확장) |
+| `action` | string | Y | `navigate_to`\|`run_scenario`\|`follow`\|`return_home`\|`stop`\|`stand`\|`sit`\|`power_off`\|`warm_up` 중 하나 (SPOT 문서 3절 기준 고정 9종 — stand/sit/power_off는 2026-09-06, warm_up 은 2026-09-29 계약 확장) |
 | `params` | object | N | action별 파라미터 (예: `navigate_to`의 `destination`) |
 
 > 서버가 세션에 배정된 장소(`user_locations`)를 통해 대상 SPOT 디바이스(`devices.type='spot'`)를
@@ -542,6 +542,12 @@ sequenceDiagram
 > 같은 큐를 타므로 세션이 달라도 한 로봇엔 한 번에 하나만 나간다 (LOCATION_AUTOMATION_DESIGN §4.3).
 > 로봇별로 한 번에 하나의 명령만 실행되도록 오케스트레이션 서버가 큐를 관리한다
 > ([`MQTT_SCHEMA-SPOT`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-SPOT) §8.1).
+>
+> `warm_up`(준비 점검)은 태블릿이 아니라 백오피스에서 쓰는 것이 전제라 관리자 경로도 있다 —
+> `POST /api/admin/spot/{robotId}/warm-up` 이 세션 없이 같은 큐로 넣고,
+> `GET /api/admin/spot/warm-up/{commandId}` 가 로봇 응답을 돌려준다. 미준비 응답
+> (`FAULT_HW` + `fault_detail.code="NOT_READY"`)은 로봇 고장이 아니라 조치가 필요한 상태이며,
+> `fault_detail.message` 는 사람이 읽는 안내라 서버·화면 모두 가공하지 않고 그대로 넘긴다.
 
 **서버 발행 토픽**
 
