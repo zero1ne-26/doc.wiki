@@ -25,9 +25,6 @@
 | 작성 주체 | Hub 팀 (신승훈 책임) |
 | 최종 수정일 | 2026-09-29 |
 
-
-# AI Neural TREE 구현 명세
-
 # AI Neural TREE 구현 명세
 
 ## 1. 개요
@@ -253,31 +250,38 @@ diorama/ainueraltree/status
 | Encoding | UTF-8 |
 | Raspberry Pi ↔ Arduino | USB Serial |
 
-# SmartFactory 구현 명세
+# Smart Factory 구현 명세
 
 ## 1. 개요
 
 Smart Factory는 Physical AI 기반 차량 생산 공정을 표현한다.
 
-Orchestration Server에서 MQTT 이벤트 명령을 수신하면 Raspberry Pi가 이벤트를 처리하고 ESP32를 통해 Conveyor Belt와 Robot Arm을 제어한다.
+Orchestration Server로부터 MQTT 이벤트 명령을 수신하면 Raspberry Pi가 명령을 처리하고 ESP32를 통해 Conveyor Belt와 Robot Arm을 제어한다.
 
 ### 기본 이벤트 흐름
 
 ```text
 START_SCENARIO
-      ↓
+      |
+      v
 GREEN LED
-      ↓
+      |
+      v
 Conveyor Belt 동작
-      ↓
+      |
+      v
 Robot Arm 동작
-      ↓
+      |
+      v
 Robot Arm 2회 작업
-      ↓
+      |
+      v
 작업 완료
-      ↓
+      |
+      v
 RED LED
-      ↓
+      |
+      v
 RESPONSE
 ```
 
@@ -298,8 +302,8 @@ RESPONSE
 | Topic | 방향 | 설명 |
 |---|---|---|
 | `diorama/smartfactory/request` | Orchestration → Smart Factory | 이벤트 명령 |
-| `diorama/smartfactory/response` | Smart Factory → Orchestration | 처리 결과 |
-| `diorama/smartfactory/status` | Smart Factory → Orchestration | 생산 상태 |
+| `diorama/smartfactory/response` | Smart Factory → Orchestration | 명령 처리 결과 |
+| `diorama/smartfactory/status` | Smart Factory → Orchestration | 생산 상태 정보 |
 
 ### 전체 Subscribe
 
@@ -317,6 +321,8 @@ diorama/smartfactory/#
 diorama/smartfactory/request
 ```
 
+### Payload 예시
+
 ```json
 {
   "session_id": "SESSION-20260929-0002",
@@ -331,6 +337,24 @@ diorama/smartfactory/request
 }
 ```
 
+### REQUEST 필드 정의
+
+| 필드 | 타입 | 필수 | 설명 | 예시 |
+|---|---|---|---|---|
+| `session_id` | string | Y | Orchestration 실행 세션 고유 ID | `SESSION-20260929-0002` |
+| `scenario_id` | string | Y | 생산 시나리오 고유 ID | `SCN-FACTORY-001` |
+| `command` | string | Y | 생산 이벤트 실행 명령 | `START_SCENARIO` |
+| `target` | string | Y | 명령 수행 대상 | `SMART_FACTORY` |
+| `payload` | object | Y | 생산 관련 Parameter | `{...}` |
+| `timestamp` | string | Y | 명령 생성 시간 | `2026-09-29T08:10:00+09:00` |
+
+### REQUEST Payload 정의
+
+| 필드 | 타입 | 필수 | 설명 | 예시 |
+|---|---|---|---|---|
+| `production` | string | Y | 생산 대상 | `VEHICLE` |
+| `quantity` | number | Y | 생산 요청 수량 | `1` |
+
 ---
 
 ## 5. RESPONSE
@@ -340,6 +364,8 @@ diorama/smartfactory/request
 ```text
 diorama/smartfactory/response
 ```
+
+### Payload 예시
 
 ```json
 {
@@ -357,6 +383,37 @@ diorama/smartfactory/response
   "timestamp": "2026-09-29T08:10:20+09:00"
 }
 ```
+
+### RESPONSE 필드 정의
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `session_id` | string | Y | REQUEST와 동일한 Session ID |
+| `scenario_id` | string | Y | REQUEST와 동일한 Scenario ID |
+| `command` | string | Y | 처리한 Command |
+| `target` | string | Y | `SMART_FACTORY` |
+| `result` | string | Y | 처리 결과 |
+| `message` | string | Y | 처리 결과 설명 |
+| `payload` | object | N | 생산 공정 처리 결과 |
+| `timestamp` | string | Y | RESPONSE 생성 시간 |
+
+### RESPONSE Payload 정의
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `conveyor` | string | Conveyor 처리 결과 |
+| `robot_arm` | string | Robot Arm 처리 결과 |
+| `robot_cycle` | number | Robot Arm 작업 수행 횟수 |
+
+### Result 정의
+
+| Result | 설명 |
+|---|---|
+| `SUCCESS` | 생산 이벤트 정상 완료 |
+| `FAILED` | 생산 이벤트 실패 |
+| `BUSY` | 생산 이벤트 수행 중 |
+| `INVALID_COMMAND` | 지원하지 않는 명령 |
+| `DEVICE_ERROR` | ESP32/Robot/Conveyor 오류 |
 
 ---
 
@@ -379,13 +436,13 @@ diorama/smartfactory/status
 | `robot_cycle` | number | ESP32 | Robot Arm 작업 횟수 |
 | `production_status` | string | System | 현재 생산 단계 |
 | `production_count` | number | Simulation | 생산 완료 수량 |
-| `progress` | number | Simulation | 생산 진행률 `%` |
-| `quality_status` | string | Simulation | 품질 검사 상태 |
+| `progress` | number | Simulation | 공정 진행률 `%` |
+| `quality_status` | string | Simulation | 품질 상태 |
 | `temperature` | number | Simulation | 설비 온도 `℃` |
 | `scenario_id` | string | System | Scenario ID |
 | `timestamp` | string | System | 데이터 생성 시간 |
 
-### STATUS Payload
+### STATUS Payload 예시
 
 ```json
 {
@@ -430,25 +487,32 @@ diorama/smartfactory/status
 
 Drone Center는 Physical AI 기반 물품 배송 시나리오를 수행한다.
 
-Orchestration Server에서 이벤트 명령을 수신하면 Raspberry Pi가 CoDrone Mini를 제어하고 이벤트 상태를 MQTT로 송신한다.
+Orchestration Server로부터 MQTT 이벤트 명령을 수신하면 Raspberry Pi가 CoDrone Mini를 제어하고 이벤트 진행 상태를 Orchestration Server로 송신한다.
 
 ### 기본 이벤트 흐름
 
 ```text
 START_SCENARIO
-      ↓
+      |
+      v
 GREEN LED
-      ↓
+      |
+      v
 Drone Takeoff
-      ↓
+      |
+      v
 약 20cm 상승
-      ↓
+      |
+      v
 Hover
-      ↓
+      |
+      v
 Landing
-      ↓
+      |
+      v
 RED LED
-      ↓
+      |
+      v
 RESPONSE
 ```
 
@@ -490,6 +554,8 @@ diorama/dronestation/#
 diorama/dronestation/request
 ```
 
+### Payload 예시
+
 ```json
 {
   "session_id": "SESSION-20260929-0003",
@@ -505,6 +571,32 @@ diorama/dronestation/request
 }
 ```
 
+### REQUEST 필드 정의
+
+| 필드 | 타입 | 필수 | 설명 | 예시 |
+|---|---|---|---|---|
+| `session_id` | string | Y | Orchestration 실행 세션 ID | `SESSION-20260929-0003` |
+| `scenario_id` | string | Y | 배송 시나리오 ID | `SCN-DRONE-001` |
+| `command` | string | Y | 드론 실행 명령 | `START_SCENARIO` |
+| `target` | string | Y | 명령 대상 | `DRONE` |
+| `payload` | object | Y | 배송 관련 Parameter | `{...}` |
+| `timestamp` | string | Y | 명령 생성 시간 | `2026-09-29T08:20:00+09:00` |
+
+### REQUEST Payload 정의
+
+| 필드 | 타입 | 필수 | 설명 | 예시 |
+|---|---|---|---|---|
+| `from` | string | Y | 배송 출발 위치 | `P1` |
+| `to` | string | Y | 배송 목적 위치 | `P2` |
+| `delivery_type` | string | Y | 배송 물품 종류 | `MEDICINE` |
+
+### delivery_type
+
+| 값 | 설명 |
+|---|---|
+| `MEDICINE` | 의약품 배송 |
+| `GROCERY` | 식료품/마트 배송 |
+
 ---
 
 ## 5. RESPONSE
@@ -515,6 +607,8 @@ diorama/dronestation/request
 diorama/dronestation/response
 ```
 
+### Payload 예시
+
 ```json
 {
   "session_id": "SESSION-20260929-0003",
@@ -524,11 +618,42 @@ diorama/dronestation/response
   "result": "SUCCESS",
   "message": "Drone scenario completed",
   "payload": {
-    "delivery_completed": true
+    "delivery_completed": true,
+    "final_position": "P2"
   },
   "timestamp": "2026-09-29T08:20:10+09:00"
 }
 ```
+
+### RESPONSE 필드 정의
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `session_id` | string | Y | REQUEST와 동일한 Session ID |
+| `scenario_id` | string | Y | REQUEST와 동일한 Scenario ID |
+| `command` | string | Y | 처리한 Command |
+| `target` | string | Y | 명령 대상 Drone |
+| `result` | string | Y | 명령 처리 결과 |
+| `message` | string | Y | 처리 결과 설명 |
+| `payload` | object | N | 배송 처리 결과 |
+| `timestamp` | string | Y | RESPONSE 생성 시간 |
+
+### RESPONSE Payload 정의
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `delivery_completed` | boolean | 배송 완료 여부 |
+| `final_position` | string | 이벤트 완료 후 Drone 위치 |
+
+### Result 정의
+
+| Result | 설명 |
+|---|---|
+| `SUCCESS` | 이벤트 정상 완료 |
+| `FAILED` | 이벤트 실패 |
+| `BUSY` | Drone 이벤트 수행 중 |
+| `INVALID_COMMAND` | 지원하지 않는 명령 |
+| `DEVICE_ERROR` | Drone 또는 Serial 연결 오류 |
 
 ---
 
@@ -549,17 +674,17 @@ diorama/dronestation/status
 | `from` | string | System | 출발 위치 |
 | `to` | string | System | 목적지 |
 | `progress` | number | Simulation | 배송 진행률 `%` |
-| `battery` | number | Drone | 배터리 `%` |
+| `battery` | number | Drone | Drone 배터리 `%` |
 | `altitude` | number | Drone | 비행 고도 `m` |
 | `speed` | number | Drone/Simulation | 이동 속도 `m/s` |
 | `position` | string | System/Simulation | 현재 위치 |
 | `delivery_completed` | boolean | System | 배송 완료 여부 |
 | `event_led` | string | Arduino | `RED/GREEN` |
-| `connection` | string | System | 드론 연결 상태 |
+| `connection` | string | System | Drone 연결 상태 |
 | `scenario_id` | string | System | Scenario ID |
 | `timestamp` | string | System | 데이터 생성 시간 |
 
-### STATUS Payload
+### STATUS Payload 예시
 
 ```json
 {
@@ -594,6 +719,8 @@ diorama/dronestation/status
 | REQUEST Retain | `false` |
 | RESPONSE Retain | `false` |
 | STATUS Retain | `true` |
+| Payload | JSON |
+| Encoding | UTF-8 |
 | Drone | CoDrone Mini |
 | Event Active | GREEN |
 | Event Idle/Stop | RED |
@@ -611,15 +738,20 @@ Hydrogen Center는 Physical AI 기반 수소 및 배터리 충전 시나리오�
 
 ```text
 START_SCENARIO
-      ↓
+      |
+      v
 GREEN LED
-      ↓
+      |
+      v
 D5 → D4 → D3 → D2
-      ↓
+      |
+      v
 Charging Complete
-      ↓
+      |
+      v
 RED LED
-      ↓
+      |
+      v
 RESPONSE
 ```
 
@@ -661,6 +793,8 @@ diorama/hydrogen/#
 diorama/hydrogen/request
 ```
 
+### Payload 예시
+
 ```json
 {
   "session_id": "SESSION-20260929-0004",
@@ -675,6 +809,31 @@ diorama/hydrogen/request
 }
 ```
 
+### REQUEST 필드 정의
+
+| 필드 | 타입 | 필수 | 설명 | 예시 |
+|---|---|---|---|---|
+| `session_id` | string | Y | Orchestration 실행 세션 ID | `SESSION-20260929-0004` |
+| `scenario_id` | string | Y | 충전 시나리오 ID | `SCN-HYDROGEN-001` |
+| `command` | string | Y | 충전 이벤트 명령 | `START_SCENARIO` |
+| `target` | string | Y | 명령 수행 대상 | `HYDROGEN` |
+| `payload` | object | Y | 충전 관련 Parameter | `{...}` |
+| `timestamp` | string | Y | 명령 생성 시간 | `2026-09-29T08:30:00+09:00` |
+
+### REQUEST Payload 정의
+
+| 필드 | 타입 | 필수 | 설명 | 예시 |
+|---|---|---|---|---|
+| `vehicle_id` | string | Y | 충전 대상 차량 ID | `CAR1` |
+| `charging_type` | string | Y | 충전 방식 | `HYDROGEN` |
+
+### charging_type
+
+| 값 | 설명 |
+|---|---|
+| `HYDROGEN` | 수소 충전 |
+| `BATTERY` | 전기 배터리 충전 |
+
 ---
 
 ## 5. RESPONSE
@@ -684,6 +843,8 @@ diorama/hydrogen/request
 ```text
 diorama/hydrogen/response
 ```
+
+### Payload 예시
 
 ```json
 {
@@ -701,6 +862,36 @@ diorama/hydrogen/response
 }
 ```
 
+### RESPONSE 필드 정의
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `session_id` | string | Y | REQUEST와 동일한 Session ID |
+| `scenario_id` | string | Y | REQUEST와 동일한 Scenario ID |
+| `command` | string | Y | 처리한 Command |
+| `target` | string | Y | `HYDROGEN` |
+| `result` | string | Y | 명령 처리 결과 |
+| `message` | string | Y | 처리 결과 설명 |
+| `payload` | object | N | 충전 처리 결과 |
+| `timestamp` | string | Y | RESPONSE 생성 시간 |
+
+### RESPONSE Payload 정의
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `charging_completed` | boolean | 충전 이벤트 완료 여부 |
+| `charging_level` | number | 이벤트 완료 시 충전율 `%` |
+
+### Result 정의
+
+| Result | 설명 |
+|---|---|
+| `SUCCESS` | 충전 이벤트 정상 완료 |
+| `FAILED` | 충전 이벤트 실패 |
+| `BUSY` | 다른 충전 이벤트 수행 중 |
+| `INVALID_COMMAND` | 지원하지 않는 명령 |
+| `DEVICE_ERROR` | Arduino 또는 LED 제어 오류 |
+
 ---
 
 ## 6. 오케스트레이션 송신 정보
@@ -716,7 +907,7 @@ diorama/hydrogen/status
 | `station_status` | string | System | `READY`, `CHARGING`, `COMPLETE`, `ERROR` |
 | `vehicle_id` | string | System | 충전 차량 ID |
 | `charging` | boolean | System | 충전 여부 |
-| `charging_type` | string | System | `HYDROGEN`, `BATTERY` |
+| `charging_type` | string | System | `HYDROGEN/BATTERY` |
 | `charging_level` | number | Simulation | 충전 진행률 `%` |
 | `hydrogen_level` | number | Simulation | 수소 잔량 `%` |
 | `battery_level` | number | Simulation | 배터리 잔량 `%` |
@@ -728,7 +919,7 @@ diorama/hydrogen/status
 | `scenario_id` | string | System | Scenario ID |
 | `timestamp` | string | System | 데이터 생성 시간 |
 
-### STATUS Payload
+### STATUS Payload 예시
 
 ```json
 {
@@ -776,10 +967,12 @@ Autonomous Center는 Physical AI 기반 자율주행 차량의 이동 및 도로
 
 총 4대의 자율주행 차량을 각각 독립적인 MQTT Topic으로 관리한다.
 
-- CAR1
-- CAR2
-- CAR3
-- CAR4
+```text
+CAR1
+CAR2
+CAR3
+CAR4
+```
 
 ---
 
@@ -797,7 +990,7 @@ Autonomous Center는 Physical AI 기반 자율주행 차량의 이동 및 도로
 
 ## 3. 토픽 목록
 
-각 차량은 다음 구조를 사용한다.
+각 차량은 다음 Topic 구조를 사용한다.
 
 ```text
 diorama/autonomouscar/{car_id}/request
@@ -841,15 +1034,13 @@ diorama/autonomouscar/car4/status
 
 ## 4. REQUEST
 
-### CAR1 예시
-
-Topic:
+### CAR1 Topic 예시
 
 ```text
 diorama/autonomouscar/car1/request
 ```
 
-Payload:
+### Payload 예시
 
 ```json
 {
@@ -865,17 +1056,44 @@ Payload:
 }
 ```
 
+### REQUEST 필드 정의
+
+| 필드 | 타입 | 필수 | 설명 | 예시 |
+|---|---|---|---|---|
+| `session_id` | string | Y | Orchestration 실행 세션 ID | `SESSION-20260929-0005` |
+| `scenario_id` | string | Y | 자율주행 시나리오 ID | `SCN-AUTO-001` |
+| `command` | string | Y | 차량 제어 명령 | `START_SCENARIO` |
+| `target` | string | Y | 제어 대상 차량 | `CAR1` |
+| `payload` | object | Y | 주행 관련 Parameter | `{...}` |
+| `timestamp` | string | Y | 명령 생성 시간 | `2026-09-29T08:40:00+09:00` |
+
+### target 정의
+
+| 값 | 설명 |
+|---|---|
+| `CAR1` | 자율주행 차량 1 |
+| `CAR2` | 자율주행 차량 2 |
+| `CAR3` | 자율주행 차량 3 |
+| `CAR4` | 자율주행 차량 4 |
+
+### REQUEST Payload 정의
+
+| 필드 | 타입 | 필수 | 설명 | 예시 |
+|---|---|---|---|---|
+| `from` | string | Y | 차량 출발 위치 | `STATION_A` |
+| `to` | string | Y | 차량 목적지 | `HYDROGEN_CENTER` |
+
 ---
 
 ## 5. RESPONSE
 
-### Topic
+### CAR1 Topic 예시
 
 ```text
 diorama/autonomouscar/car1/response
 ```
 
-### Payload
+### Payload 예시
 
 ```json
 {
@@ -886,11 +1104,42 @@ diorama/autonomouscar/car1/response
   "result": "SUCCESS",
   "message": "Autonomous driving scenario completed",
   "payload": {
-    "destination_reached": true
+    "destination_reached": true,
+    "final_position": "HYDROGEN_CENTER"
   },
   "timestamp": "2026-09-29T08:40:20+09:00"
 }
 ```
+
+### RESPONSE 필드 정의
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `session_id` | string | Y | REQUEST와 동일한 Session ID |
+| `scenario_id` | string | Y | REQUEST와 동일한 Scenario ID |
+| `command` | string | Y | 처리한 Command |
+| `target` | string | Y | 명령을 수행한 차량 ID |
+| `result` | string | Y | 명령 처리 결과 |
+| `message` | string | Y | 처리 결과 설명 |
+| `payload` | object | N | 주행 처리 결과 |
+| `timestamp` | string | Y | RESPONSE 생성 시간 |
+
+### RESPONSE Payload 정의
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `destination_reached` | boolean | 목적지 도착 여부 |
+| `final_position` | string | 이벤트 종료 시 차량 위치 |
+
+### Result 정의
+
+| Result | 설명 |
+|---|---|
+| `SUCCESS` | 주행 이벤트 정상 완료 |
+| `FAILED` | 주행 이벤트 실패 |
+| `BUSY` | 차량이 다른 이벤트 수행 중 |
+| `INVALID_COMMAND` | 지원하지 않는 명령 |
+| `DEVICE_ERROR` | 차량 또는 제어 장치 오류 |
 
 ---
 
@@ -923,7 +1172,7 @@ CAR1 ~ CAR4는 각각 독립적으로 자신의 상태 정보를 Orchestration S
 | `scenario_id` | string | System | Scenario ID |
 | `timestamp` | string | System | 데이터 생성 시간 |
 
-### STATUS Payload
+### STATUS Payload 예시
 
 ```json
 {
@@ -964,5 +1213,4 @@ CAR1 ~ CAR4는 각각 독립적으로 자신의 상태 정보를 Orchestration S
 | Traffic Data | Simulation |
 | Speed | Vehicle/Simulation |
 | Battery | Vehicle/Simulation |
-
 
