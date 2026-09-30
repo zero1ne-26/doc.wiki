@@ -28,11 +28,33 @@
 
 # AI Neural TREE 구현 명세
 
+# AI Neural TREE 구현 명세
+
 ## 1. 개요
 
 AI Neural TREE는 Physical AI Diorama의 중앙 HUB 역할을 수행한다.
-Orchestration Server에서 MQTT 이벤트 명령을 수신하면 Raspberry i가 명령을 처리하고 Arduino에 Serial 명령을 전달한다.
-Arduino는 AI Neural TREE 전원 Relay와 이벤트 상태 LED를 제어한다.
+
+Orchestration Server로부터 MQTT 이벤트 명령을 수신하면 Raspberry Pi가 명령을 처리하고 Arduino에 Serial 명령을 전달한다.
+
+Arduino는 AI Neural TREE의 전원 Relay와 이벤트 상태 LED를 제어한다.
+
+### 시스템 구성
+
+```text
+Orchestration Server
+        |
+        | MQTT
+        v
+   Raspberry Pi
+        |
+        | USB Serial
+        v
+      Arduino
+        |
+        +-- Neural TREE Relay
+        +-- RED LED
+        +-- GREEN LED
+```
 
 ### 이벤트 상태
 
@@ -40,7 +62,7 @@ Arduino는 AI Neural TREE 전원 Relay와 이벤트 상태 LED를 제어한다.
 |---|---|---|
 | `IDLE` | RED | 이벤트 대기 |
 | `OPERATING` | GREEN | 이벤트 실행 중 |
-| `COMPLETE` | RED | 이벤트 종료 |
+| `COMPLETE` | RED | 이벤트 완료 |
 | `ERROR` | RED | 오류 발생 |
 
 ---
@@ -51,8 +73,8 @@ Arduino는 AI Neural TREE 전원 Relay와 이벤트 상태 LED를 제어한다.
 |---|---|
 | `START_SCENARIO` | AI Neural TREE 이벤트 시작 |
 | `STOP_SCENARIO` | AI Neural TREE 이벤트 종료 |
-| `LED_ON` | Neural TREE 전원 ON |
-| `LED_OFF` | Neural TREE 전원 OFF |
+| `LED_ON` | AI Neural TREE 전원 ON |
+| `LED_OFF` | AI Neural TREE 전원 OFF |
 | `STATUS_REQUEST` | 현재 상태 요청 |
 
 ---
@@ -83,7 +105,7 @@ diorama/ainueraltree/#
 diorama/ainueraltree/request
 ```
 
-### START_SCENARIO
+### Payload 예시
 
 ```json
 {
@@ -96,16 +118,24 @@ diorama/ainueraltree/request
 }
 ```
 
-### STOP_SCENARIO
+### REQUEST 필드 정의
+
+| 필드 | 타입 | 필수 | 설명 | 예시 |
+|---|---|---|---|---|
+| `session_id` | string | Y | Orchestration 실행 세션 고유 ID | `SESSION-20260929-0001` |
+| `scenario_id` | string | Y | 실행 시나리오 고유 ID | `SCN-HUB-001` |
+| `command` | string | Y | 실행 요청 명령 | `START_SCENARIO` |
+| `target` | string | Y | 명령 수행 대상 | `AI_NEURAL_TREE` |
+| `payload` | object | Y | 명령 수행에 필요한 추가 데이터 | `{}` |
+| `timestamp` | string | Y | 명령 생성 시간(ISO 8601) | `2026-09-29T08:00:00+09:00` |
+
+### AI Neural TREE Payload 정의
+
+AI Neural TREE의 기본 이벤트는 추가 Parameter가 필요하지 않으므로 빈 Object를 사용한다.
 
 ```json
 {
-  "session_id": "SESSION-20260929-0001",
-  "scenario_id": "SCN-HUB-001",
-  "command": "STOP_SCENARIO",
-  "target": "AI_NEURAL_TREE",
-  "payload": {},
-  "timestamp": "2026-09-29T08:01:00+09:00"
+  "payload": {}
 }
 ```
 
@@ -119,7 +149,7 @@ diorama/ainueraltree/request
 diorama/ainueraltree/response
 ```
 
-### Payload
+### Payload 예시
 
 ```json
 {
@@ -129,9 +159,43 @@ diorama/ainueraltree/response
   "target": "AI_NEURAL_TREE",
   "result": "SUCCESS",
   "message": "AI Neural Tree activated",
+  "payload": {
+    "tree_power": "ON",
+    "event_led": "GREEN"
+  },
   "timestamp": "2026-09-29T08:00:01+09:00"
 }
 ```
+
+### RESPONSE 필드 정의
+
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `session_id` | string | Y | REQUEST와 동일한 Session ID |
+| `scenario_id` | string | Y | REQUEST와 동일한 Scenario ID |
+| `command` | string | Y | 처리한 Command |
+| `target` | string | Y | 명령을 수행한 Device |
+| `result` | string | Y | 명령 처리 결과 |
+| `message` | string | Y | 명령 처리 결과 설명 |
+| `payload` | object | N | AI Neural TREE 처리 결과 |
+| `timestamp` | string | Y | RESPONSE 생성 시간 |
+
+### RESPONSE Payload 정의
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `tree_power` | string | Neural TREE 전원 상태 `ON/OFF` |
+| `event_led` | string | 이벤트 LED 상태 `RED/GREEN` |
+
+### Result 정의
+
+| Result | 설명 |
+|---|---|
+| `SUCCESS` | 정상 처리 |
+| `FAILED` | 처리 실패 |
+| `BUSY` | 다른 이벤트 수행 중 |
+| `INVALID_COMMAND` | 지원하지 않는 Command |
+| `DEVICE_ERROR` | Arduino 또는 Relay 제어 오류 |
 
 ---
 
@@ -147,16 +211,16 @@ diorama/ainueraltree/status
 |---|---|---|---|
 | `device` | string | System | `AI_NEURAL_TREE` |
 | `status` | string | System | `IDLE`, `OPERATING`, `COMPLETE`, `ERROR` |
-| `tree_power` | string | Arduino | Neural TREE 전원 `ON/OFF` |
-| `relay_status` | string | Arduino | Relay 동작 상태 |
-| `event_led` | string | Arduino | 이벤트 LED `RED/GREEN` |
+| `tree_power` | string | Arduino | Neural TREE 전원 상태 |
+| `relay_status` | string | Arduino | Relay 상태 |
+| `event_led` | string | Arduino | `RED/GREEN` |
 | `scenario_id` | string | System | 현재 Scenario ID |
 | `event_active` | boolean | System | 이벤트 실행 여부 |
 | `connection` | string | System | Arduino 연결 상태 |
 | `uptime` | number | System | 프로그램 동작 시간(sec) |
 | `timestamp` | string | System | 데이터 생성 시간 |
 
-### STATUS Payload
+### STATUS Payload 예시
 
 ```json
 {
