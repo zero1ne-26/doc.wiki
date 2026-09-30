@@ -1214,3 +1214,20 @@ CAR1 ~ CAR4는 각각 독립적으로 자신의 상태 정보를 Orchestration S
 | Speed | Vehicle/Simulation |
 | Battery | Vehicle/Simulation |
 
+---
+
+# 오케스트레이션 서버 구현 메모 (2026-10-01)
+
+위 다섯 구역 명세를 서버가 어떻게 받아 쓰는지. 허브 팀이 문서를 고치면 서버도 여기를 보고 따라간다.
+
+| 항목 | 서버 동작 |
+|---|---|
+| 구역 정의 | `internal/mqttx/hub_catalog.go` 가 target·슬러그·command·payload 표를 들고 있고, 백오피스는 `GET /api/admin/hub/catalog` 로 같은 표를 받아 입력 폼을 만든다 |
+| 큐 | 구역마다 따로 (`hub:{슬러그}`). 드론이 배송하는 동안 트리 LED 를 켤 수 있고, 같은 구역 안에서는 순서가 지켜진다 |
+| `scenario_id` | 비어 있으면 서버가 uuid 를 만들어 채운다. 응답 매칭 키가 `(session_id, scenario_id, command)` 라, 비워 두면 같은 세션의 같은 command 두 건이 같은 키가 된다 |
+| `payload` | 문서상 필수 object 라, 보낼 값이 없으면 `{}` 를 보낸다 |
+| `target` | 옛 이름(`NEURAL_TREE`·`FACTORY`·`DRONE_STATION` 등)도 계속 받아 정식 값으로 바꿔 발행한다 |
+| `result` | `SUCCESS` 만 성공으로 치고 나머지는 실패로 종결한다. 다만 `FAILED`·`BUSY`·`INVALID_COMMAND`·`DEVICE_ERROR` 를 뭉개지 않고 그대로 실행 로그와 화면에 남긴다 — 스태프가 할 일이 다르기 때문이다. 옛 `FAIL` 도 받는다 |
+| 응답 `payload` | 구역마다 필드가 달라 서버는 해석하지 않고 원문 그대로 로그·화면에 남긴다 |
+
+> **`status` 의 `connection` 은 `online`/`offline` 로 보내주세요.** 백오피스가 이 값으로 브리지 프로세스의 생사(LWT)를 판정합니다. Arduino 연결 여부는 `serial`(`connected`/`disconnected`) 필드로 따로 봅니다 — 문서 6절 표의 "Arduino 연결 상태" 는 이 `serial` 에 해당합니다.
