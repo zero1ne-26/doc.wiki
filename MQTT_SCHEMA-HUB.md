@@ -1664,8 +1664,6 @@ diorama/dronestation/status
 
 # Hydrogen Center 구현 명세
 
-# Hydrogen / Battery Diorama
-
 ## 1. 개요
 
 Hydrogen / Battery Diorama는 오케스트레이션 서버로부터 MQTT 명령을 수신하여 Raspberry Pi와 Arduino를 통해 수소/배터리 충전 시나리오를 실행한다.
