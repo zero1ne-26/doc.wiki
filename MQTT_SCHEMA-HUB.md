@@ -1664,236 +1664,697 @@ diorama/dronestation/status
 
 # Hydrogen Center 구현 명세
 
+# Hydrogen / Battery Diorama
+
 ## 1. 개요
 
-Hydrogen Center는 Physical AI 기반 수소 및 배터리 충전 시나리오를 표현한다.
+Hydrogen / Battery Diorama는 오케스트레이션 서버로부터 MQTT 명령을 수신하여 Raspberry Pi와 Arduino를 통해 수소/배터리 충전 시나리오를 실행한다.
 
-이벤트 실행 시 GREEN LED가 활성화되며 D5 → D4 → D3 → D2 순서의 LED를 이용하여 충전 진행 상태를 표현한다.
-
-### 기본 이벤트 흐름
+전체 제어 구조는 다음과 같다.
 
 ```text
-START_SCENARIO
-      |
-      v
-GREEN LED
-      |
-      v
-D5 → D4 → D3 → D2
-      |
-      v
-Charging Complete
-      |
-      v
-RED LED
-      |
-      v
-RESPONSE
+Orchestration Server
+        |
+        | MQTT
+        v
+Raspberry Pi
+hydrogen_control.py
+        |
+        | USB Serial
+        v
+Arduino
+        |
+        +-- D6 RED LED
+        +-- D7 GREEN LED
+        |
+        +-- D5 BLUE LED
+        +-- D4 BLUE LED
+        +-- D3 BLUE LED
+        +-- D2 BLUE LED
 ```
+
+이벤트 실행 중에는 GREEN LED가 켜지고 BLUE LED가 순차적으로 점등되어 충전 상태를 표현한다.
 
 ---
 
-## 2. 이벤트 명령(Command)
+# 2. MQTT Topic
+
+기본 Topic Prefix:
+
+```text
+diorama/hydrogen
+```
+
+| 구분 | Topic | 설명 |
+|---|---|---|
+| REQUEST | `diorama/hydrogen/request` | 오케스트레이션 → Hydrogen |
+| RESPONSE | `diorama/hydrogen/response` | Hydrogen → 오케스트레이션 |
+| STATUS | `diorama/hydrogen/status` | Hydrogen 상태 정보 송신 |
+
+---
+
+# 3. Command
 
 | Command | 설명 |
 |---|---|
-| `START_SCENARIO` | 충전 이벤트 시작 |
-| `STOP_SCENARIO` | 충전 이벤트 중지 |
-| `LED_ON` | 충전 이벤트 ON |
-| `LED_OFF` | 충전 이벤트 OFF |
-| `STATUS_REQUEST` | 충전소 상태 요청 |
+| `START_SCENARIO` | 수소/배터리 충전 시나리오 시작 |
+| `STOP_SCENARIO` | 충전 시나리오 종료 |
+| `GET_STATUS` | 현재 Hydrogen/Battery 상태 요청 |
+| `PING` | 통신 상태 확인 |
 
 ---
 
-## 3. 토픽 목록
+# 4. REQUEST
 
-| Topic | 방향 | 설명 |
-|---|---|---|
-| `diorama/hydrogen/request` | Orchestration → Hydrogen Center | 이벤트 명령 |
-| `diorama/hydrogen/response` | Hydrogen Center → Orchestration | 처리 결과 |
-| `diorama/hydrogen/status` | Hydrogen Center → Orchestration | 충전 상태 |
-
-### 전체 Subscribe
-
-```text
-diorama/hydrogen/#
-```
-
----
-
-## 4. REQUEST
-
-### Topic
+## Topic
 
 ```text
 diorama/hydrogen/request
 ```
 
-### Payload 예시
+## START_SCENARIO
 
 ```json
 {
-  "session_id": "SESSION-20260929-0004",
+  "session_id": "SESSION-TEST-001",
   "scenario_id": "SCN-HYDROGEN-001",
   "command": "START_SCENARIO",
   "target": "HYDROGEN",
   "payload": {
-    "vehicle_id": "CAR1",
-    "charging_type": "HYDROGEN"
+    "vehicle": "CAR1"
   },
-  "timestamp": "2026-09-29T08:30:00+09:00"
+  "timestamp": "2026-10-01T19:30:00+09:00"
 }
 ```
 
-### REQUEST 필드 정의
+## REQUEST 필드 정의
 
-| 필드 | 타입 | 필수 | 설명 | 예시 |
-|---|---|---|---|---|
-| `session_id` | string | Y | Orchestration 실행 세션 ID | `SESSION-20260929-0004` |
-| `scenario_id` | string | Y | 충전 시나리오 ID | `SCN-HYDROGEN-001` |
-| `command` | string | Y | 충전 이벤트 명령 | `START_SCENARIO` |
-| `target` | string | Y | 명령 수행 대상 | `HYDROGEN` |
-| `payload` | object | Y | 충전 관련 Parameter | `{...}` |
-| `timestamp` | string | Y | 명령 생성 시간 | `2026-09-29T08:30:00+09:00` |
+| 필드 | 타입 | 필수 | 설명 |
+|---|---|---|---|
+| `session_id` | string | Y | 오케스트레이션 세션 ID |
+| `scenario_id` | string | Y | 시나리오 식별 ID |
+| `command` | string | Y | 실행 명령 |
+| `target` | string | Y | 대상 디오라마 |
+| `payload` | object | Y | 명령에 필요한 상세 데이터 |
+| `timestamp` | string | N | 요청 생성 시간 |
 
-### REQUEST Payload 정의
+### payload
 
-| 필드 | 타입 | 필수 | 설명 | 예시 |
-|---|---|---|---|---|
-| `vehicle_id` | string | Y | 충전 대상 차량 ID | `CAR1` |
-| `charging_type` | string | Y | 충전 방식 | `HYDROGEN` |
-
-### charging_type
-
-| 값 | 설명 |
-|---|---|
-| `HYDROGEN` | 수소 충전 |
-| `BATTERY` | 전기 배터리 충전 |
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `vehicle` | string | 충전 대상 차량 (`CAR1` 등) |
 
 ---
 
-## 5. RESPONSE
+# 5. STOP_SCENARIO
 
-### Topic
+## Request
+
+```json
+{
+  "session_id": "SESSION-TEST-001",
+  "scenario_id": "SCN-HYDROGEN-001",
+  "command": "STOP_SCENARIO",
+  "target": "HYDROGEN",
+  "payload": {},
+  "timestamp": "2026-10-01T19:35:00+09:00"
+}
+```
+
+시나리오가 종료되면 충전 동작 및 BLUE LED 애니메이션이 중지된다.
+
+---
+
+# 6. RESPONSE
+
+## Topic
 
 ```text
 diorama/hydrogen/response
 ```
 
-### Payload 예시
+## START_SCENARIO Response
 
 ```json
 {
-  "session_id": "SESSION-20260929-0004",
-  "scenario_id": "SCN-HYDROGEN-001",
+  "device": "HYDROGEN_BATTERY",
   "command": "START_SCENARIO",
-  "target": "HYDROGEN",
-  "result": "SUCCESS",
-  "message": "Charging completed",
-  "payload": {
-    "charging_completed": true,
-    "charging_level": 100
-  },
-  "timestamp": "2026-09-29T08:30:15+09:00"
+  "result": "ACCEPTED",
+  "session_id": "SESSION-TEST-001",
+  "scenario_id": "SCN-HYDROGEN-001",
+  "timestamp": "2026-10-01T19:30:00+09:00"
 }
 ```
 
-### RESPONSE 필드 정의
+## STOP_SCENARIO Response
 
-| 필드 | 타입 | 필수 | 설명 |
-|---|---|---|---|
-| `session_id` | string | Y | REQUEST와 동일한 Session ID |
-| `scenario_id` | string | Y | REQUEST와 동일한 Scenario ID |
-| `command` | string | Y | 처리한 Command |
-| `target` | string | Y | `HYDROGEN` |
-| `result` | string | Y | 명령 처리 결과 |
-| `message` | string | Y | 처리 결과 설명 |
-| `payload` | object | N | 충전 처리 결과 |
-| `timestamp` | string | Y | RESPONSE 생성 시간 |
+```json
+{
+  "device": "HYDROGEN_BATTERY",
+  "command": "STOP_SCENARIO",
+  "result": "COMPLETED",
+  "session_id": "SESSION-TEST-001",
+  "scenario_id": "SCN-HYDROGEN-001",
+  "timestamp": "2026-10-01T19:35:00+09:00"
+}
+```
 
-### RESPONSE Payload 정의
+## RESPONSE 필드 정의
 
 | 필드 | 타입 | 설명 |
 |---|---|---|
-| `charging_completed` | boolean | 충전 이벤트 완료 여부 |
-| `charging_level` | number | 이벤트 완료 시 충전율 `%` |
+| `device` | string | 디바이스 식별자 |
+| `command` | string | 처리한 Command |
+| `result` | string | 명령 처리 결과 |
+| `session_id` | string | 세션 ID |
+| `scenario_id` | string | 시나리오 ID |
+| `timestamp` | string | 응답 생성 시간 |
 
-### Result 정의
+### result
 
-| Result | 설명 |
+| 값 | 설명 |
 |---|---|
-| `SUCCESS` | 충전 이벤트 정상 완료 |
-| `FAILED` | 충전 이벤트 실패 |
-| `BUSY` | 다른 충전 이벤트 수행 중 |
-| `INVALID_COMMAND` | 지원하지 않는 명령 |
-| `DEVICE_ERROR` | Arduino 또는 LED 제어 오류 |
+| `ACCEPTED` | 시나리오 시작 명령 정상 처리 |
+| `COMPLETED` | 시나리오 종료 명령 정상 처리 |
+| `OK` | 일반 명령 정상 처리 |
+| `ARDUINO_ERROR` | Arduino 통신 오류 |
+| `UNKNOWN_COMMAND` | 정의되지 않은 Command |
 
 ---
 
-## 6. 오케스트레이션 송신 정보
+# 7. STATUS
 
-### Topic
+## Topic
 
 ```text
 diorama/hydrogen/status
 ```
 
-| 필드 | 타입 | 데이터 출처 | 설명 |
-|---|---|---|---|
-| `station_status` | string | System | `READY`, `CHARGING`, `COMPLETE`, `ERROR` |
-| `vehicle_id` | string | System | 충전 차량 ID |
-| `charging` | boolean | System | 충전 여부 |
-| `charging_type` | string | System | `HYDROGEN/BATTERY` |
-| `charging_level` | number | Simulation | 충전 진행률 `%` |
-| `hydrogen_level` | number | Simulation | 수소 잔량 `%` |
-| `battery_level` | number | Simulation | 배터리 잔량 `%` |
-| `temperature` | number | Simulation | 시스템 온도 `℃` |
-| `pressure` | number | Simulation | 수소 충전 압력 |
-| `eco_index` | number | Simulation | 친환경 지수 |
-| `event_led` | string | Arduino | `RED/GREEN` |
-| `charging_led_step` | number | Arduino | 충전 LED 진행 단계 |
-| `scenario_id` | string | System | Scenario ID |
-| `timestamp` | string | System | 데이터 생성 시간 |
+Hydrogen/Battery Controller는 현재 상태 및 충전 데이터를 오케스트레이션 서버로 주기적으로 송신한다.
 
-### STATUS Payload 예시
+기본 송신 주기는 약 1초이다.
+
+## STATUS 예제
 
 ```json
 {
-  "station_status": "CHARGING",
-  "vehicle_id": "CAR1",
-  "charging": true,
-  "charging_type": "HYDROGEN",
-  "charging_level": 72,
-  "hydrogen_level": 68,
-  "battery_level": 84,
-  "temperature": 31.5,
-  "pressure": 71.2,
-  "eco_index": 94,
-  "event_led": "GREEN",
-  "charging_led_step": 3,
+  "device": "HYDROGEN_BATTERY",
+  "station_status": "BUSY",
+  "charging_status": "CHARGING",
+  "target_vehicle": "CAR1",
+  "charging_progress": 64.2,
+  "vehicle_soc": {
+    "start": 42.0,
+    "current": 65.1,
+    "target": 78.0
+  },
+  "hydrogen_level": 70.1,
+  "supply_pressure_bar": 701.3,
+  "instant_power_kw": 6.2,
+  "cumulative_supply_kg": 2.37,
+  "led": {
+    "D6_RED": false,
+    "D7_GREEN": true
+  },
+  "session_id": "SESSION-TEST-001",
   "scenario_id": "SCN-HYDROGEN-001",
-  "timestamp": "2026-09-29T08:30:08+09:00"
+  "timestamp": "2026-10-01T19:30:00+09:00"
 }
 ```
 
 ---
 
-## 7. QoS / 기타 설정
+# 8. 오케스트레이션 송신 데이터
 
-| 항목 | 설정 |
+| 화면 표시 항목 | MQTT 필드 | 타입 | 단위 | 예제 |
+|---|---|---|---|---|
+| 충전소 상태 | `station_status` | string | - | `BUSY` |
+| 충전 상태 | `charging_status` | string | - | `CHARGING` |
+| 대상 차량 | `target_vehicle` | string | - | `CAR1` |
+| 충전 진행률 | `charging_progress` | number | % | `64.2` |
+| 차량 초기 SOC | `vehicle_soc.start` | number | % | `42.0` |
+| 차량 현재 SOC | `vehicle_soc.current` | number | % | `65.1` |
+| 차량 목표 SOC | `vehicle_soc.target` | number | % | `78.0` |
+| 수소 잔량 | `hydrogen_level` | number | % | `70.1` |
+| 공급 압력 | `supply_pressure_bar` | number | bar | `701.3` |
+| 순간 전력 | `instant_power_kw` | number | kW | `6.2` |
+| 누적 공급량 | `cumulative_supply_kg` | number | kg | `2.37` |
+
+---
+
+# 9. 충전소 상태
+
+`station_status`는 현재 충전소의 사용 가능 상태를 나타낸다.
+
+| 값 | 설명 |
 |---|---|
-| REQUEST QoS | `1` |
-| RESPONSE QoS | `1` |
-| STATUS QoS | `1` |
-| REQUEST Retain | `false` |
-| RESPONSE Retain | `false` |
-| STATUS Retain | `true` |
-| Payload | JSON |
-| Encoding | UTF-8 |
-| Event Active | GREEN |
-| Event Idle/Stop | RED |
-| Charging LED | D5 → D4 → D3 → D2 |
-| Simulation Data | Random 주기 생성 |
+| `AVAILABLE` | 충전 가능 |
+| `BUSY` | 충전 시나리오 실행 중 |
+| `OFFLINE` | Hydrogen Controller 종료 또는 연결 해제 |
+
+시나리오 시작:
+
+```text
+AVAILABLE
+    |
+START_SCENARIO
+    |
+    v
+BUSY
+```
+
+시나리오 종료:
+
+```text
+BUSY
+ |
+STOP_SCENARIO
+ |
+ v
+AVAILABLE
+```
+
+---
+
+# 10. 충전 상태
+
+`charging_status`는 차량의 현재 충전 상태를 나타낸다.
+
+| 값 | 설명 |
+|---|---|
+| `CHARGING` | 충전 진행 중 |
+| `COMPLETE` | 충전 완료 또는 충전 대기 상태 |
+
+시나리오 실행 중:
+
+```text
+station_status  = BUSY
+charging_status = CHARGING
+```
+
+시나리오 종료 또는 충전 완료:
+
+```text
+station_status  = AVAILABLE
+charging_status = COMPLETE
+```
+
+---
+
+# 11. 차량 SOC
+
+차량 SOC는 다음 세 가지 값으로 관리한다.
+
+```json
+{
+  "vehicle_soc": {
+    "start": 42.0,
+    "current": 65.1,
+    "target": 78.0
+  }
+}
+```
+
+| 필드 | 설명 |
+|---|---|
+| `start` | 충전 시작 시 SOC |
+| `current` | 현재 SOC |
+| `target` | 목표 SOC |
+
+충전 시뮬레이션:
+
+```text
+42%
+ |
+ v
+50%
+ |
+ v
+60%
+ |
+ v
+70%
+ |
+ v
+78%
+```
+
+---
+
+# 12. LED 제어
+
+## Arduino Pin
+
+| Arduino Pin | LED | 역할 |
+|---|---|---|
+| D2 | BLUE | 충전 진행 4단계 |
+| D3 | BLUE | 충전 진행 3단계 |
+| D4 | BLUE | 충전 진행 2단계 |
+| D5 | BLUE | 충전 진행 1단계 |
+| D6 | RED | IDLE / STOP |
+| D7 | GREEN | RUNNING / START |
+
+---
+
+# 13. 기본 LED 상태
+
+시나리오가 실행되지 않는 경우:
+
+```text
+D2 BLUE  OFF
+D3 BLUE  OFF
+D4 BLUE  OFF
+D5 BLUE  OFF
+
+D6 RED   ON
+D7 GREEN OFF
+```
+
+---
+
+# 14. 충전 이벤트 LED
+
+`START_SCENARIO` 수신 시:
+
+```text
+D6 RED   OFF
+D7 GREEN ON
+```
+
+BLUE LED는 충전 상태를 표현하기 위해 순차적으로 누적 점등된다.
+
+```text
+D5
+ |
+ v
+D5 + D4
+ |
+ v
+D5 + D4 + D3
+ |
+ v
+D5 + D4 + D3 + D2
+```
+
+표현되는 충전 단계:
+
+```text
+D5                  25%
+D5 + D4             50%
+D5 + D4 + D3        75%
+D5 + D4 + D3 + D2  100%
+```
+
+100% 표시 후 BLUE LED를 모두 끄고 RUNNING 상태에서는 다시 반복한다.
+
+---
+
+# 15. STOP 동작
+
+`STOP_SCENARIO`를 수신하면 BLUE LED 애니메이션을 즉시 중지한다.
+
+```text
+D2 BLUE  OFF
+D3 BLUE  OFF
+D4 BLUE  OFF
+D5 BLUE  OFF
+
+D6 RED   ON
+D7 GREEN OFF
+```
+
+---
+
+# 16. Raspberry Pi - Arduino Serial Protocol
+
+Serial Baudrate:
+
+```text
+115200
+```
+
+## Raspberry Pi -> Arduino
+
+| Command | 설명 |
+|---|---|
+| `START` | 충전 이벤트 시작 |
+| `STOP` | 충전 이벤트 종료 |
+| `STATUS` | Arduino 상태 요청 |
+| `PING` | Serial 통신 확인 |
+
+## Arduino -> Raspberry Pi
+
+| Message | 설명 |
+|---|---|
+| `READY:HYDROGEN_CONTROLLER` | Arduino 준비 완료 |
+| `RX:START` | START 명령 수신 |
+| `ACK:START` | START 처리 완료 |
+| `STATUS:RUNNING` | 이벤트 실행 중 |
+| `RX:STOP` | STOP 명령 수신 |
+| `ACK:STOP` | STOP 처리 완료 |
+| `STATUS:IDLE` | 이벤트 대기 상태 |
+| `PONG` | PING 응답 |
+| `CHARGING:25` | BLUE LED 25% 단계 |
+| `CHARGING:50` | BLUE LED 50% 단계 |
+| `CHARGING:75` | BLUE LED 75% 단계 |
+| `CHARGING:100` | BLUE LED 100% 단계 |
+
+---
+
+# 17. 전체 이벤트 Flow
+
+```text
+Orchestration Server
+        |
+        | START_SCENARIO
+        v
+MQTT Broker
+        |
+        v
+diorama/hydrogen/request
+        |
+        v
+Raspberry Pi
+hydrogen_control.py
+        |
+        | Serial START
+        v
+Arduino
+        |
+        +----------------------+
+        |                      |
+        v                      v
+D7 GREEN ON             BLUE Charging LED
+                               |
+                               v
+                              D5
+                               |
+                               v
+                           D5 + D4
+                               |
+                               v
+                       D5 + D4 + D3
+                               |
+                               v
+                  D5 + D4 + D3 + D2
+
+Raspberry Pi
+        |
+        | MQTT STATUS
+        v
+diorama/hydrogen/status
+        |
+        v
+Orchestration Server
+```
+
+---
+
+# 18. MQTT 테스트
+
+## 전체 Hydrogen Topic 모니터링
+
+```bash
+mosquitto_sub -h jscouple.site -p 1883 -u oc -P 1234 \
+-t "diorama/hydrogen/#" -v
+```
+
+---
+
+# 19. START_SCENARIO 테스트
+
+```bash
+mosquitto_pub -h jscouple.site -p 1883 -u oc -P 1234 \
+-t "diorama/hydrogen/request" \
+-m '{"session_id":"SESSION-TEST-001","scenario_id":"SCN-HYDROGEN-001","command":"START_SCENARIO","target":"HYDROGEN","payload":{"vehicle":"CAR1"}}'
+```
+
+정상 동작:
+
+```text
+RED OFF
+GREEN ON
+
+BLUE LED
+D5 -> D5+D4 -> D5+D4+D3 -> D5+D4+D3+D2
+
+station_status  = BUSY
+charging_status = CHARGING
+```
+
+---
+
+# 20. STOP_SCENARIO 테스트
+
+```bash
+mosquitto_pub -h jscouple.site -p 1883 -u oc -P 1234 \
+-t "diorama/hydrogen/request" \
+-m '{"session_id":"SESSION-TEST-001","scenario_id":"SCN-HYDROGEN-001","command":"STOP_SCENARIO","target":"HYDROGEN","payload":{}}'
+```
+
+정상 동작:
+
+```text
+BLUE OFF
+GREEN OFF
+RED ON
+
+station_status  = AVAILABLE
+charging_status = COMPLETE
+```
+
+---
+
+# 21. Raspberry Pi 실행 파일
+
+Python Controller:
+
+```text
+/home/zer01ne/hydrogen_control.py
+```
+
+실행:
+
+```bash
+python3 /home/zer01ne/hydrogen_control.py
+```
+
+---
+
+# 22. systemd 서비스
+
+서비스 파일:
+
+```text
+/etc/systemd/system/hydrogen.service
+```
+
+서비스 설정:
+
+```ini
+[Unit]
+Description=Hydrogen Battery Diorama MQTT Controller
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zer01ne
+WorkingDirectory=/home/zer01ne
+
+ExecStart=/usr/bin/python3 /home/zer01ne/hydrogen_control.py
+
+Restart=always
+RestartSec=5
+
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+```
+
+서비스 등록:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable hydrogen.service
+sudo systemctl start hydrogen.service
+```
+
+서비스 재시작:
+
+```bash
+sudo systemctl restart hydrogen.service
+```
+
+서비스 상태 확인:
+
+```bash
+sudo systemctl status hydrogen.service
+```
+
+자동 실행 확인:
+
+```bash
+systemctl is-enabled hydrogen.service
+```
+
+정상:
+
+```text
+enabled
+```
+
+실행 상태 확인:
+
+```bash
+systemctl is-active hydrogen.service
+```
+
+정상:
+
+```text
+active
+```
+
+실시간 로그:
+
+```bash
+journalctl -u hydrogen.service -f
+```
+
+---
+
+# 23. 최종 시스템 구성
+
+```text
+                 Orchestration Server
+                         |
+                         | MQTT
+                         v
+                  MQTT Broker
+                         |
+                         v
+              Raspberry Pi Controller
+               hydrogen_control.py
+                         |
+                         | USB Serial
+                         v
+                      Arduino
+                         |
+             +-----------+-----------+
+             |                       |
+             v                       v
+       Event Status LED        Charging LED
+        D6 / D7               D5/D4/D3/D2
+             |
+             v
+      Hydrogen / Battery
+          Diorama
+```
+
+Hydrogen / Battery Diorama는 오케스트레이션 서버의 MQTT 명령을 기반으로 충전 이벤트를 실행하고, 충전소 상태, 충전 상태, 대상 차량, 충전 진행률, 차량 SOC, 수소 잔량, 공급 압력, 순간 전력 및 누적 공급량을 MQTT STATUS Topic을 통해 오케스트레이션 서버로 전달한다.
 
 # Autonomous Center 구현 명세
 
