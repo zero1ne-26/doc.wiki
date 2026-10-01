@@ -36,6 +36,7 @@
 - [로봇 Adapter 개발 온보딩 (HA·MQTT 계정 등록, 토픽 적용, 테스트 송수신, 상태 확인)](ROBOT_ADAPTER_ONBOARDING)
 - [LG ThinQ 가전 연동 (HA 통합 · REST 데이터 취득 · 제어)](LG_THINQ_INTEGRATION)
 - [장소 도착 자동화 (태스크/이벤트/장소 규칙 → SPOT·로봇팔·반려로봇·Hub 자동 명령)](LOCATION_AUTOMATION_DESIGN)
+- [엔딩 화면 데이터 출처 점검 (차량 3필드 · 세션 종료 엔딩 5화면)](ENDING_SCREEN-DATA_SOURCES)
 
 ### 시퀀스 다이어그램
 - [SPOT · 로봇팔 연동 흐름](sequence)
