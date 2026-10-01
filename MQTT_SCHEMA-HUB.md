@@ -29,174 +29,186 @@
 
 ## 1. 개요
 
-AI Neural TREE는 Physical AI Diorama의 중앙 HUB 역할을 수행한다.
+AI Neural Tree는 Physical AI Diorama 시스템의 중앙 허브를 시각적으로 표현하는 장치이다.
 
-Orchestration Server로부터 MQTT 이벤트 명령을 수신하면 Raspberry Pi가 명령을 처리하고 Arduino에 Serial 명령을 전달한다.
+Raspberry Pi에서 MQTT Broker에 연결하여 외부 Orchestration Server의 제어 명령을 수신하고, Arduino를 통해 AI Neural Tree 전원 및 상태 LED를 제어한다.
 
-Arduino는 AI Neural TREE의 전원 Relay와 이벤트 상태 LED를 제어한다.
+또한 AI Neural Tree의 시스템 상태 정보를 MQTT를 통해 외부 Orchestration Server로 주기적으로 전송한다.
 
-### 시스템 구성
+---
+
+## 2. 시스템 구성
 
 ```text
-Orchestration Server
-        |
-        | MQTT
-        v
-   Raspberry Pi
-        |
-        | USB Serial
-        v
-      Arduino
-        |
-        +-- Neural TREE Relay
-        +-- RED LED
-        +-- GREEN LED
+External Orchestration Server
+          │
+          │ MQTT
+          ▼
+     Mosquitto Broker
+      jscouple.site
+          │
+          ▼
+       Raspberry Pi
+ai_neural_tree_control.py
+          │
+          │ USB Serial
+          ▼
+        Arduino
+          │
+     ┌────┼────┐
+     │    │    │
+     ▼    ▼    ▼
+    D6   D5   D4
+   Relay RED GREEN
+     │
+     ▼
+AI Neural Tree
 ```
 
-### 이벤트 상태
-
-| 상태 | LED | 설명 |
-|---|---|---|
-| `IDLE` | RED | 이벤트 대기 |
-| `OPERATING` | GREEN | 이벤트 실행 중 |
-| `COMPLETE` | RED | 이벤트 완료 |
-| `ERROR` | RED | 오류 발생 |
-
 ---
 
-## 2. 이벤트 명령(Command)
+## 3. MQTT Broker
 
-| Command | 설명 |
+| 항목 | 값 |
 |---|---|
-| `START_SCENARIO` | AI Neural TREE 이벤트 시작 |
-| `STOP_SCENARIO` | AI Neural TREE 이벤트 종료 |
-| `LED_ON` | AI Neural TREE 전원 ON |
-| `LED_OFF` | AI Neural TREE 전원 OFF |
-| `STATUS_REQUEST` | 현재 상태 요청 |
+| Broker | `jscouple.site` |
+| Port | `1883` |
+| Protocol | MQTT |
+| Authentication | Username / Password |
+| QoS | `1` |
 
 ---
 
-## 3. 토픽 목록
+## 4. MQTT Topic
+
+AI Neural Tree의 기본 Topic Prefix는 다음과 같다.
+
+```text
+diorama/ainueraltree/
+```
+
+### Topic 목록
 
 | Topic | 방향 | 설명 |
 |---|---|---|
-| `diorama/ainueraltree/request` | Orchestration → AI Neural HUB | 이벤트/제어 명령 |
-| `diorama/ainueraltree/response` | AI Neural HUB → Orchestration | 명령 처리 결과 |
-| `diorama/ainueraltree/status` | AI Neural HUB → Orchestration | 실시간 상태 정보 |
+| `diorama/ainueraltree/led` | Orchestration → AI Neural Tree | Neural Tree 전원 제어 |
+| `diorama/ainueraltree/status` | AI Neural Tree → Orchestration | Neural Tree 상태정보 전송 |
 
-### 전체 Subscribe
+### Mosquitto ACL
 
-```text
-diorama/ainueraltree/#
-```
-
-> `ainueraltree` Topic 명칭은 현재 구현 시스템과의 호환성을 위해 그대로 사용한다.
-
----
-
-## 4. REQUEST
-
-### Topic
-
-```text
-diorama/ainueraltree/request
-```
-
-### Payload 예시
-
-```json
-{
-  "session_id": "SESSION-20260929-0001",
-  "scenario_id": "SCN-HUB-001",
-  "command": "START_SCENARIO",
-  "target": "AI_NEURAL_TREE",
-  "payload": {},
-  "timestamp": "2026-09-29T08:00:00+09:00"
-}
-```
-
-### REQUEST 필드 정의
-
-| 필드 | 타입 | 필수 | 설명 | 예시 |
-|---|---|---|---|---|
-| `session_id` | string | Y | Orchestration 실행 세션 고유 ID | `SESSION-20260929-0001` |
-| `scenario_id` | string | Y | 실행 시나리오 고유 ID | `SCN-HUB-001` |
-| `command` | string | Y | 실행 요청 명령 | `START_SCENARIO` |
-| `target` | string | Y | 명령 수행 대상 | `AI_NEURAL_TREE` |
-| `payload` | object | Y | 명령 수행에 필요한 추가 데이터 | `{}` |
-| `timestamp` | string | Y | 명령 생성 시간(ISO 8601) | `2026-09-29T08:00:00+09:00` |
-
-### AI Neural TREE Payload 정의
-
-AI Neural TREE의 기본 이벤트는 추가 Parameter가 필요하지 않으므로 빈 Object를 사용한다.
-
-```json
-{
-  "payload": {}
-}
+```conf
+topic readwrite diorama/ainueraltree/#
 ```
 
 ---
 
-## 5. RESPONSE
+# 5. Command
 
-### Topic
+## Command 목록
 
-```text
-diorama/ainueraltree/response
-```
-
-### Payload 예시
-
-```json
-{
-  "session_id": "SESSION-20260929-0001",
-  "scenario_id": "SCN-HUB-001",
-  "command": "START_SCENARIO",
-  "target": "AI_NEURAL_TREE",
-  "result": "SUCCESS",
-  "message": "AI Neural Tree activated",
-  "payload": {
-    "tree_power": "ON",
-    "event_led": "GREEN"
-  },
-  "timestamp": "2026-09-29T08:00:01+09:00"
-}
-```
-
-### RESPONSE 필드 정의
-
-| 필드 | 타입 | 필수 | 설명 |
-|---|---|---|---|
-| `session_id` | string | Y | REQUEST와 동일한 Session ID |
-| `scenario_id` | string | Y | REQUEST와 동일한 Scenario ID |
-| `command` | string | Y | 처리한 Command |
-| `target` | string | Y | 명령을 수행한 Device |
-| `result` | string | Y | 명령 처리 결과 |
-| `message` | string | Y | 명령 처리 결과 설명 |
-| `payload` | object | N | AI Neural TREE 처리 결과 |
-| `timestamp` | string | Y | RESPONSE 생성 시간 |
-
-### RESPONSE Payload 정의
-
-| 필드 | 타입 | 설명 |
-|---|---|---|
-| `tree_power` | string | Neural TREE 전원 상태 `ON/OFF` |
-| `event_led` | string | 이벤트 LED 상태 `RED/GREEN` |
-
-### Result 정의
-
-| Result | 설명 |
+| Command | 설명 |
 |---|---|
-| `SUCCESS` | 정상 처리 |
-| `FAILED` | 처리 실패 |
-| `BUSY` | 다른 이벤트 수행 중 |
-| `INVALID_COMMAND` | 지원하지 않는 Command |
-| `DEVICE_ERROR` | Arduino 또는 Relay 제어 오류 |
+| `LED_ON` | AI Neural Tree 전체 전원 ON |
+| `LED_OFF` | AI Neural Tree 전체 전원 OFF |
 
 ---
 
-## 6. 오케스트레이션 송신 정보
+## 5.1 LED_ON
+
+AI Neural Tree 전체 전원을 ON하고 상태 표시 LED를 GREEN으로 변경한다.
+
+### Topic
+
+```text
+diorama/ainueraltree/led
+```
+
+### Payload
+
+```json
+{
+  "command": "LED_ON"
+}
+```
+
+### 동작
+
+```text
+AI Neural Tree Power → ON
+D6 Relay             → ON
+D5 RED               → OFF
+D4 GREEN             → ON
+```
+
+---
+
+## 5.2 LED_OFF
+
+AI Neural Tree 전체 전원을 OFF하고 상태 표시 LED를 RED로 변경한다.
+
+### Topic
+
+```text
+diorama/ainueraltree/led
+```
+
+### Payload
+
+```json
+{
+  "command": "LED_OFF"
+}
+```
+
+### 동작
+
+```text
+AI Neural Tree Power → OFF
+D6 Relay             → OFF
+D5 RED               → ON
+D4 GREEN             → OFF
+```
+
+---
+
+# 6. Arduino PIN 정의
+
+| Arduino PIN | 장치 | 기능 |
+|---|---|---|
+| `D6` | Relay | AI Neural Tree 전체 전원 |
+| `D5` | RED LED | 대기 / 이벤트 종료 상태 |
+| `D4` | GREEN LED | 이벤트 실행 상태 |
+
+Relay 제어 기준:
+
+```text
+HIGH = Tree Power ON
+LOW  = Tree Power OFF
+```
+
+---
+
+# 7. AI Neural Tree 상태
+
+| 상태 | Tree Power | D5 RED | D4 GREEN |
+|---|---|---|---|
+| 초기 / 대기 | OFF | ON | OFF |
+| 이벤트 실행 | ON | OFF | ON |
+| 이벤트 종료 | OFF | ON | OFF |
+
+Raspberry Pi 및 Arduino가 시작되면 기본 상태는 다음과 같다.
+
+```text
+Tree Power : OFF
+RED        : ON
+GREEN      : OFF
+```
+
+---
+
+# 8. STATUS
+
+AI Neural Tree는 현재 상태를 외부 Orchestration Server로 주기적으로 전송한다.
 
 ### Topic
 
@@ -204,52 +216,428 @@ diorama/ainueraltree/response
 diorama/ainueraltree/status
 ```
 
-| 필드 | 타입 | 데이터 출처 | 설명 |
-|---|---|---|---|
-| `device` | string | System | `AI_NEURAL_TREE` |
-| `status` | string | System | `IDLE`, `OPERATING`, `COMPLETE`, `ERROR` |
-| `tree_power` | string | Arduino | Neural TREE 전원 상태 |
-| `relay_status` | string | Arduino | Relay 상태 |
-| `event_led` | string | Arduino | `RED/GREEN` |
-| `scenario_id` | string | System | 현재 Scenario ID |
-| `event_active` | boolean | System | 이벤트 실행 여부 |
-| `connection` | string | System | Arduino 연결 상태 |
-| `uptime` | number | System | 프로그램 동작 시간(sec) |
-| `timestamp` | string | System | 데이터 생성 시간 |
+### 전송 설정
 
-### STATUS Payload 예시
+| 항목 | 값 |
+|---|---|
+| 전송 주기 | 2초 |
+| QoS | 1 |
+| Retain | true |
+
+`Retain=true`를 사용하기 때문에 Orchestration Server가 MQTT Broker에 새롭게 연결되더라도 마지막 AI Neural Tree 상태를 확인할 수 있다.
+
+---
+
+# 9. STATUS Payload
 
 ```json
 {
   "device": "AI_NEURAL_TREE",
-  "status": "OPERATING",
-  "tree_power": "ON",
-  "relay_status": "ON",
-  "event_led": "GREEN",
-  "scenario_id": "SCN-HUB-001",
-  "event_active": true,
-  "connection": "CONNECTED",
-  "uptime": 3820,
-  "timestamp": "2026-09-29T08:00:05+09:00"
+  "hub_status": "ONLINE",
+  "tree_power": "OFF",
+  "ai_status": "READY",
+  "connected_devices": 8,
+  "active_scenario": "NONE",
+  "current_task": "IDLE",
+  "processed_commands": 152,
+  "mqtt_messages": 1284,
+  "avg_response_time_ms": 82,
+  "cpu_percent": 34.0,
+  "memory_percent": 46.0,
+  "timestamp": "2026-10-01T18:58:31+09:00"
 }
 ```
 
 ---
 
-## 7. QoS / 기타 설정
+# 10. STATUS 필드 정의
 
-| 항목 | 설정 |
+| 필드 | 타입 | 설명 | 데이터 생성 방식 |
+|---|---|---|---|
+| `device` | string | 장치 식별자 | 고정 |
+| `hub_status` | string | AI Hub 상태 | 실제 프로그램 상태 |
+| `tree_power` | string | Neural Tree 전원 상태 | 실제 제어 상태 |
+| `ai_status` | string | AI 처리 상태 | Simulation |
+| `connected_devices` | integer | 연결된 디바이스 수 | Simulation |
+| `active_scenario` | string | 현재 활성 시나리오 | Simulation |
+| `current_task` | string | 현재 처리 Task | Simulation |
+| `processed_commands` | integer | 처리한 명령 누적 수 | 실제 카운트 |
+| `mqtt_messages` | integer | MQTT 메시지 누적 수 | 실제 카운트 |
+| `avg_response_time_ms` | integer | 평균 응답시간(ms) | Simulation |
+| `cpu_percent` | float | Raspberry Pi CPU 사용률 | 실제 측정 |
+| `memory_percent` | float | Raspberry Pi Memory 사용률 | 실제 측정 |
+| `timestamp` | string | 상태 생성 시간 | 실제 시간 |
+
+---
+
+# 11. Hub Status
+
+| 값 | 설명 |
 |---|---|
-| REQUEST QoS | `1` |
-| RESPONSE QoS | `1` |
-| STATUS QoS | `1` |
-| REQUEST Retain | `false` |
-| RESPONSE Retain | `false` |
-| STATUS Retain | `true` |
-| Payload | JSON |
-| Encoding | UTF-8 |
-| Raspberry Pi ↔ Arduino | USB Serial |
+| `ONLINE` | AI Neural Tree Hub 정상 동작 |
+| `OFFLINE` | AI Neural Tree Hub 연결 종료 |
 
+---
+
+# 12. AI Status
+
+| 값 | 설명 |
+|---|---|
+| `READY` | 명령 대기 상태 |
+| `PROCESSING` | 시나리오 또는 Task 처리 중 |
+
+이벤트 시작:
+
+```text
+READY
+  │
+  ▼
+PROCESSING
+```
+
+이벤트 종료:
+
+```text
+PROCESSING
+  │
+  ▼
+READY
+```
+
+---
+
+# 13. Active Scenario
+
+Simulation 환경에서는 다음 시나리오 값을 사용할 수 있다.
+
+| 값 | 설명 |
+|---|---|
+| `DRONE_DELIVERY` | 드론 배송 시나리오 |
+| `SMART_FACTORY` | 스마트팩토리 시나리오 |
+| `HYDROGEN_CHARGING` | 수소 충전 시나리오 |
+| `AUTONOMOUS_DRIVING` | 자율주행 시나리오 |
+| `NONE` | 활성 시나리오 없음 |
+
+Tree OFF 상태에서는 기본적으로 다음 값을 사용한다.
+
+```text
+NONE
+```
+
+---
+
+# 14. Current Task
+
+Simulation 환경에서는 다음 Task 값을 사용할 수 있다.
+
+| 값 | 설명 |
+|---|---|
+| `ROUTE_PLANNING` | 이동 경로 생성 |
+| `DATA_ANALYSIS` | 데이터 분석 |
+| `DEVICE_CONTROL` | Physical Device 제어 |
+| `TASK_PLANNING` | Task 계획 |
+| `IDLE` | 대기 |
+
+Tree OFF 상태에서는 다음 값을 사용한다.
+
+```text
+IDLE
+```
+
+---
+
+# 15. 실제 데이터 / Simulation Data
+
+현재 AI Neural Tree에서는 실제로 취득 가능한 데이터와 Simulation Data를 함께 사용한다.
+
+| 데이터 | 방식 |
+|---|---|
+| Hub Status | 실제 |
+| Tree Power | 실제 |
+| CPU | 실제 |
+| Memory | 실제 |
+| Processed Commands | 실제 |
+| MQTT Messages | 실제 |
+| AI Status | Simulation |
+| Connected Devices | Simulation |
+| Active Scenario | Simulation |
+| Current Task | Simulation |
+| Average Response Time | Simulation |
+
+---
+
+# 16. MQTT 테스트
+
+## AI Neural Tree ON
+
+```bash
+mosquitto_pub \
+-h jscouple.site \
+-p 1883 \
+-u oc \
+-P 'PASSWORD' \
+-t "diorama/ainueraltree/led" \
+-m '{"command":"LED_ON"}'
+```
+
+동작 결과:
+
+```text
+Tree Power → ON
+RED        → OFF
+GREEN      → ON
+AI Status  → PROCESSING
+```
+
+---
+
+## AI Neural Tree OFF
+
+```bash
+mosquitto_pub \
+-h jscouple.site \
+-p 1883 \
+-u oc \
+-P 'PASSWORD' \
+-t "diorama/ainueraltree/led" \
+-m '{"command":"LED_OFF"}'
+```
+
+동작 결과:
+
+```text
+Tree Power → OFF
+RED        → ON
+GREEN      → OFF
+AI Status  → READY
+```
+
+---
+
+# 17. STATUS 수신 확인
+
+AI Neural Tree에서 전송하는 STATUS만 확인:
+
+```bash
+mosquitto_sub \
+-h jscouple.site \
+-p 1883 \
+-u oc \
+-P 'PASSWORD' \
+-t "diorama/ainueraltree/status" \
+-v
+```
+
+AI Neural Tree에서 사용하는 전체 MQTT Topic 확인:
+
+```bash
+mosquitto_sub \
+-h jscouple.site \
+-p 1883 \
+-u oc \
+-P 'PASSWORD' \
+-t "diorama/ainueraltree/#" \
+-v
+```
+
+---
+
+# 18. Raspberry Pi 프로그램
+
+AI Neural Tree 제어 프로그램:
+
+```text
+/home/zer01ne/ai_neural_tree_control.py
+```
+
+주요 기능:
+
+```text
+MQTT Broker 연결
+        │
+        ├── diorama/ainueraltree/led Subscribe
+        │
+        ├── LED_ON / LED_OFF 명령 처리
+        │
+        ├── Arduino Serial 제어
+        │
+        ├── Raspberry Pi CPU / Memory 측정
+        │
+        ├── Simulation Data 생성
+        │
+        └── diorama/ainueraltree/status Publish
+```
+
+---
+
+# 19. Raspberry Pi 자동 실행
+
+AI Neural Tree 제어 프로그램은 Raspberry Pi 부팅 시 `systemd`를 통해 자동 실행한다.
+
+### Service 이름
+
+```text
+ai-neural-tree.service
+```
+
+### Service 파일
+
+```text
+/etc/systemd/system/ai-neural-tree.service
+```
+
+### Service 설정
+
+```ini
+[Unit]
+Description=AI Neural Tree MQTT Controller
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zer01ne
+WorkingDirectory=/home/zer01ne
+ExecStart=/usr/bin/python3 /home/zer01ne/ai_neural_tree_control.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+```
+
+---
+
+# 20. Service 등록
+
+systemd 설정 반영:
+
+```bash
+sudo systemctl daemon-reload
+```
+
+부팅 자동 실행 등록:
+
+```bash
+sudo systemctl enable ai-neural-tree.service
+```
+
+서비스 시작:
+
+```bash
+sudo systemctl start ai-neural-tree.service
+```
+
+---
+
+# 21. Service 관리
+
+서비스 상태 확인:
+
+```bash
+sudo systemctl status ai-neural-tree.service
+```
+
+서비스 재시작:
+
+```bash
+sudo systemctl restart ai-neural-tree.service
+```
+
+서비스 중지:
+
+```bash
+sudo systemctl stop ai-neural-tree.service
+```
+
+실시간 로그 확인:
+
+```bash
+journalctl -u ai-neural-tree.service -f
+```
+
+---
+
+# 22. 전체 동작 흐름
+
+```text
+Raspberry Pi Power ON
+        │
+        ▼
+systemd
+        │
+        ▼
+ai-neural-tree.service
+        │
+        ▼
+ai_neural_tree_control.py
+        │
+        ├──────────────────────────────┐
+        │                              │
+        ▼                              ▼
+MQTT Subscribe                    STATUS 생성
+        │                              │
+        ▼                              │
+diorama/ainueraltree/led               │
+        │                              │
+        ▼                              │
+LED_ON / LED_OFF                       │
+        │                              │
+        ▼                              │
+Arduino Serial                         │
+        │                              │
+        ▼                              │
+D6 Relay                               │
+D5 RED                                 │
+D4 GREEN                               │
+        │                              │
+        ▼                              ▼
+AI Neural Tree              diorama/ainueraltree/status
+                                       │
+                                       ▼
+                            External Orchestration Server
+```
+
+---
+
+# 23. 최종 MQTT Interface
+
+| 기능 | Topic | 방향 | QoS | Retain |
+|---|---|---|---|---|
+| Neural Tree 전원 제어 | `diorama/ainueraltree/led` | Orchestration → Tree | 1 | No |
+| Neural Tree 상태정보 | `diorama/ainueraltree/status` | Tree → Orchestration | 1 | Yes |
+
+---
+
+# 24. 최종 구성
+
+AI Neural Tree는 외부 Orchestration Server로부터 MQTT 제어 명령을 수신하여 물리적인 Neural Tree 전원과 상태 LED를 제어한다.
+
+동시에 Raspberry Pi의 실제 시스템 정보와 Simulation Data를 조합하여 AI Neural Tree의 현재 상태를 외부 Orchestration Server로 지속적으로 전송한다.
+
+```text
+Orchestration
+      │
+      │ LED_ON / LED_OFF
+      ▼
+MQTT Broker
+      │
+      ▼
+AI Neural Tree
+      │
+      ├── Tree Power Control
+      ├── RED / GREEN Status
+      │
+      └── Status Data
+              │
+              ▼
+         MQTT Broker
+              │
+              ▼
+        Orchestration
+```
 # Smart Factory 구현 명세
 
 ## 1. 개요
