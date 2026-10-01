@@ -1421,80 +1421,102 @@ Smart Factory는 Orchestration Server의 MQTT 명령을 기준으로 Raspberry P
 
 ## 1. 개요
 
-Drone Center는 Physical AI 기반 물품 배송 시나리오를 수행한다.
+Drone Station은 Physical AI Diorama의 드론 배송 영역을 담당한다.
 
-Orchestration Server로부터 MQTT 이벤트 명령을 수신하면 Raspberry Pi가 CoDrone Mini를 제어하고 이벤트 진행 상태를 Orchestration Server로 송신한다.
-
-### 기본 이벤트 흐름
+Raspberry Pi를 중심으로 CoDrone Mini 1대와 Arduino UNO를 연동하며, MQTT를 통해 Orchestration Server와 양방향으로 통신한다.
 
 ```text
-START_SCENARIO
-      |
-      v
-GREEN LED
-      |
-      v
-Drone Takeoff
-      |
-      v
-약 20cm 상승
-      |
-      v
-Hover
-      |
-      v
-Landing
-      |
-      v
-RED LED
-      |
-      v
-RESPONSE
+Orchestration Server
+        │
+        │ MQTT REQUEST
+        ▼
+Raspberry Pi
+        │
+        ├── CoDrone Mini
+        │
+        └── Arduino UNO
+              ├── D6 RED LED
+              └── D7 GREEN LED
+        │
+        │ MQTT STATUS / RESPONSE
+        ▼
+Orchestration Server
 ```
 
 ---
 
-## 2. 이벤트 명령(Command)
+# 2. 시스템 구성
 
-| Command | 설명 |
+| 구성요소 | 역할 |
 |---|---|
-| `START_SCENARIO` | 드론 배송 이벤트 시작 |
-| `STOP_SCENARIO` | 이벤트 중지 |
-| `TAKEOFF` | 드론 이륙 |
-| `LAND` | 드론 착륙 |
-| `STATUS_REQUEST` | 드론 상태 요청 |
+| Raspberry Pi | Drone Station 메인 제어 |
+| CoDrone Mini | 실제 드론 비행 |
+| Arduino UNO | EVENT LED 제어 |
+| 3.5" LCD | Drone Station GUI |
+| MQTT Broker | Orchestration Server 연동 |
 
----
-
-## 3. 토픽 목록
-
-| Topic | 방향 | 설명 |
-|---|---|---|
-| `diorama/dronestation/request` | Orchestration → Drone Center | 이벤트 명령 |
-| `diorama/dronestation/response` | Drone Center → Orchestration | 처리 결과 |
-| `diorama/dronestation/status` | Drone Center → Orchestration | 드론/배송 상태 |
-
-### 전체 Subscribe
+GUI 해상도:
 
 ```text
-diorama/dronestation/#
+480 × 320
+```
+
+Drone Control Python 파일:
+
+```text
+/home/zer01ne/drone_control.py
 ```
 
 ---
 
-## 4. REQUEST
+# 3. MQTT Broker
 
-### Topic
+```text
+Host     : jscouple.site
+Port     : 1883
+Username : oc
+Password : 1234
+```
+
+Python MQTT Library:
+
+```text
+paho-mqtt
+```
+
+---
+
+# 4. MQTT Topic
+
+Drone Station Prefix:
+
+```text
+diorama/dronestation/
+```
+
+| 구분 | Topic | 방향 |
+|---|---|---|
+| REQUEST | `diorama/dronestation/request` | Orchestration → Drone Station |
+| RESPONSE | `diorama/dronestation/response` | Drone Station → Orchestration |
+| STATUS | `diorama/dronestation/status` | Drone Station → Orchestration |
+
+---
+
+# 5. REQUEST
+
+## Topic
 
 ```text
 diorama/dronestation/request
 ```
 
-### Payload 예시
+Orchestration Server에서 Drone Station EVENT 실행 명령을 전달한다.
+
+## START_SCENARIO
 
 ```json
 {
-  "session_id": "SESSION-20260929-0003",
+  "session_id": "SESSION-20261001-0001",
   "scenario_id": "SCN-DRONE-001",
   "command": "START_SCENARIO",
   "target": "DRONE",
@@ -1503,164 +1525,738 @@ diorama/dronestation/request
     "to": "P2",
     "delivery_type": "MEDICINE"
   },
-  "timestamp": "2026-09-29T08:20:00+09:00"
+  "timestamp": "2026-10-01T19:46:00+09:00"
 }
 ```
-
-### REQUEST 필드 정의
-
-| 필드 | 타입 | 필수 | 설명 | 예시 |
-|---|---|---|---|---|
-| `session_id` | string | Y | Orchestration 실행 세션 ID | `SESSION-20260929-0003` |
-| `scenario_id` | string | Y | 배송 시나리오 ID | `SCN-DRONE-001` |
-| `command` | string | Y | 드론 실행 명령 | `START_SCENARIO` |
-| `target` | string | Y | 명령 대상 | `DRONE` |
-| `payload` | object | Y | 배송 관련 Parameter | `{...}` |
-| `timestamp` | string | Y | 명령 생성 시간 | `2026-09-29T08:20:00+09:00` |
-
-### REQUEST Payload 정의
-
-| 필드 | 타입 | 필수 | 설명 | 예시 |
-|---|---|---|---|---|
-| `from` | string | Y | 배송 출발 위치 | `P1` |
-| `to` | string | Y | 배송 목적 위치 | `P2` |
-| `delivery_type` | string | Y | 배송 물품 종류 | `MEDICINE` |
-
-### delivery_type
-
-| 값 | 설명 |
-|---|---|
-| `MEDICINE` | 의약품 배송 |
-| `GROCERY` | 식료품/마트 배송 |
 
 ---
 
-## 5. RESPONSE
-
-### Topic
-
-```text
-diorama/dronestation/response
-```
-
-### Payload 예시
-
-```json
-{
-  "session_id": "SESSION-20260929-0003",
-  "scenario_id": "SCN-DRONE-001",
-  "command": "START_SCENARIO",
-  "target": "DRONE",
-  "result": "SUCCESS",
-  "message": "Drone scenario completed",
-  "payload": {
-    "delivery_completed": true,
-    "final_position": "P2"
-  },
-  "timestamp": "2026-09-29T08:20:10+09:00"
-}
-```
-
-### RESPONSE 필드 정의
+# 6. REQUEST 필드 정의
 
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `session_id` | string | Y | REQUEST와 동일한 Session ID |
-| `scenario_id` | string | Y | REQUEST와 동일한 Scenario ID |
-| `command` | string | Y | 처리한 Command |
-| `target` | string | Y | 명령 대상 Drone |
-| `result` | string | Y | 명령 처리 결과 |
-| `message` | string | Y | 처리 결과 설명 |
-| `payload` | object | N | 배송 처리 결과 |
-| `timestamp` | string | Y | RESPONSE 생성 시간 |
+| `session_id` | string | Y | Orchestration Session ID |
+| `scenario_id` | string | Y | Scenario 식별 ID |
+| `command` | string | Y | 실행 명령 |
+| `target` | string | Y | 제어 대상 |
+| `payload` | object | Y | EVENT 실행 데이터 |
+| `timestamp` | string | Y | 요청 생성 시간 |
 
-### RESPONSE Payload 정의
+## Payload 필드
 
 | 필드 | 타입 | 설명 |
 |---|---|---|
-| `delivery_completed` | boolean | 배송 완료 여부 |
-| `final_position` | string | 이벤트 완료 후 Drone 위치 |
+| `from` | string | 출발 위치 |
+| `to` | string | 도착 위치 |
+| `delivery_type` | string | 배송 종류 |
 
-### Result 정의
+배송 종류:
 
-| Result | 설명 |
-|---|---|
-| `SUCCESS` | 이벤트 정상 완료 |
-| `FAILED` | 이벤트 실패 |
-| `BUSY` | Drone 이벤트 수행 중 |
-| `INVALID_COMMAND` | 지원하지 않는 명령 |
-| `DEVICE_ERROR` | Drone 또는 Serial 연결 오류 |
+```text
+MEDICINE
+GROCERY
+```
+
+기본 이동 구간:
+
+```text
+P1 → P2
+```
 
 ---
 
-## 6. 오케스트레이션 송신 정보
+# 7. Command
 
-### Topic
+| Command | 설명 |
+|---|---|
+| `START_SCENARIO` | Drone 배송 EVENT 실행 |
+
+Target:
+
+```text
+DRONE
+```
+
+---
+
+# 8. EVENT 시나리오
+
+`START_SCENARIO`를 수신하면 다음 순서로 EVENT를 실행한다.
+
+```text
+START_SCENARIO
+        │
+        ▼
+REQUEST 검증
+        │
+        ▼
+RESPONSE = ACCEPTED
+        │
+        ▼
+Station = OPERATING
+Progress = 10%
+        │
+        ▼
+Arduino EVENT_ON
+        │
+        ├── D6 RED   OFF
+        └── D7 GREEN ON
+        │
+        ▼
+CoDrone TAKE OFF
+        │
+        ▼
+저고도 보정
+        │
+        ▼
+HOVER 2 SEC
+        │
+        ├── Drone = FLYING
+        └── Progress = 65%
+        │
+        ▼
+LANDING
+        │
+        └── Progress = 90%
+        │
+        ▼
+LAND
+        │
+        ▼
+Arduino EVENT_OFF
+        │
+        ├── D6 RED   ON
+        └── D7 GREEN OFF
+        │
+        ▼
+EVENT COMPLETE
+        │
+        ├── Station = READY
+        ├── Drone = DOCKED
+        ├── Progress = 100%
+        └── Complete = TRUE
+        │
+        ▼
+RESPONSE = COMPLETE
+```
+
+---
+
+# 9. EVENT 상태
+
+| 상태 | 설명 |
+|---|---|
+| `READY` | EVENT 대기 |
+| `TAKEOFF` | 드론 이륙 |
+| `HOVER` | Hover 수행 |
+| `LANDING` | 착륙 진행 |
+| `COMPLETE` | EVENT 완료 |
+
+---
+
+# 10. Station 상태
+
+| 상태 | 설명 |
+|---|---|
+| `READY` | EVENT 대기 |
+| `OPERATING` | EVENT 실행 중 |
+
+상태 변화:
+
+```text
+EVENT 대기
+READY
+
+↓
+
+EVENT 실행
+OPERATING
+
+↓
+
+EVENT 완료
+READY
+```
+
+---
+
+# 11. Drone 상태
+
+현재 Drone Station은 실제 CoDrone Mini 1대를 사용한다.
+
+따라서 `Drone 1`, `Drone 2`로 구분하지 않고 `drone` 하나만 사용한다.
+
+| 상태 | 설명 |
+|---|---|
+| `OFFLINE` | Drone 연결 안 됨 |
+| `DOCKED` | Drone 연결 및 대기 |
+| `FLYING` | Drone 비행 중 |
+
+---
+
+# 12. STATUS
+
+## Topic
 
 ```text
 diorama/dronestation/status
 ```
 
-| 필드 | 타입 | 데이터 출처 | 설명 |
-|---|---|---|---|
-| `station_status` | string | System | `READY`, `OPERATING`, `ERROR` |
-| `drone1_status` | string | Drone | `DOCKED`, `FLYING`, `LANDING` |
-| `drone2_status` | string | Simulation | Drone 2 상태 |
-| `delivery_type` | string | System | `MEDICINE`, `GROCERY` |
-| `from` | string | System | 출발 위치 |
-| `to` | string | System | 목적지 |
-| `progress` | number | Simulation | 배송 진행률 `%` |
-| `battery` | number | Drone | Drone 배터리 `%` |
-| `altitude` | number | Drone | 비행 고도 `m` |
-| `speed` | number | Drone/Simulation | 이동 속도 `m/s` |
-| `position` | string | System/Simulation | 현재 위치 |
-| `delivery_completed` | boolean | System | 배송 완료 여부 |
-| `event_led` | string | Arduino | `RED/GREEN` |
-| `connection` | string | System | Drone 연결 상태 |
-| `scenario_id` | string | System | Scenario ID |
-| `timestamp` | string | System | 데이터 생성 시간 |
+전송 주기:
 
-### STATUS Payload 예시
+```text
+2 SEC
+```
+
+STATUS는 MQTT Retained Message로 전송한다.
+
+## STATUS Payload
 
 ```json
 {
-  "station_status": "OPERATING",
-  "drone1_status": "FLYING",
-  "drone2_status": "DOCKED",
-  "delivery_type": "MEDICINE",
-  "from": "P1",
-  "to": "P2",
-  "progress": 55,
-  "battery": 82,
-  "altitude": 0.2,
-  "speed": 0.0,
-  "position": "P1",
-  "delivery_completed": false,
-  "event_led": "GREEN",
-  "connection": "CONNECTED",
-  "scenario_id": "SCN-DRONE-001",
-  "timestamp": "2026-09-29T08:20:05+09:00"
+  "device": "DRONESTATION",
+  "timestamp": "2026-10-01T19:46:00+09:00",
+  "station": {
+    "status": "OPERATING"
+  },
+  "drone": {
+    "status": "FLYING",
+    "battery_percent": 81,
+    "altitude_m": 0.23,
+    "speed_mps": 0.08
+  },
+  "delivery": {
+    "type": "MEDICINE",
+    "progress_percent": 65,
+    "from": "P1",
+    "to": "P2",
+    "complete": false
+  }
 }
 ```
 
 ---
 
-## 7. QoS / 기타 설정
+# 13. STATUS 필드 정의
 
-| 항목 | 설정 |
+## Root
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `device` | string | Device 구분 |
+| `timestamp` | string | 데이터 생성 시간 |
+| `station` | object | Drone Station 상태 |
+| `drone` | object | Drone 상태 |
+| `delivery` | object | 배송 EVENT 상태 |
+
+## Station
+
+| 필드 | 타입 | 값 |
+|---|---|---|
+| `status` | string | READY / OPERATING |
+
+## Drone
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `status` | string | OFFLINE / DOCKED / FLYING |
+| `battery_percent` | number | 배터리 잔량 |
+| `altitude_m` | number | 현재 고도 |
+| `speed_mps` | number | 현재 속도 |
+
+## Delivery
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `type` | string | MEDICINE / GROCERY |
+| `progress_percent` | integer | 배송 진행률 |
+| `from` | string | 출발 위치 |
+| `to` | string | 도착 위치 |
+| `complete` | boolean | 배송 완료 여부 |
+
+---
+
+# 14. 오케스트레이션 화면 데이터
+
+| 표시 항목 | MQTT 필드 | 값 |
+|---|---|---|
+| 스테이션 상태 | `station.status` | READY / OPERATING |
+| Drone 상태 | `drone.status` | OFFLINE / DOCKED / FLYING |
+| 배송 종류 | `delivery.type` | MEDICINE / GROCERY |
+| 배송 진행률 | `delivery.progress_percent` | 0 ~ 100% |
+| 배터리 | `drone.battery_percent` | % |
+| 고도 | `drone.altitude_m` | m |
+| 속도 | `drone.speed_mps` | m/s |
+| 현재 위치/구간 | `delivery.from` → `delivery.to` | P1 → P2 |
+| 배송 완료 여부 | `delivery.complete` | TRUE / FALSE |
+
+---
+
+# 15. EVENT 진행률
+
+| EVENT 상태 | 진행률 |
+|---|---:|
+| READY | 0% |
+| START | 10% |
+| HOVER | 65% |
+| LANDING | 90% |
+| COMPLETE | 100% |
+
+완료 상태:
+
+```json
+{
+  "progress_percent": 100,
+  "complete": true
+}
+```
+
+---
+
+# 16. 실제 데이터와 테스트 데이터
+
+## 실제 상태 데이터
+
+다음 정보는 실제 프로그램 및 장치의 상태를 기준으로 한다.
+
+```text
+Station 상태
+Drone 연결 상태
+Drone 비행 상태
+EVENT 상태
+Arduino LED 제어 상태
+MQTT 연결 상태
+```
+
+## 테스트 데이터
+
+현재 CoDrone에서 직접 취득하지 않는 다음 값은 전시 및 통합 테스트용으로 동적으로 생성한다.
+
+```text
+Battery
+Altitude
+Speed
+```
+
+EVENT 대기 상태:
+
+```text
+Altitude = 0.0 m
+Speed    = 0.0 m/s
+```
+
+비행 중에는 EVENT 상태에 맞춰 테스트 데이터가 변경된다.
+
+---
+
+# 17. Arduino LED
+
+Arduino UNO PIN 구성:
+
+| PIN | LED | 역할 |
+|---|---|---|
+| D6 | RED | READY |
+| D7 | GREEN | EVENT |
+
+정상 대기:
+
+```text
+D6 RED   ON
+D7 GREEN OFF
+```
+
+EVENT 실행:
+
+```text
+D6 RED   OFF
+D7 GREEN ON
+```
+
+EVENT 완료:
+
+```text
+D6 RED   ON
+D7 GREEN OFF
+```
+
+---
+
+# 18. Arduino Serial Command
+
+## READY
+
+```text
+READY
+```
+
+결과:
+
+```text
+RED ON
+GREEN OFF
+```
+
+## EVENT_ON
+
+```text
+EVENT_ON
+```
+
+결과:
+
+```text
+RED OFF
+GREEN ON
+```
+
+## EVENT_OFF
+
+```text
+EVENT_OFF
+```
+
+결과:
+
+```text
+RED ON
+GREEN OFF
+```
+
+Serial 통신 속도:
+
+```text
+115200
+```
+
+Arduino UNO 자동 검색 기준:
+
+```text
+VID:PID = 2341:0043
+```
+
+---
+
+# 19. RESPONSE
+
+## Topic
+
+```text
+diorama/dronestation/response
+```
+
+REQUEST 처리 결과와 EVENT 결과를 Orchestration Server로 전달한다.
+
+## REQUEST 정상 접수
+
+```json
+{
+  "device": "DRONESTATION",
+  "session_id": "SESSION-20261001-0001",
+  "scenario_id": "SCN-DRONE-001",
+  "result": "ACCEPTED",
+  "event_state": "READY",
+  "message": "START_SCENARIO accepted",
+  "timestamp": "2026-10-01T19:46:00+09:00"
+}
+```
+
+## RESPONSE Result
+
+| Result | 설명 |
 |---|---|
-| REQUEST QoS | `1` |
-| RESPONSE QoS | `1` |
-| STATUS QoS | `1` |
-| REQUEST Retain | `false` |
-| RESPONSE Retain | `false` |
-| STATUS Retain | `true` |
-| Payload | JSON |
-| Encoding | UTF-8 |
-| Drone | CoDrone Mini |
-| Event Active | GREEN |
-| Event Idle/Stop | RED |
-| Emergency | 안전 Landing |
+| `ACCEPTED` | EVENT 실행 요청 정상 접수 |
+| `BUSY` | 기존 EVENT 실행 중 |
+| `REJECTED` | 명령 또는 실행 조건 오류 |
+| `ERROR` | REQUEST 처리 오류 |
+| `STARTED` | EVENT 시작 |
+| `COMPLETE` | EVENT 완료 |
+
+---
+
+# 20. MQTT EVENT 테스트
+
+터미널에서 Drone EVENT 실행:
+
+```bash
+mosquitto_pub \
+-h jscouple.site \
+-p 1883 \
+-u oc \
+-P '1234' \
+-t 'diorama/dronestation/request' \
+-m '{"session_id":"SESSION-TEST-001","scenario_id":"SCN-DRONE-001","command":"START_SCENARIO","target":"DRONE","payload":{"from":"P1","to":"P2","delivery_type":"MEDICINE"},"timestamp":"2026-10-01T19:46:00+09:00"}'
+```
+
+---
+
+# 21. STATUS 확인
+
+```bash
+mosquitto_sub \
+-h jscouple.site \
+-p 1883 \
+-u oc \
+-P '1234' \
+-t 'diorama/dronestation/status' \
+-v
+```
+
+---
+
+# 22. RESPONSE 확인
+
+```bash
+mosquitto_sub \
+-h jscouple.site \
+-p 1883 \
+-u oc \
+-P '1234' \
+-t 'diorama/dronestation/response' \
+-v
+```
+
+---
+
+# 23. Python 실행
+
+소스 위치:
+
+```text
+/home/zer01ne/drone_control.py
+```
+
+일반 실행:
+
+```bash
+python3 /home/zer01ne/drone_control.py
+```
+
+SSH에서 Raspberry Pi LCD로 실행:
+
+```bash
+DISPLAY=:0 python3 /home/zer01ne/drone_control.py
+```
+
+---
+
+# 24. 부팅 자동 실행
+
+Drone Station은 Raspberry Pi 부팅 시 `drone_control.py`가 자동 실행되도록 systemd Service를 사용한다.
+
+Service 이름:
+
+```text
+drone-control.service
+```
+
+Service 파일:
+
+```text
+/etc/systemd/system/drone-control.service
+```
+
+---
+
+# 25. systemd Service 생성
+
+```bash
+sudo nano /etc/systemd/system/drone-control.service
+```
+
+다음 내용을 입력한다.
+
+```ini
+[Unit]
+Description=Physical AI Drone Station Control
+After=graphical.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zer01ne
+WorkingDirectory=/home/zer01ne
+
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=/home/zer01ne/.Xauthority
+Environment=PYTHONUNBUFFERED=1
+
+ExecStartPre=/bin/sleep 10
+ExecStart=/usr/bin/python3 /home/zer01ne/drone_control.py
+
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target
+```
+
+---
+
+# 26. Service 등록
+
+systemd 설정 다시 읽기:
+
+```bash
+sudo systemctl daemon-reload
+```
+
+부팅 자동 실행 활성화:
+
+```bash
+sudo systemctl enable drone-control.service
+```
+
+Service 시작:
+
+```bash
+sudo systemctl start drone-control.service
+```
+
+---
+
+# 27. Service 상태 확인
+
+```bash
+sudo systemctl status drone-control.service
+```
+
+정상 실행 상태:
+
+```text
+Active: active (running)
+```
+
+---
+
+# 28. Service 로그 확인
+
+최근 로그:
+
+```bash
+journalctl -u drone-control.service -n 50
+```
+
+실시간 로그:
+
+```bash
+journalctl -u drone-control.service -f
+```
+
+정상 MQTT 연결 시:
+
+```text
+[MQTT] CONNECTED
+[MQTT] SUBSCRIBE: diorama/dronestation/request
+```
+
+---
+
+# 29. Service 재시작
+
+Python 소스를 수정한 후:
+
+```bash
+sudo systemctl restart drone-control.service
+```
+
+---
+
+# 30. Service 중지
+
+```bash
+sudo systemctl stop drone-control.service
+```
+
+---
+
+# 31. 자동 실행 해제
+
+```bash
+sudo systemctl disable drone-control.service
+```
+
+---
+
+# 32. 부팅 동작 순서
+
+```text
+Raspberry Pi POWER ON
+        │
+        ▼
+Linux Boot
+        │
+        ▼
+Graphical Desktop
+        │
+        ▼
+drone-control.service
+        │
+        ▼
+10 SEC WAIT
+        │
+        ▼
+drone_control.py
+        │
+        ├── 480×320 GUI
+        ├── Arduino Serial
+        ├── CoDrone Mini
+        └── MQTT
+              │
+              ▼
+       MQTT Broker 연결
+              │
+              ▼
+diorama/dronestation/request
+              │
+              ▼
+START_SCENARIO 대기
+```
+
+---
+
+# 33. 최종 MQTT 통신 구조
+
+```text
+                 Orchestration Server
+                        │
+                        │ REQUEST
+                        ▼
+          diorama/dronestation/request
+                        │
+                        ▼
+                  Raspberry Pi
+                        │
+             ┌──────────┴──────────┐
+             │                     │
+        Arduino UNO           CoDrone Mini
+             │                     │
+       ┌─────┴─────┐               │
+       │           │               │
+    D6 RED     D7 GREEN          Flight
+     READY       EVENT
+             │                     │
+             └──────────┬──────────┘
+                        │
+                        ▼
+                Drone Station
+                        │
+              ┌─────────┴─────────┐
+              │                   │
+              ▼                   ▼
+           STATUS              RESPONSE
+              │                   │
+              ▼                   ▼
+diorama/dronestation/status
+diorama/dronestation/response
+              │                   │
+              └─────────┬─────────┘
+                        ▼
+                 Orchestration Server
+```
+
+---
+
+
 
 # Hydrogen Center 구현 명세
 
