@@ -1095,7 +1095,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > 계기(`reason`): `signout`(태블릿 종료) · `admin`(백오피스 강제 종료) · `preview`(백오피스 미리보기/재발행).
 > **발행 순서:** `ended_at` 기록 → 엔딩 발행 → `/context` retained 삭제. 뒤에 두면 내러티브 히스토리·차량 스텝이
 > 이미 지워져 재료가 없다. retained 라 엔딩 화면이 늦게 붙어도 받는다.
-> `journey` 는 §5-1 `/context` 의 `journey` 와 같은 모양이다. LLM 엔딩 멘트(`ending_line`)는 아직 비어 있다 (후속).
+> `journey` 는 §5-1 `/context` 의 `journey` 와 같은 모양이다. **두 번 온다:** 종료 직후 데이터만 든 것(`ending_line: ""`), 그리고 LLM 멘트가 오면 `ending_line` 을 채운 것. FE 는 retained 로 마지막 것을 받으므로 늦게 붙어도 멘트가 있는 쪽을 본다.
 
 **Payload**
 
@@ -1132,7 +1132,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
     "recommended": { "id": "…", "role": "recommended", "brand": "kia", "model": "EV9", "trim": "GT-line", "image_url": "…",
                      "description": "…", "reason": "…", "source": "llm", "set_at": "2026-09-30T22:19:00+09:00" }
   },
-  "ending_line": ""
+  "ending_line": "새 차는 처음이지만, 우리는 처음이 아니니까."
 }
 ```
 
@@ -1200,7 +1200,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `vehicle` | object | 미래차 마지막 스텝. 타입은 §5-1 `vehicle` 과 같다. 재발행본에는 없을 수 있다 (같은 이유) |
 | `vehicles` | object (role → 차량) | 세션에 지정된 차량, 역할(`current` \| `recommended` \| `delivered`)별. 견적 브리핑 LLM 이 `recommended` 를 채운다 (140). 없으면 `{}` |
 | `vehicles.<role>` | object | 차량 한 대 — 타입은 §6 대시보드 태스크의 `vehicle` 과 같다 |
-| `ending_line` | string | LLM 엔딩 멘트 — 아직 `""` |
+| `ending_line` | string | LLM 엔딩 멘트 (145). **첫 발행에는 `""`** 이고, LLM 이 끝나면(보통 몇 초) 같은 토픽에 이 필드만 채워 **한 번 더 발행**된다 — `published_at` 이 갱신된다. 앱 설정 `ending_line_prompt`(비우면 생성 안 함). 20자 이내를 요구하되 30자까지는 그대로 두고 그 위는 문장부호에서 끊는다. 어드민 미리보기는 `?line=1` 로 동기 생성 |
 
 **발화 저장 (138)** — `ai_messages` 에 `source`(chat|car|intro)·`location_id` 가 생겼다. 자기소개는 `create-persona` 때
 `source=intro` 로 남기고(LLM 대화 히스토리에는 넣지 않는다), 채팅·차 모드 발화는 그 시점의 세션 위치를 같이 적는다.
