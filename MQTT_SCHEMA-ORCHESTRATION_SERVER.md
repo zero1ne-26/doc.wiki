@@ -1087,6 +1087,10 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
   "purchases": [ { "at": "…", "total_point": 300, "items": [ { "title": "…", "point": 300 } ] } ],
   "narratives": [ { "at": "22:28", "source": "journey_complete", "text": "…" } ],
   "vehicle": { "step": 3, "phase": "…" },
+  "vehicles": {
+    "recommended": { "id": "…", "role": "recommended", "brand": "kia", "model": "EV9", "trim": "GT-line", "image_url": "…",
+                     "description": "…", "reason": "…", "source": "llm", "set_at": "2026-09-30T22:19:00+09:00" }
+  },
   "ending_line": ""
 }
 ```
@@ -1104,6 +1108,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `emotions` | Vision 표정 이력 집계. `dominant` 는 최빈값, 동률이면 이름순 |
 | `narratives[]` | 종료 직전 메모리에 남아 있던 최근 내러티브(최대 5). **재발행본에는 비어 있을 수 있다** (종료 시 지워짐) |
 | `vehicle` | 미래차 마지막 스텝. 재발행본에는 없을 수 있다 (같은 이유) |
+| `vehicles` | 세션에 지정된 차량, 역할(`current`/`recommended`/`delivered`)별. 견적 브리핑 LLM 이 `recommended` 를 채운다 (140). 모양은 대시보드 태스크의 `vehicle` 과 같다 |
 | `ending_line` | LLM 엔딩 멘트 — 아직 `""` |
 
 **발화 저장 (138)** — `ai_messages` 에 `source`(chat|car|intro)·`location_id` 가 생겼다. 자기소개는 `create-persona` 때
@@ -1240,6 +1245,34 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
 > 필드명은 FE 호환을 위해 세 타입 모두 `vehicle_options`이며, 내용만 다르다 — 견적은 차량 옵션,
 > 이동/일정은 일정·이동 옵션, 상품 추천/비교는 추천 상품.
 
+> **`vehicle` (2026-10-02, 140)** — `quote_briefing` 계열과 `vehicle_ready` 태스크에 **이 세션에 지정된 차량**이 실린다.
+> 견적 브리핑은 LLM 이 고른 **추천 차**(`role: recommended`), 출고 준비는 **출고 차**(`delivered`)가 있으면 그것, 없으면 추천 차.
+> 지정 전이면 필드가 생략된다 — FE 는 없으면 예전처럼 그린다.
+>
+> 추천 차는 견적 브리핑의 `vehicle_options_prompt` 를 돌릴 때 정해진다. 프롬프트의 `{{vehicle_list}}` 자리에
+> 백오피스 "차량" 에 등록한 활성 차량 목록(`id | 브랜드 모델 트림 — 설명`)이 들어가고(자리가 없으면 서버가 뒤에 붙인다),
+> LLM 이 `{"vehicle_id", "reason", "options": [...]}` 로 답하면 그 `vehicle_id` 가 등록 차량과 맞을 때만
+> `user_vehicles(role=recommended)` 에 기록된다 — 지어낸 차는 버린다. 어드민이 `PUT /api/admin/users/:id/vehicles/:role`
+> 로 덮어쓸 수 있고, 그러면 대시보드가 다시 발행된다.
+>
+> ```json
+> "vehicle": {
+>   "id": "019fa6…", "role": "recommended",
+>   "brand": "kia", "model": "EV9", "trim": "GT-line",
+>   "image_url": "https://…/ev9.png",
+>   "description": "대형 전기 SUV. 반려동물·캠핑 생활에.",
+>   "reason": "반려동물과 캠핑을 자주 다녀 적재 공간이 넓은 차",
+>   "source": "llm", "task_id": "…", "set_at": "2026-09-30T22:19:00+09:00"
+> }
+> ```
+>
+> | 필드 | 설명 |
+> |---|---|
+> | `role` | `current`(체험 시작 시 차 — 후속) · `recommended`(견적 브리핑 LLM) · `delivered`(출고 확인 — 후속) |
+> | `description` | 어드민이 "차량" 에 적은 설명(메타정보). LLM 이 읽은 글과 같다 |
+> | `reason` | LLM 이 이 차를 고른 이유 / 어드민 메모 |
+> | `source` | `llm` · `admin` · `fe` · `rule` |
+
 **Payload**
 
 ```json
@@ -1342,7 +1375,7 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
 | `locations[].tasks[].id` | string | 태스크 ID (UUID v7) |
 | `locations[].tasks[].location_id` | string | 장소 ID (UUID v7) |
 | `locations[].tasks[].title` | string | 태스크 제목 |
-| `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) \| `vehicle_ready`(출고 준비) \| `quote_briefing`(견적 브리핑) \| `business_trip_briefing`(출장 업무 브리핑) \| `schedule_briefing`(이동/일정 브리핑) \| `product_recommendation`(상품 추천/비교) \| `packing`(준비물 챙기기) \| `pokemon_catch`(포켓몬 포획) \| `trash_pickup`(쓰레기 처리) \| `person_action`(동작 인식, 2026-09-16) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음. vehicle_ready/quote_briefing/business_trip_briefing/schedule_briefing/product_recommendation은 LLM 브리핑 계열로 스키마가 일반화되어 있고(그중 quote_briefing/schedule_briefing/product_recommendation은 `vehicle_options[]` 추가), `packing`은 `packing_items[]`, `pokemon_catch`는 `pokemon`, `person_action`은 `action_labels[]`·`action_progress`가 추가된다. `trash_pickup`은 추가 필드 없이 일반 태스크와 스키마가 동일하다 |
+| `locations[].tasks[].type` | string | 기본값 `basic`(기본) \| `detailed`(상세) \| `vehicle_ready`(출고 준비) \| `quote_briefing`(견적 브리핑) \| `business_trip_briefing`(출장 업무 브리핑) \| `schedule_briefing`(이동/일정 브리핑) \| `product_recommendation`(상품 추천/비교) \| `packing`(준비물 챙기기) \| `pokemon_catch`(포켓몬 포획) \| `trash_pickup`(쓰레기 처리) \| `person_action`(동작 인식, 2026-09-16) — 백오피스에서 관리자가 커스텀 타입을 자유롭게 추가할 수 있음. vehicle_ready/quote_briefing/business_trip_briefing/schedule_briefing/product_recommendation은 LLM 브리핑 계열로 스키마가 일반화되어 있고(그중 quote_briefing/schedule_briefing/product_recommendation은 `vehicle_options[]` 추가, quote_briefing 계열과 vehicle_ready 는 세션 지정 차량 `vehicle` 추가 — 140), `packing`은 `packing_items[]`, `pokemon_catch`는 `pokemon`, `person_action`은 `action_labels[]`·`action_progress`가 추가된다. `trash_pickup`은 추가 필드 없이 일반 태스크와 스키마가 동일하다 |
 | `locations[].tasks[].description` | string | 태스크 설명. **`tasks.description_prompt`가 있는 태스크는 관리자가 적은 `tasks.description`이 아니라 그 프롬프트와 사용자 정보를 보고 LLM이 세션별로 생성한 문장**(`user_task_descriptions`에 캐시, 세션당 1회 — 캐시 없는 태스크를 모아 한 번에 요청). `description_prompt`가 비었거나 `app_settings.task_description_enabled=0`이면 `tasks.description` 그대로. vehicle_ready 계열은 별도 LLM 브리핑 캐시가 우선 |
 | `locations[].tasks[].scheduled_time` | string | 예약 시간 (HH:MM, 없으면 빈 문자열). **`scheduled_time_mode='llm'`이고 `llm_task_time_enabled=1`이면 이 값은 관리자가 입력한 값이 아니라 로그인 시 LLM이 사용자별로 새로 계산한 개인화 시각(`user_task_schedules`에 저장)이다.** `tasks.scheduled_time`(백오피스에 남아있는 값)은 LLM 계산이 꺼져 있거나 실패했을 때만 쓰이는 공용 폴백이다. `scheduled_time_mode='manual'`이면 항상 `tasks.scheduled_time` 그대로 내려간다 |
 | `locations[].tasks[].attach_url` | string | 자료 링크 URL (없으면 빈 문자열) |

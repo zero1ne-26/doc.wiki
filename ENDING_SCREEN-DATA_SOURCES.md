@@ -25,13 +25,14 @@
 | §2-B 전부 — 발화 장소·차 모드 구분·자기소개 저장·세션별 명령 로그 쿼리 | 마이그레이션 138 (`ai_messages.source`·`location_id`) |
 | 발행 순서 — `ended_at` → 엔딩 → `/context` 삭제 | `internal/mqttx/end_session.go` 두 경로 모두 |
 | 어드민 미리보기·재발행 | `GET/POST /api/admin/users/:id/ending[/publish]`, 세션 상세 "엔딩" 탭 |
-| **차량 마스터** — 브랜드·모델·트림·이미지·영상·메타(JSON) (2026-10-02) | 마이그레이션 139 `vehicles`, `GET/POST/PUT/DELETE /api/admin/vehicles`, 백오피스 "스토어와 미래차 › 차량". 미개발 4번(차종별 에셋)의 저장소가 생겼다 |
+| **차량 마스터** — 브랜드·모델·트림·이미지·설명(메타정보) (2026-10-02) | 마이그레이션 139·140 `vehicles`, `GET/POST/PUT/DELETE /api/admin/vehicles`, 백오피스 "스토어와 미래차 › 차량". 영상·키/값 메타·표시 순서는 쓰지 않기로 함 |
+| **추천 차 지정** — 견적 브리핑 LLM 이 `{{vehicle_list}}` 를 읽고 한 대 고름 → `user_vehicles(role=recommended)` | 140. 대시보드 `quote_briefing`·`vehicle_ready` 태스크에 `vehicle` 필드, 엔딩 `vehicles`, 어드민 `GET/PUT/DELETE /api/admin/users/:id/vehicles/:role` |
 
 ### 아직 안 된 것
 
 | # | 항목 | 지금 상태 | 막힌 이유 / 필요한 것 |
 |---|---|---|---|
-| 1 | **차량 3필드** `vehicle.current / recommended / delivered` (§1) | users 에 컬럼 없음. `/me` 에 차량 자리 없음. **차종 자체는 `vehicles`(139)에 등록할 수 있게 됐다** | users 에 `vehicles.id` 를 가리키는 컬럼 셋 + `/me` 발행 함수 수정. 기획이 말한 "백엔드 1·4" |
+| 1 | **차량 3필드** `vehicle.current / recommended / delivered` (§1) | **`recommended` 는 됐다** (`user_vehicles`, 견적 브리핑 LLM 지정). `current`(넥쏘 상수)·`delivered`(출고 확인) 는 테이블·어드민 지정은 있고 **자동으로 채우는 길이 없다**. `/me` 에는 아직 안 실린다 | 세션 생성 시 `current` 를 상수로 넣기, 출고 확인 이벤트로 `delivered` 채우기, `/me` 에 셋 싣기 |
 | 2 | **추천 규칙표** (아이→카니발 / 부모님→팰리세이드 / 반려동물·캠핑→싼타페·EV9 / 없으면 아이오닉6) | 입력값 중 자녀만 컬럼. 부모님 동거·반려동물은 `users.description` 자유 텍스트 | **§4-1 결정 필요** — 설문 문항 고정 + 컬럼 추가(권함) / LLM 추출 / 설문 키 고정 |
 | 3 | **확정·출고 이벤트 수신** (견적 "주문하기" → recommended 확정, 18:15 출고 확인 → delivered) | 토픽·핸들러 없음 | 1번이 먼저. 토픽 이름은 기존 Request-Reply 규칙대로 |
 | 4 | ~~**차종별 이미지·영상**~~ → **된 것으로 이동** (2026-10-02) | `vehicles.image_url / video_url` 에 어드민이 올린다 | 남은 것은 FE 가 `vehicle.*.model` 대신 `vehicles.id` 로 에셋을 찾게 하는 것 — 1번과 같이 |
