@@ -1340,6 +1340,13 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
 > 견적 브리핑은 LLM 이 고른 **추천 차**(`role: recommended`), 출고 준비는 **출고 차**(`delivered`)가 있으면 그것, 없으면 추천 차.
 > 지정 전이면 필드가 생략된다 — FE 는 없으면 예전처럼 그린다.
 >
+> **프롬프트 치환 변수 (140·143)** — 브리핑 계열 다섯 프롬프트(`title_prompt` · `description_prompt` · `issue_title_prompt` ·
+> `issue_description_prompt` · `vehicle_options_prompt`) 전부에서 `{{user_info}}`(사용자 정보), `{{vehicle_list}}`(백오피스
+> "차량" 의 활성 차량 목록 — `id | 브랜드 모델 트림 — 설명`), `{{vehicle}}`(이 세션에 지정된 차량 한 대 — `브랜드 모델 트림 — 설명
+> (추천 이유: …)`, 없으면 `(아직 지정된 차량 없음)`)이 바뀐다. **순서:** 견적 브리핑은 `vehicle_options_prompt` 가 차를 먼저
+> 고르고(→ `user_vehicles.recommended`) 그 뒤에 나머지 문구를 만든다. 출고 준비 등 다른 브리핑은 견적 브리핑이 끝난 뒤에
+> 돌아 `{{vehicle}}` 에 그 차가 들어간다.
+>
 > 추천 차는 견적 브리핑의 `vehicle_options_prompt` 를 돌릴 때 정해진다. 프롬프트의 `{{vehicle_list}}` 자리에
 > 백오피스 "차량" 에 등록한 활성 차량 목록(`id | 브랜드 모델 트림 — 설명`)이 들어가고(자리가 없으면 서버가 뒤에 붙인다),
 > LLM 이 `{"vehicle_id", "reason", "options": [...]}` 로 답하면 그 `vehicle_id` 가 등록 차량과 맞을 때만
