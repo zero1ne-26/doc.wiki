@@ -32,6 +32,7 @@
    4. [AI 답변 제안](#4-ai-답변-제안-suggestions)
    5. [FE 내부 요약 응답](#5-fe-내부-요약-응답)
    5-1. [세션 공유 컨텍스트](#5-1-세션-공유-컨텍스트-2026-09-26)
+   5-2. [세션 엔딩](#5-2-세션-엔딩-2026-10-02)
    6. [대시보드 장소·태스크 목록](#6-대시보드-장소태스크-목록)
    7. [사용자 정보 조회](#7-사용자-정보-조회)
    8. [이벤트 팝업](#8-이벤트-팝업)
@@ -108,6 +109,7 @@
 | `orchestration/{sessionId}/ai/summary` | S→C | 1 | X | FE 내부 요약 응답 (ai/summarize 요청에 대한 결과) + **여정 내레이션 서버 자발 발행**(`source: intro` \| `arrival` \| `task_status` \| `car_step`, 2026-09-06) |
 | `orchestration/{sessionId}/dashboard` | S→C | 1 | O | 장소·태스크 목록 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/context` | S→C | 1 | O | **세션 공유 컨텍스트** — 내러티브 재료(사용자·여정·태스크 결과·이벤트 처리·차량 스텝·최근 발화) 구조화 JSON. 미래차·반려로봇 구독용 (2026-09-26, §5-1) |
+| `orchestration/{sessionId}/ending` | S→C | 1 | O | **세션 엔딩** — 종료 시 1회. 엔딩 화면 재료(사용자·동반자·세션 시간·여정·발화·배려·명령·표정·구매) 구조화 JSON (2026-10-02, §5-2) |
 | `orchestration/{sessionId}/me` | S→C | 1 | O | 사용자 정보 조회 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
 | `orchestration/{sessionId}/task/report/response` | S→C | 1 | X | 태스크 리포트 조회 응답 (완료/건너뜀/진행중/대기 분류) |
@@ -276,6 +278,7 @@ sequenceDiagram
 
 | 토픽 | Retained | 설명 |
 |------|----------|------|
+| `orchestration/{sessionId}/ending` | O | **세션 엔딩** (§5-2) — `ended_at` 을 찍은 뒤, `/context` retained 를 지우기 **전에** 1회 발행. `reason: signout` |
 | `orchestration/{sessionId}/signout/response` | X | 종료 확인 응답 |
 | `server/session/end` | X | Vision(카메라 트래킹) 서비스에 세션 종료 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 1. 구 `vision/session/*`에도 병행 발행 |
 
@@ -1042,6 +1045,75 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `journey[].event.state` | `pending`(미발행) / `published`(발행됨, 미처리) / `handled`(선택지 선택함 — `user_event_selections`) |
 | `vehicle` | 미래차 `future-car/response` 의 route(from/to)·state(phase/prev/next) 마지막 값. 받은 적 없으면 생략 |
 | `recent_narratives` | 이 세션의 최근 내러티션 최대 5개(시간순). 서버 재시작 시 비워진다 |
+
+### 5-2. 세션 엔딩 (2026-10-02)
+
+**Topic:** `orchestration/{sessionId}/ending` (retained, QoS 1)
+> 세션이 끝날 때 엔딩 화면이 쓸 재료를 한 페이로드로 1회 발행한다 (기획 "엔딩 가이드_261001",
+> 설계 점검은 [`ENDING_SCREEN-DATA_SOURCES`](ENDING_SCREEN-DATA_SOURCES) §2 A·B).
+> 계기(`reason`): `signout`(태블릿 종료) · `admin`(백오피스 강제 종료) · `preview`(백오피스 미리보기/재발행).
+> **발행 순서:** `ended_at` 기록 → 엔딩 발행 → `/context` retained 삭제. 뒤에 두면 내러티브 히스토리·차량 스텝이
+> 이미 지워져 재료가 없다. retained 라 엔딩 화면이 늦게 붙어도 받는다.
+> `journey` 는 §5-1 `/context` 의 `journey` 와 같은 모양이다. LLM 엔딩 멘트(`ending_line`)는 아직 비어 있다 (후속).
+
+**Payload**
+
+```json
+{
+  "session_id": "01a0e33d-...",
+  "published_at": "2026-09-30T22:29:05+09:00",
+  "reason": "signout",
+  "user": { "username": "여행자", "gender": "female", "has_children": true, "description": "검은 코트에 안경 …",
+            "user_images": [{ "type": "default", "image_url": "https://…" }] },
+  "companion": { "id": "…", "title": "똑똑한 비서", "summary": "…", "avatar_url": "https://…" },
+  "session": { "started_at": "2026-09-30T22:16:00+09:00", "ended_at": "2026-09-30T22:29:05+09:00",
+               "duration_sec": 785, "since_date": "2026.09.30" },
+  "traits": ["has_children"],
+  "journey": [ { "location_id": "…", "name": "집", "visit_order": 1, "tasks": [ { "id": "…", "title": "…", "type": "…", "status": "completed", "result": "고른 선택지: … / 명령: …" } ], "event": { "…": "…" } } ],
+  "task_counts": { "total": 6, "completed": 4, "skipped": 1, "in_progress": 0, "pending": 1 },
+  "intro_message": "부모님과 살아요",
+  "utterances": [
+    { "at": "2026-09-30T22:16:10+09:00", "text": "부모님과 살아요", "source": "intro", "location_id": "", "location_name": "", "place": "처음에" },
+    { "at": "2026-09-30T22:20:00+09:00", "text": "조용히", "source": "car", "location_id": "…", "location_name": "차", "place": "차에서" }
+  ],
+  "care": [
+    { "at": "2026-09-30T22:21:00+09:00", "kind": "command", "location_id": "…", "location_name": "집", "task_id": "…", "task_title": "공기 바꾸기", "text": "LG 가전 on → 공기청정기 (공기 바꾸기)" },
+    { "at": "2026-09-30T22:24:00+09:00", "kind": "event_option", "location_id": "…", "location_name": "마트", "text": "'돌발 비' 상황에서 '우산 챙기기'를 골랐어요" },
+    { "at": "2026-09-30T22:25:00+09:00", "kind": "automation", "location_id": "…", "location_name": "집", "text": "집 도착 연출" }
+  ],
+  "device_commands": [ { "at": "…", "device_type": "lg", "device_label": "LG 가전", "action": "on", "target": "lg-air-purifier", "status": "completed", "task_id": "…", "task_title": "공기 바꾸기" } ],
+  "device_log_counts": { "lg": 1, "companion": 2, "spot": 3 },
+  "emotions": { "samples": 40, "counts": { "joy": 22, "neutral": 18 }, "dominant": "joy" },
+  "purchases": [ { "at": "…", "total_point": 300, "items": [ { "title": "…", "point": 300 } ] } ],
+  "narratives": [ { "at": "22:28", "source": "journey_complete", "text": "…" } ],
+  "vehicle": { "step": 3, "phase": "…" },
+  "ending_line": ""
+}
+```
+
+| 필드 | 설명 |
+|------|------|
+| `session.duration_sec` | `created_at` → `ended_at` 초. 미리보기(진행 중)면 지금 시각까지 |
+| `session.since_date` | `YYYY.MM.DD` — 화면의 SINCE 표기 |
+| `traits` | 성향 칩. 지금은 `has_children` 하나 (부모님 동거·반려동물은 컬럼이 없다 — ENDING_SCREEN-DATA_SOURCES §1) |
+| `intro_message` | create-persona 의 `intro_message` 원문. 138 부터 저장. 없으면 `""` |
+| `utterances[]` | 관람객 발화(role=user)만, 시간순. `source`: `intro` 자기소개 · `car` 차 모드 · `chat` 태블릿 채팅. `place` 는 화면이 앞에 붙이는 자리말 — `intro`=처음에, `car`=차에서, 그 밖=장소 이름(모르면 `""`) |
+| `care[]` | AI 가 관람객을 위해 한 일, 시간순. `kind`: `event_option`(이벤트 선택지 선택) · `command`(완료된 디바이스 명령) · `automation`(실행된 도착 자동화, fired/partial 만) |
+| `device_commands[]` | 태스크·선택지에서 나간 디바이스 명령 전부 (`user_task_commands`) |
+| `device_log_counts` | 디바이스 종류별 서버→디바이스 발행 건수 (`device_command_logs` pub) |
+| `emotions` | Vision 표정 이력 집계. `dominant` 는 최빈값, 동률이면 이름순 |
+| `narratives[]` | 종료 직전 메모리에 남아 있던 최근 내러티브(최대 5). **재발행본에는 비어 있을 수 있다** (종료 시 지워짐) |
+| `vehicle` | 미래차 마지막 스텝. 재발행본에는 없을 수 있다 (같은 이유) |
+| `ending_line` | LLM 엔딩 멘트 — 아직 `""` |
+
+**발화 저장 (138)** — `ai_messages` 에 `source`(chat|car|intro)·`location_id` 가 생겼다. 자기소개는 `create-persona` 때
+`source=intro` 로 남기고(LLM 대화 히스토리에는 넣지 않는다), 채팅·차 모드 발화는 그 시점의 세션 위치를 같이 적는다.
+138 이전 세션의 발화는 `source=chat`·`location_id=""` 로 보인다.
+
+**어드민** — `GET /api/admin/users/:id/ending` 미리보기(발행 안 함, `reason=preview`), `POST /api/admin/users/:id/ending/publish`
+retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
+
+---
 
 ### 5. FE 내부 요약 응답
 
