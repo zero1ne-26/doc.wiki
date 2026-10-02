@@ -1036,15 +1036,56 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 }
 ```
 
-| 필드 | 설명 |
-|---|---|
-| `user.description` / `gender` | 비전 외형 분석(`cctv/person/profile`) 결과. gender 는 `male`/`female`/`''` |
-| `journey[]` | 방문 순서대로. `current` 는 마지막 `cctv/person/zone` 기준 현재 위치 |
-| `journey[].tasks[].status` | `pending` / `in_progress` / `completed` / `skipped` |
-| `journey[].tasks[].result` | 내러티브 "↳ 결과" 줄과 같은 문자열 — 고른 선택지, 디바이스 명령 상태(최근 3건), 준비물 챙김/남음, 자동화 결과 |
-| `journey[].event.state` | `pending`(미발행) / `published`(발행됨, 미처리) / `handled`(선택지 선택함 — `user_event_selections`) |
-| `vehicle` | 미래차 `future-car/response` 의 route(from/to)·state(phase/prev/next) 마지막 값. 받은 적 없으면 생략 |
-| `recent_narratives` | 이 세션의 최근 내러티션 최대 5개(시간순). 서버 재시작 시 비워진다 |
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `session_id` | string | 세션 ID (UUID v7) |
+| `updated_at` | string | 이번 발행 시각, RFC3339 KST |
+| `reason` | string | 발행 계기: `session_start` \| `vision_profile` \| `task_status` \| `arrival` \| `event_published` \| `event_selected` \| `vehicle_step` \| `narrative` |
+| `user` | object | 사용자 |
+| `user.description` | string | 비전 외형 분석(`cctv/person/profile`) 결과 + 설문 답 (`users.description`). 없으면 `""` |
+| `user.gender` | string | `male` \| `female` \| `""`(미수집) |
+| `user.has_children` | boolean | 자녀 유무 |
+| `user.username` | string | 이름. 없으면 생략 |
+| `companion` | object | AI 동반자 |
+| `companion.title` | string | 동반자 이름 (`personas.title`) |
+| `companion.summary` | string | 한 줄 소개 |
+| `journey[]` | array | 방문 순서(`visit_order` 오름차순) |
+| `journey[].location_id` | string | 장소 ID (UUID v7) |
+| `journey[].name` | string | 장소명 |
+| `journey[].short_summary` | string | 장소 한 줄 요약. 없으면 생략 |
+| `journey[].visit_order` | integer | 방문 순서 (1부터) |
+| `journey[].current` | boolean | 현재 위치인가 (마지막 `cctv/person/zone` 기준) |
+| `journey[].arrived_minutes_ago` | integer | 현재 위치일 때만 — 도착 뒤 몇 분 지났나 |
+| `journey[].tasks[]` | array | 이 장소의 활성 태스크 |
+| `journey[].tasks[].id` | string | 태스크 ID (UUID v7) |
+| `journey[].tasks[].title` | string | 제목 |
+| `journey[].tasks[].type` | string | 태스크 타입 (`tasks.type`) |
+| `journey[].tasks[].status` | string | `pending` \| `in_progress` \| `completed` \| `skipped` |
+| `journey[].tasks[].scheduled_time` | string | `HH:MM`. 없으면 생략 |
+| `journey[].tasks[].description` | string | 설명 첫 문장. 없으면 생략 |
+| `journey[].tasks[].packing` | object | `packing` 타입만 |
+| `journey[].tasks[].packing.picked` | integer | 챙긴 준비물 수 |
+| `journey[].tasks[].packing.total` | integer | 준비물 전체 수 |
+| `journey[].tasks[].result` | string | 내러티브 "↳ 결과" 줄과 같은 문자열 — 고른 선택지, 디바이스 명령 상태(최근 3건), 준비물 챙김/남음, 자동화 결과. 없으면 생략 |
+| `journey[].event` | object | 이 장소에 매핑된 이벤트. 없으면 생략 |
+| `journey[].event.id` | string | 이벤트 ID (UUID v7) |
+| `journey[].event.title` | string | 제목 |
+| `journey[].event.category` | string | 카테고리 |
+| `journey[].event.state` | string | `pending`(미발행) \| `published`(발행됨, 미처리) \| `handled`(선택지 선택함 — `user_event_selections`) |
+| `journey[].event.published_at` | string | 발행 시각 RFC3339 KST. `published`/`handled` 일 때만 |
+| `journey[].event.selected_option` | string | 고른 선택지 라벨. `handled` 일 때만 |
+| `journey[].event.handled_at` | string | 선택 시각 RFC3339 KST. `handled` 일 때만 |
+| `vehicle` | object | 미래차 `future-car/response` 의 마지막 값. 받은 적 없으면 생략 |
+| `vehicle.step` | integer | 미래차 스텝 번호 |
+| `vehicle.phase` | string | route 수신 시 `driving`, state 수신 시 그 phase(`idle` \| `waiting` \| `driving` \| `arrived` \| `done`) |
+| `vehicle.from_place` / `to_place` | string | route 출발지 / 목적지. 없으면 생략 |
+| `vehicle.prev_place` / `next_place` | string | state 이전 / 다음 장소. 없으면 생략 |
+| `vehicle.next` | string | state next (`exit` 면 마지막 스텝). 없으면 생략 |
+| `vehicle.updated_at` | string | RFC3339 KST |
+| `recent_narratives[]` | array | 이 세션의 최근 내러티브 최대 5개(시간순). 서버 재시작 시 비워진다 |
+| `recent_narratives[].at` | string | `HH:MM` KST |
+| `recent_narratives[].source` | string | `intro` \| `arrival` \| `task_status` \| `car_step` \| `task_pre_start` \| `event_handled` \| `journey_complete` \| `location_complete` \| `event_precursor` |
+| `recent_narratives[].text` | string | 내러티브 본문 |
 
 ### 5-2. 세션 엔딩 (2026-10-02)
 
@@ -1095,21 +1136,71 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 }
 ```
 
-| 필드 | 설명 |
-|------|------|
-| `session.duration_sec` | `created_at` → `ended_at` 초. 미리보기(진행 중)면 지금 시각까지 |
-| `session.since_date` | `YYYY.MM.DD` — 화면의 SINCE 표기 |
-| `traits` | 성향 칩. 지금은 `has_children` 하나 (부모님 동거·반려동물은 컬럼이 없다 — ENDING_SCREEN-DATA_SOURCES §1) |
-| `intro_message` | create-persona 의 `intro_message` 원문. 138 부터 저장. 없으면 `""` |
-| `utterances[]` | 관람객 발화(role=user)만, 시간순. `source`: `intro` 자기소개 · `car` 차 모드 · `chat` 태블릿 채팅. `place` 는 화면이 앞에 붙이는 자리말 — `intro`=처음에, `car`=차에서, 그 밖=장소 이름(모르면 `""`) |
-| `care[]` | AI 가 관람객을 위해 한 일, 시간순. `kind`: `event_option`(이벤트 선택지 선택) · `command`(완료된 디바이스 명령) · `automation`(실행된 도착 자동화, fired/partial 만) |
-| `device_commands[]` | 태스크·선택지에서 나간 디바이스 명령 전부 (`user_task_commands`) |
-| `device_log_counts` | 디바이스 종류별 서버→디바이스 발행 건수 (`device_command_logs` pub) |
-| `emotions` | Vision 표정 이력 집계. `dominant` 는 최빈값, 동률이면 이름순 |
-| `narratives[]` | 종료 직전 메모리에 남아 있던 최근 내러티브(최대 5). **재발행본에는 비어 있을 수 있다** (종료 시 지워짐) |
-| `vehicle` | 미래차 마지막 스텝. 재발행본에는 없을 수 있다 (같은 이유) |
-| `vehicles` | 세션에 지정된 차량, 역할(`current`/`recommended`/`delivered`)별. 견적 브리핑 LLM 이 `recommended` 를 채운다 (140). 모양은 대시보드 태스크의 `vehicle` 과 같다 |
-| `ending_line` | LLM 엔딩 멘트 — 아직 `""` |
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `session_id` | string | 세션 ID (UUID v7) |
+| `published_at` | string | 발행 시각 RFC3339 KST |
+| `reason` | string | `signout`(태블릿 종료) \| `admin`(백오피스 강제 종료) \| `preview`(백오피스 미리보기/재발행) |
+| `user` | object | 사용자 |
+| `user.username` | string | 이름 |
+| `user.gender` | string | `male` \| `female` \| `""` |
+| `user.has_children` | boolean | 자녀 유무 |
+| `user.description` | string | 비전 외형 설명 + 설문 답 |
+| `user.user_images[]` | array | LLM 이 고른 사용자 사진. 없으면 생략 |
+| `user.user_images[].type` | string | `default`(대표) \| `joy` \| `surprise` \| `neutral` \| `anger` |
+| `user.user_images[].image_url` | string | 사진 URL |
+| `companion` | object | AI 동반자 |
+| `companion.id` | string | 동반자 ID (UUID v7) |
+| `companion.title` | string | 이름 |
+| `companion.summary` | string | 한 줄 소개 |
+| `companion.avatar_url` | string | 아바타 URL |
+| `session` | object | 세션 시간 |
+| `session.started_at` | string | 시작 시각 RFC3339 KST (`users.created_at`) |
+| `session.ended_at` | string | 종료 시각 RFC3339 KST. 미리보기(진행 중)면 지금 시각 |
+| `session.duration_sec` | integer | 시작 → 종료 초 |
+| `session.since_date` | string | `YYYY.MM.DD` — 화면의 SINCE 표기 |
+| `traits[]` | array of string | 성향 칩. 지금은 `has_children` 하나 (부모님 동거·반려동물은 컬럼이 없다 — ENDING_SCREEN-DATA_SOURCES §1). 없으면 `[]` |
+| `journey[]` | array | §5-1 `/context` 의 `journey` 와 같은 모양·타입 |
+| `task_counts` | object | 태스크 집계 |
+| `task_counts.total` / `completed` / `skipped` / `in_progress` / `pending` | integer | 전체 / 완료 / 건너뜀 / 진행 중 / 대기 |
+| `intro_message` | string | create-persona 의 `intro_message` 원문. 138 부터 저장. 없으면 `""` |
+| `utterances[]` | array | 관람객 발화(role=user)만, 시간순. 없으면 `[]` |
+| `utterances[].at` | string | 발화 시각 RFC3339 KST |
+| `utterances[].text` | string | 발화 내용 (음성이면 STT) |
+| `utterances[].source` | string | `intro`(자기소개) \| `car`(차 모드) \| `chat`(태블릿 채팅) |
+| `utterances[].location_id` | string | 발화 시점 장소 ID. 모르면 `""` |
+| `utterances[].location_name` | string | 장소명. 모르면 `""` |
+| `utterances[].place` | string | 화면이 발화 앞에 붙이는 자리말 — `intro`=`처음에`, `car`=`차에서`, 그 밖=장소 이름(모르면 `""`) |
+| `care[]` | array | AI 가 관람객을 위해 한 일, 시간순. 없으면 `[]` |
+| `care[].at` | string | RFC3339 KST |
+| `care[].kind` | string | `event_option`(이벤트 선택지 선택) \| `command`(완료된 디바이스 명령) \| `automation`(실행된 도착 자동화, fired/partial 만) |
+| `care[].location_id` / `location_name` | string | 장소. 모르면 `""` |
+| `care[].task_id` / `task_title` | string | 관련 태스크. 없으면 생략 |
+| `care[].text` | string | 사람이 읽는 한 줄 |
+| `device_commands[]` | array | 태스크·선택지에서 나간 디바이스 명령 전부 (`user_task_commands`). 없으면 `[]` |
+| `device_commands[].at` | string | 완료 시각(없으면 생성 시각) RFC3339 KST |
+| `device_commands[].device_type` | string | `spot` \| `companion` \| `robot_arm` \| `hub` \| `lg` |
+| `device_commands[].device_label` | string | 한국어 이름 (SPOT / 반려로봇 / 로봇팔 / 디오라마 / LG 가전) |
+| `device_commands[].action` / `target` | string | 명령 / 대상 |
+| `device_commands[].status` | string | `queued` \| `dispatched` \| `completed` \| `failed` \| `timeout` |
+| `device_commands[].device_status` | string | 디바이스가 돌려준 상태 원문. 없으면 생략 |
+| `device_commands[].task_id` / `task_title` | string | 관련 태스크. 없으면 생략 |
+| `device_log_counts` | object (string → integer) | 디바이스 종류별 서버→디바이스 발행 건수 (`device_command_logs` pub). 없으면 `{}` |
+| `emotions` | object | Vision 표정 이력 집계 |
+| `emotions.samples` | integer | 표본 수 |
+| `emotions.counts` | object (string → integer) | 표정별 횟수 (`joy` \| `surprise` \| `neutral` \| `anger`) |
+| `emotions.dominant` | string | 최빈 표정. 동률이면 이름순. 표본이 없으면 `""` |
+| `purchases[]` | array | 구매 내역. 없으면 `[]` |
+| `purchases[].at` | string | RFC3339 KST |
+| `purchases[].total_point` | integer | 결제 포인트 |
+| `purchases[].items[]` | array | 품목 |
+| `purchases[].items[].title` | string | 상품명 |
+| `purchases[].items[].point` | integer | 포인트 |
+| `narratives[]` | array | 종료 직전 메모리에 남아 있던 최근 내러티브(최대 5). 타입은 §5-1 `recent_narratives[]` 와 같다. **재발행본에는 비어 있을 수 있다** (종료 시 지워짐) |
+| `vehicle` | object | 미래차 마지막 스텝. 타입은 §5-1 `vehicle` 과 같다. 재발행본에는 없을 수 있다 (같은 이유) |
+| `vehicles` | object (role → 차량) | 세션에 지정된 차량, 역할(`current` \| `recommended` \| `delivered`)별. 견적 브리핑 LLM 이 `recommended` 를 채운다 (140). 없으면 `{}` |
+| `vehicles.<role>` | object | 차량 한 대 — 타입은 §6 대시보드 태스크의 `vehicle` 과 같다 |
+| `ending_line` | string | LLM 엔딩 멘트 — 아직 `""` |
 
 **발화 저장 (138)** — `ai_messages` 에 `source`(chat|car|intro)·`location_id` 가 생겼다. 자기소개는 `create-persona` 때
 `source=intro` 로 남기고(LLM 대화 히스토리에는 넣지 않는다), 채팅·차 모드 발화는 그 시점의 세션 위치를 같이 적는다.
@@ -1345,6 +1436,19 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
   "estimated_duration_min": 0,
   "display_order": 1,
   "status": "pending",
+  "vehicle": {
+    "id": "01a0fc8e-e496-7459-9c8d-f5c18bd29860",
+    "role": "recommended",
+    "brand": "kia",
+    "model": "EV9",
+    "trim": "",
+    "image_url": "https://…/ev9.png",
+    "description": "대형 SUV",
+    "reason": "반려동물과 캠핑을 자주 다녀 적재 공간이 넓은 차",
+    "source": "llm",
+    "task_id": "019670ab-0030-7030-c030-003000300030",
+    "set_at": "2026-09-30T22:19:00+09:00"
+  },
   "issue_title": "모든 설정이 이전 차량과 동일하게 적용됩니다",
   "issue_description": "탑승 즉시 편안하게 이용하실 수 있습니다.",
   "personalization_options": [
@@ -1480,6 +1584,18 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
 | `locations[].tasks[].vehicle_options[].name` | string | 옵션명 (예: 견적 `RSPA`, 이동·일정 `KTX 14:00`, 상품 `스타일러 슬림`) |
 | `locations[].tasks[].vehicle_options[].type` | string | 옵션 구분 라벨. 견적은 관례상 `기본형` \| `구독형`이며, 다른 타입은 프롬프트에서 정한 구분값(예: `추천`/`비교`)을 그대로 씀 |
 | `locations[].tasks[].vehicle_options[].description` | string | 옵션 설명 (예: `좁은 골목 주차에 적합`) |
+| `locations[].tasks[].vehicle` | object | **이 세션에 지정된 차량** (140). `quote_briefing` 계열은 추천 차(`recommended`), `vehicle_ready` 는 출고 차(`delivered`)가 있으면 그것 없으면 추천 차. 지정 전이면 필드 생략 — FE 는 없으면 예전처럼 그린다 |
+| `locations[].tasks[].vehicle.id` | string | 차량 ID (UUID v7, `vehicles.id`) |
+| `locations[].tasks[].vehicle.role` | string | `current` \| `recommended` \| `delivered` |
+| `locations[].tasks[].vehicle.brand` | string | 제조사 (`hyundai` \| `kia` \| `genesis` \| 자유 입력) |
+| `locations[].tasks[].vehicle.model` | string | 모델명 |
+| `locations[].tasks[].vehicle.trim` | string | 트림. 없으면 `""` |
+| `locations[].tasks[].vehicle.image_url` | string | 대표 이미지 URL. 없으면 `""` |
+| `locations[].tasks[].vehicle.description` | string | 어드민이 "차량" 에 적은 설명(메타정보). LLM 이 읽은 글과 같다 |
+| `locations[].tasks[].vehicle.reason` | string | LLM 이 이 차를 고른 이유 / 어드민 메모. 없으면 `""` |
+| `locations[].tasks[].vehicle.source` | string | `llm` \| `admin` \| `fe` \| `rule` |
+| `locations[].tasks[].vehicle.task_id` | string | 지정이 나온 태스크 ID. 없으면 생략 |
+| `locations[].tasks[].vehicle.set_at` | string | 지정 시각 RFC3339 KST |
 
 `quote_briefing` 태스크 예시 (`vehicle_options` 포함):
 
@@ -1487,6 +1603,19 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
 {
   "type": "quote_briefing",
   "title": "고객님 맞춤 견적이 준비되었습니다",
+  "vehicle": {
+    "id": "01a0fc8e-e496-7459-9c8d-f5c18bd29860",
+    "role": "recommended",
+    "brand": "kia",
+    "model": "EV9",
+    "trim": "",
+    "image_url": "https://…/ev9.png",
+    "description": "대형 SUV",
+    "reason": "반려동물과 캠핑을 자주 다녀 적재 공간이 넓은 차",
+    "source": "llm",
+    "task_id": "019670ab-0030-7030-c030-003000300030",
+    "set_at": "2026-09-30T22:19:00+09:00"
+  },
   "vehicle_options": [
     { "name": "RSPA", "type": "기본형", "description": "좁은 골목 주차에 적합" },
     { "name": "OTA 소프트웨어 구독", "type": "구독형", "description": "차량 소프트웨어 자동 업데이트" }
