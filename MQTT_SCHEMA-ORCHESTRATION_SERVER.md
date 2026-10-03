@@ -1128,11 +1128,22 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
   "device_log_counts": { "lg": 1, "companion": 2, "spot": 3 },
   "emotions": { "samples": 40, "counts": { "joy": 22, "neutral": 18 }, "dominant": "joy" },
   "purchases": [ { "at": "…", "total_point": 300, "items": [ { "title": "…", "point": 300 } ] } ],
-  "narratives": [ { "at": "22:28", "source": "journey_complete", "text": "…" } ],
+  "narratives": [
+    { "at": "14:01", "at_full": "2026-09-30T14:01:00+09:00", "source": "intro", "text": "…" },
+    { "at": "22:28", "at_full": "2026-09-30T22:28:00+09:00", "source": "journey_complete", "text": "…", "location_id": "…", "location_name": "집" }
+  ],
   "vehicle": { "step": 3, "phase": "…" },
+  "vehicle_history": [
+    { "at": "2026-09-30T14:05:00+09:00", "type": "route", "step": 1, "phase": "driving", "from_place": "home", "to_place": "mart" },
+    { "at": "2026-09-30T14:09:00+09:00", "type": "state", "step": 1, "phase": "arrived", "prev_place": "home", "next_place": "cafe", "next": "cafe" }
+  ],
   "vehicles": {
+    "current":     { "id": "…", "role": "current", "brand": "hyundai", "model": "넥쏘", "trim": "", "image_url": "…",
+                     "description": "…", "reason": "체험 시작 시 타고 있던 차 (앱 설정 session_current_vehicle_id)", "source": "rule", "set_at": "2026-09-30T14:00:00+09:00" },
     "recommended": { "id": "…", "role": "recommended", "brand": "kia", "model": "EV9", "trim": "GT-line", "image_url": "…",
-                     "description": "…", "reason": "…", "source": "llm", "set_at": "2026-09-30T22:19:00+09:00" }
+                     "description": "…", "reason": "…", "source": "llm", "set_at": "2026-09-30T22:19:00+09:00", "confirmed_at": "2026-09-30T22:21:00+09:00" },
+    "delivered":   { "id": "…", "role": "delivered", "brand": "kia", "model": "EV9", "trim": "GT-line", "image_url": "…",
+                     "description": "…", "reason": "출고 확인 — 추천 차와 동일", "source": "rule", "task_id": "…", "set_at": "2026-09-30T22:25:00+09:00" }
   },
   "ending_line": "새 차는 처음이지만, 우리는 처음이 아니니까."
 }
@@ -1198,10 +1209,20 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `purchases[].items[]` | array | 품목 |
 | `purchases[].items[].title` | string | 상품명 |
 | `purchases[].items[].point` | integer | 포인트 |
-| `narratives[]` | array | 종료 직전 메모리에 남아 있던 최근 내러티브(최대 5). 타입은 §5-1 `recent_narratives[]` 와 같다. **재발행본에는 비어 있을 수 있다** (종료 시 지워짐) |
-| `vehicle` | object | 미래차 마지막 스텝. 타입은 §5-1 `vehicle` 과 같다. 재발행본에는 없을 수 있다 (같은 이유) |
-| `vehicles` | object (role → 차량) | 세션에 지정된 차량, 역할(`current` \| `recommended` \| `delivered`)별. 견적 브리핑 LLM 이 `recommended` 를 채운다 (140). 없으면 `{}` |
+| `narratives[]` | array | **AI 가 오늘 한 말 전체** — `ai/summary` 로 나간 내러티브를 발행마다 저장한 것(`user_narratives`, 147), 시간순. 재발행본에도 그대로 실린다. 147 이전 세션만 메모리 최근 5개로 대신한다 |
+| `narratives[].at` / `at_full` | string | `HH:MM` KST / RFC3339 KST (147 이전 세션은 `at_full` 생략) |
+| `narratives[].source` | string | §5-1 `recent_narratives[].source` 와 같다 (+ `milestone_*`) |
+| `narratives[].text` | string | 본문 |
+| `narratives[].location_id` / `location_name` | string | 발행 시점 세션 위치. 모르면 생략 |
+| `vehicle` | object | 미래차 마지막 스텝. 타입은 §5-1 `vehicle` 과 같다. 재발행본에는 없을 수 있다 (메모리) — 이력은 아래 `vehicle_history` |
+| `vehicle_history[]` | array | **미래차 주행 이력** — `future-car/response` 의 route/state 를 받은 순서대로 전부 (`user_vehicle_steps`, 147). 없으면 `[]` |
+| `vehicle_history[].at` | string | 수신 시각 RFC3339 KST |
+| `vehicle_history[].type` | string | `route` \| `state` |
+| `vehicle_history[].step` | integer | 스텝 번호 |
+| `vehicle_history[].phase` / `from_place` / `to_place` / `prev_place` / `next_place` / `next` | string | §5-1 `vehicle.*` 와 같은 뜻. 빈 값은 생략 |
+| `vehicles` | object (role → 차량) | 세션에 지정된 차량, 역할별. **셋 다 코드가 채운다 (147)**: `current` = 세션 생성 시 앱 설정 `session_current_vehicle_id`(기본 넥쏘, 비우면 없음) · `recommended` = 견적 브리핑 LLM (140) · `delivered` = 출고 준비(`vehicle_ready`) 태스크 완료 시 추천 차 복사. 없으면 `{}` |
 | `vehicles.<role>` | object | 차량 한 대 — 타입은 §6 대시보드 태스크의 `vehicle` 과 같다 |
+| `vehicles.recommended.confirmed_at` | string | 견적 "주문하기" = 견적 브리핑 태스크 완료 시각 RFC3339 KST. 미확정이면 생략. 추천이 바뀌면(LLM 재지정·어드민) 다시 미확정 (147) |
 | `ending_line` | string | LLM 엔딩 멘트 (145). **첫 발행에는 `""`** 이고, LLM 이 끝나면(보통 몇 초) 같은 토픽에 이 필드만 채워 **한 번 더 발행**된다 — `published_at` 이 갱신된다. 앱 설정 `ending_line_prompt`(비우면 생성 안 함). 20자 이내를 요구하되 30자까지는 그대로 두고 그 위는 문장부호에서 끊는다. 어드민 미리보기는 `?line=1` 로 동기 생성 |
 
 **발화 저장 (138)** — `ai_messages` 에 `source`(chat|car|intro)·`location_id` 가 생겼다. 자기소개는 `create-persona` 때
@@ -1603,6 +1624,7 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
 | `locations[].tasks[].vehicle.source` | string | `llm` \| `admin` \| `fe` \| `rule` |
 | `locations[].tasks[].vehicle.task_id` | string | 지정이 나온 태스크 ID. 없으면 생략 |
 | `locations[].tasks[].vehicle.set_at` | string | 지정 시각 RFC3339 KST |
+| `locations[].tasks[].vehicle.confirmed_at` | string | `recommended` 에만 — 견적 브리핑 태스크 완료(=주문하기)로 확정된 시각 RFC3339 KST. 미확정이면 생략 (147) |
 
 `quote_briefing` 태스크 예시 (`vehicle_options` 포함):
 
@@ -1691,7 +1713,11 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
     { "type": "surprise", "image_url": "/s3/persona-images/user-assets/2026/08/…-surprise.png" },
     { "type": "neutral",  "image_url": "/s3/persona-images/user-assets/2026/08/…-neutral.png" },
     { "type": "anger",    "image_url": "/s3/persona-images/user-assets/2026/08/…-anger.png" }
-  ]
+  ],
+  "vehicles": {
+    "current": { "id": "01a0fc8e-e498-7631-bc0e-69b33ff28805", "role": "current", "brand": "hyundai", "model": "넥쏘", "trim": "", "image_url": "…",
+                 "description": "수소전기 SUV", "reason": "체험 시작 시 타고 있던 차 (앱 설정 session_current_vehicle_id)", "source": "rule", "set_at": "2026-10-03T10:00:00+09:00" }
+  }
 }
 ```
 
@@ -1702,6 +1728,7 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
 > 보여주고, 그 type이 없으면 `default`를 쓴다. 첫 수신 이후에도 구독을 유지해야 갱신을 받는다. 서버 재시작 시
 > 표정 기억은 초기화된다(다음 표정 샘플부터 다시 판단).
 > ③ **성별 수집** — `cctv/person/profile` 분석으로 `users.gender`가 채워지는 순간 `gender`를 실어 재발행한다 (2026-09-13).
+> ④ **차량 변경** (147) — 견적 브리핑 태스크 완료(추천 확정), 출고 준비 태스크 완료(출고 차), 어드민 `PUT/DELETE /api/admin/users/:id/vehicles/:role` 때 `vehicles` 를 갱신해 재발행한다. 세션 생성 시 LLM 추천은 첫 발행에 이미 들어 있다.
 
 | 필드 | 타입 | 설명 |
 |------|------|------|
@@ -1718,6 +1745,7 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
 | `username` | string | 사용자 이름 — `create-persona` 요청의 `intro_message`에서 LLM으로 추출되거나, 추출하지 못했으면(자기소개 미제공, 이름 미언급 등) `"여행자"` |
 | `has_children` | boolean | 자녀 유무 — `users.has_children` 값 그대로 (`create-persona` 요청의 `user_meta_answers` 중 `effect: "has_children"` 문항 응답으로 결정, 기본 `false`) |
 | `gender` | string \| 생략 | 성별 — `male` \| `female`. Vision `cctv/person/profile` 분석 결과(`users.gender`)이며 관람객 입력값이 아니다. 세션 시작 직후 프로필이 아직 안 왔으면 **생략**되고, 수집되는 순간 이 토픽이 재발행된다(2026-09-13 추가). 클라이언트는 필드가 없을 수 있음을 전제할 것 |
+| `vehicles` | object (role → 차량) \| 생략 | **세션 차량** (147) — `current`(지금 타는 차, 세션 생성 시 앱 설정 `session_current_vehicle_id`, 기본 넥쏘) · `recommended`(견적 브리핑 LLM 이 고른 차, 140) · `delivered`(출고 준비 태스크 완료 시 추천 차 복사). 차량 한 대의 타입은 §6 대시보드 태스크 `vehicle` 과 같다(`confirmed_at` 포함). 하나도 없으면 생략. 화면마다 다른 차가 뜨던 문제의 단일 출처 — 견적 히어로·가상 시승·출고 확인·수소 충전 화면이 전부 이걸 본다 |
 
 ---
 
