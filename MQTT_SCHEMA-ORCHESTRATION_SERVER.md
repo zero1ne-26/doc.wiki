@@ -36,6 +36,7 @@
    6. [대시보드 장소·태스크 목록](#6-대시보드-장소태스크-목록)
    7. [사용자 정보 조회](#7-사용자-정보-조회)
    8. [이벤트 팝업](#8-이벤트-팝업)
+   8-1. [파이프라인 상태](#8-1-파이프라인-상태-2026-10-03)
    9. [태스크 리포트 응답](#9-태스크-리포트-응답)
    10. [페르소나 전체 목록 스냅샷](#10-페르소나-전체-목록-스냅샷)
    11. [AI 동반자 전체 목록 스냅샷](#11-ai-동반자-전체-목록-스냅샷)
@@ -112,6 +113,7 @@
 | `orchestration/{sessionId}/ending` | S→C | 1 | O | **세션 엔딩** — 종료 시 1회. 엔딩 화면 재료(사용자·동반자·세션 시간·여정·발화·배려·명령·표정·구매) 구조화 JSON (2026-10-02, §5-2) |
 | `orchestration/{sessionId}/me` | S→C | 1 | O | 사용자 정보 조회 (페르소나 생성 시 자동 발행) |
 | `orchestration/{sessionId}/event` | S→C | 1 | X | 어드민이 발행하는 이벤트 팝업 |
+| `orchestration/{sessionId}/pipeline/status` | S→C | 1 | X | **파이프라인 상태** — 이벤트·태스크·장소에 걸린 자동화 실행의 시작/진행중/멈춤/종료. 실행 생성·액션 변화·재시도 때마다 (2026-10-03, §8-1) |
 | `orchestration/{sessionId}/task/report/response` | S→C | 1 | X | 태스크 리포트 조회 응답 (완료/건너뜀/진행중/대기 분류) |
 | `orchestration/{sessionId}/point` | S→C | 1 | O | 포인트 잔액 실시간 업데이트 (구매 완료 등) |
 | `orchestration/{sessionId}/store/owned` | S→C | 1 | O | 보유 상품 목록 — ID 배열 + 상품 상세(`products[]`, 2026-09-06 추가) (로그인 시 + 구매 후 자동 발행) |
@@ -1783,6 +1785,7 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
       }
     }
   ],
+  "cctv": [ { "id": "019fb331-610e-7d41-80f0-fbed67f77cda", "cctv_key": "mart_01" } ],
   "device": {
     "id": "019670ab-dddd-7eee-f003-ff4455667788",
     "name": "안내 로봇 1호",
@@ -1825,6 +1828,9 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
 | `device.name` | string | 디바이스명 |
 | `device.image_url` | string | 메인 이미지 URL |
 | `device.icon_url` | string | 아이콘 이미지 URL |
+| `cctv` | array | 이 이벤트가 뜰 때 보여줄 CCTV (어드민 이벤트 편집 "보여줄 CCTV", `events.cctv_device_id`, 최대 2). 장소의 `cctv[]` 와 같은 모양. 매핑 없으면 생략 (146) |
+| `cctv[].id` | string | CCTV 디바이스 ID (UUID v7) |
+| `cctv[].cctv_key` | string | hub/vision 구분 식별 값 |
 
 어드민 백오피스에는 설명 필드가 2개 있다: `description`(사용자에게 노출 — 위 payload에
 포함됨)과 `description_llm`(LLM 참고용 상세 설명). `description_llm`은 세션 생성 시
@@ -1832,6 +1838,69 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
 이 팝업 payload에는 포함되지 않는다.
 
 ---
+
+
+---
+
+### 8-1. 파이프라인 상태 (2026-10-03)
+
+**Topic:** `orchestration/{sessionId}/pipeline/status` (QoS 1, retained 아님)
+> 이벤트에 연결된 제어 파이프라인의 **시작/진행중/종료**를 알려 달라는 요구. 파이프라인 = 자동화 실행(`automation_runs`) 한 건.
+> `pipeline` 타입 이벤트의 버튼(`option_selected` 규칙)뿐 아니라 장소 도착·태스크 소유 규칙도 같은 실행 모델이라 전부 이 토픽으로
+> 나간다 — `owner_type`/`event_id` 로 거른다.
+>
+> **언제:** 실행이 만들어질 때(`started`, 조건이 안 맞으면 `skipped`), 액션 하나가 상태를 바꿀 때마다(`running` / `held` / `failed` / `completed`),
+> 어드민이 재시도를 눌렀을 때. retained 로 두지 않는다 — 한 세션에 실행이 여럿 겹칠 수 있어 "마지막 하나" 가 뜻이 없다.
+> 늦게 붙은 화면은 §5-1 `/context` 의 `journey[].event.state` 로 결과만 본다.
+
+**Payload**
+
+```json
+{
+  "session_id": "01a0e33d-…",
+  "run_id": "01a1…",
+  "automation_id": "019f…",
+  "automation_name": "장보기 — 마트로 이동",
+  "owner_type": "event",
+  "owner_id": "019fa605-…",
+  "event_id": "019fa605-…",
+  "option_id": "01a0…",
+  "trigger": "option_selected",
+  "location_id": "019fa605-…",
+  "state": "running",
+  "step": { "done": 1, "total": 3, "current": "act-2" },
+  "actions": [
+    { "action_id": "act-1", "device_type": "companion", "action": "say", "status": "completed", "completed_at": "2026-10-03T10:00:03Z" },
+    { "action_id": "act-2", "device_type": "spot", "action": "navigate_to", "status": "dispatched", "dispatched_at": "2026-10-03T10:00:04Z" },
+    { "action_id": "act-3", "device_type": "hub", "action": "START_SCENARIO", "status": "queued" }
+  ],
+  "reason": "action_update",
+  "fired_at": "2026-10-03T19:00:00+09:00",
+  "published_at": "2026-10-03T19:00:04+09:00"
+}
+```
+
+| 필드 | 타입 | 설명 |
+|------|------|------|
+| `session_id` | string | 세션 ID |
+| `run_id` | string | 실행 ID (`automation_runs.id`). 한 파이프라인의 메시지들을 묶는 키 |
+| `automation_id` / `automation_name` | string | 규칙 |
+| `owner_type` | string | `event` \| `task` \| `location` — 규칙이 붙은 곳 |
+| `owner_id` | string | 그 이벤트/태스크/장소 ID |
+| `event_id` | string | `owner_type=event` 일 때 `owner_id` 와 같다. 이벤트 파이프라인만 보려면 이 필드로 거른다 |
+| `option_id` | string | 눌린 선택지. `started` 메시지에만 (이후 메시지에서는 생략) |
+| `trigger` | string | `option_selected` \| `arrive` \| `leave` 등. `started` 에만 |
+| `location_id` | string | 실행 당시 장소 |
+| `state` | string | `started`(첫 액션이 큐에 들어감) \| `running`(돌고 있음) \| `held`(액션 실패로 멈춤 — 어드민 재시도 대기) \| `completed`(전부 종결, 실패 없음) \| `failed`(종결됐는데 실패 있음) \| `skipped`(조건이 안 맞아 실행 안 함) |
+| `skip_reason` | string | `skipped` 일 때 이유 |
+| `step.done` / `step.total` | integer | 종결된 액션 수 / 전체 |
+| `step.current` | string | 지금 돌고 있는 액션 id. 없으면 생략 |
+| `actions[]` | array | 액션별 상태 (`queued` \| `dispatched` \| `completed` \| `failed` \| `timeout` \| `skipped`), 디바이스 응답, 오류, 시도 횟수, 재시도 대기 여부, 시각(UTC) |
+| `reason` | string | 이번 발행 계기: `run_created` \| `action_update` \| `retry` |
+| `fired_at` / `published_at` | string | RFC3339 KST |
+
+> `held` 가 오면 서버는 더 진행하지 않는다 — 실패 시 멈춤이 기본이다(128). 백오피스 실행 로그나 스태프 화면에서 재시도를 누르면
+> `reason: retry` 로 `running` 이 다시 온다.
 
 ### 9. 태스크 리포트 응답
 
