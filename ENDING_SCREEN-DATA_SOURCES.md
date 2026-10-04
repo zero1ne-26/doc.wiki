@@ -2,7 +2,7 @@
 
 > 작성일: 2026-10-01 · 상태: **§2 A·B 구현 완료 (2026-10-02, 마이그레이션 138)** — 토픽 명세는
 > [`MQTT_SCHEMA-ORCHESTRATION_SERVER` §5-2](MQTT_SCHEMA-ORCHESTRATION_SERVER#5-2-세션-엔딩-2026-10-02).
-> §1 차량 3필드 · §2 C·D · §4 결정 사항은 아직이다.
+> §1 차량 3필드는 147 로 됐다(2026-10-03). §2 C·D · §4 결정 사항은 아직이다. **화면 ↔ 필드 매핑은 [§0-1](#0-1-화면--엔딩-토픽-필드-매핑-2026-10-04)**.
 >
 > 입력 자료: 기획 `엔딩 가이드_261001.pptx` (14장). 요청은 둘이다 —
 > ① 세션 사용자 정보에 차량 3필드 추가(견적·수소충전·출고 확인 화면의 차종 불일치 해소),
@@ -51,6 +51,66 @@
 > 138 이전에 만들어진 세션은 소급되지 않는다 — 발화가 `source=chat`·장소 없음으로 보이고 자기소개는 없다.
 
 남은 것은 전부 **기획 결정이 필요한 것**이다 — 2(추천 규칙표 입력값)·10(성향 칩)은 §4-1, 6(연도별 카드)은 §4-3, 7(km 더미)은 §4-4. 서버만으로 할 수 있는 것은 2026-10-03 기준 다 했다. 4번의 FE 쪽(에셋을 `vehicles.id` 로 찾기)은 FE 몫.
+
+---
+
+## 0-1. 화면 ↔ 엔딩 토픽 필드 매핑 (2026-10-04)
+
+"엔딩 가이드_261001.pptx" 의 화면 번호(슬라이드에 찍힌 ①②③…)를 `orchestration/{sessionId}/ending` 페이로드 필드에 하나씩 붙였다.
+필드 타입·설명은 [§5-2](MQTT_SCHEMA-ORCHESTRATION_SERVER#5-2-세션-엔딩-2026-10-02). 시각은 전부 RFC3339 KST 라 화면 표기(`2026.09.30 22:16`, `13m 05s`)는 FE 가 포맷한다.
+
+### 첫 화면 (슬라이드 5 — "반고정·고정·LLM")
+
+| # | 화면 요소 | 예시 | 필드 | 비고 |
+|---|---|---|---|---|
+| ① | 사용자 이름 · AI 페르소나 | `여행자님 · 똑똑한 비서` | `user.username` · `companion.title` | 아바타 `companion.avatar_url`, 사용자 사진 `user.user_images[type=default]` |
+| — | 성향 칩 (우상단) | `부모님과` `아이` `반려동물` | `traits[]` | 지금은 `has_children` 하나 → `"아이"` 만 나온다. 부모님·반려동물은 **§4-1 결정 뒤** (아래 "아직 안 된 것" 10번) |
+| ② | 처음 만난 날 · 시각 | `2026.09.30 22:16 · 처음 만난 날` | `session.started_at` | 하단 `SINCE 2026.09.30` 은 `session.since_date` (이미 `YYYY.MM.DD`) |
+| ③ | TOGETHER 총 세션 시간 | `13m 05s` | `session.duration_sec` | 785 → `13m 05s`. `session.ended_at` 도 있음 |
+| ④ | VEHICLE 차량 계보 | `넥쏘 → 투싼`, `투싼 · 오늘 출고` | `vehicles.current.model` → `vehicles.delivered.model` | `delivered` 없으면 `vehicles.recommended.model` (출고 차 = 추천 차). "오늘 출고" 날짜는 `vehicles.delivered.set_at`. 이미지 `vehicles.<role>.image_url`, 브랜드 `brand`. 오늘의 `0 km` 는 더미 — 서버가 거리를 모른다. 굳이 쓰려면 `vehicle_history[]` 길이(스텝 수) |
+| ⑤ | 발화 3줄 `[자리] "말한 내용"` | `차에서 "조용히"`, `처음에 "부모님과 살아요"` | `utterances[]` — `place` + `text` | `place` 는 서버가 이미 자리말로 만들어 준다 (`처음에` / `차에서` / 장소 이름 / `""`). 원문 자리는 `source`(`intro`\|`car`\|`chat`)·`location_name`. 최근 3개 = 배열 뒤에서 3개(시간순). 기획이 적은 수집 시점 ①자기소개=`intro` ②차 안 3회=`car` ③태블릿 챗=`chat` ④반려로봇=**아직 없음** |
+| ⑥ | `→ AI 가 한 배려` 한 줄 | `집에 오니 로봇이 말없이 공기만 바꿔뒀어요` | `care[]` — `text` | `kind`: `event_option`(이벤트 선택지) \| `command`(로봇·가전 명령 결과) \| `automation`(자동화 실행). `location_name`·`task_title` 로 자리 붙임. 원재료가 더 필요하면 `device_commands[]`(명령 원본)·`journey[]`(장소별 태스크 결과) |
+| ⑤+⑥ | 발화 ↔ 배려 **짝** | 한 줄에 `"조용히" → 공기만 바꿔뒀어요` | **서버는 짝을 안 맞춘다** | `utterances[]` 와 `care[]` 는 따로 온다. 화면처럼 한 줄로 묶으려면 FE 가 시각(`at`)·장소(`location_id`)가 가까운 것끼리 붙이거나, LLM 이 쓴 `narratives[]`(AI 가 그때 한 말 전체, 장소·시각 포함)를 그 줄로 쓴다. 서버가 짝을 만들어 주길 원하면 말해 달라 — 후속 |
+
+### N년 후 (슬라이드 6·7 — 더미, 1~3년 고정)
+
+| # | 화면 요소 | 예시 | 필드 | 비고 |
+|---|---|---|---|---|
+| ① | `N YEARS LATER` | `3 YEARS LATER` | 없음 (FE 고정 1→2→3) | — |
+| ② | 누적 km · `차종 · n년` | `24,318 km`, `투싼 · 3년` | km: **없음** (§4-4 더미 규칙 대기) · 차종: `vehicles.delivered.model` | — |
+| ③ | `n years` · `nnnn일째` | `3 years`, `1,095일째` | 없음 (FE: n×365) | `SINCE` 는 `session.since_date` |
+
+### 연도별 카드 (슬라이드 8~12 — 1·2·3년)
+
+| # | 화면 요소 | 예시 | 필드 | 비고 |
+|---|---|---|---|---|
+| ① | `1 YEAR LATER` | | 없음 (FE 고정) | |
+| ② | 일상 이벤트 제목 | `첫 가족 여행` | **없음** — §4-3 결정 대기 (어드민 템플릿 권함 vs LLM) | 성향 칩(`traits[]`)·차(`vehicles`)·발화(`utterances`)가 입력이 될 수 있다 |
+| ③ | 상황 | `뒷좌석에 아이가 잠든 저녁` | 없음 (②와 같이) | |
+| ④ | AI 가 한 행동 | `잠들면 음악을 낮춰요.` | 없음 (②와 같이) | 오늘 실제로 한 것은 `care[]` — 연도 카드가 "오늘 한 배려의 연장"이면 여기서 뽑을 수 있다 |
+| ⑤ | 모드(배경색) 5종 | 즐거운 순간 / 우울함 / 긴장 / 응원 / 케어 | 없음 (②와 같이) | 가장 가까운 기존 값은 `emotions.dominant`(관람객 표정 최빈값 `joy`\|`surprise`\|`neutral`\|`anger`) — 모드와 1:1 은 아니다 |
+
+### 종료 화면 (슬라이드 13)
+
+| 화면 요소 | 필드 |
+|---|---|
+| 날짜 · `우리의 첫 번째 하루 · 시각` | `session.since_date` · `session.ended_at` |
+| `그날 차에서 처음 하신 말 — "조용히"` | `utterances[]` 중 `source == "car"` 인 첫 항목의 `text` |
+| `AI 일기에서 오늘 다시 보기` | `narratives[]` (AI 가 오늘 한 말 전체, 시간순, 147) |
+
+### 마지막 (슬라이드 14)
+
+| # | 화면 요소 | 필드 | 비고 |
+|---|---|---|---|
+| ① | 엔딩 멘트 20자 | `ending_line` | **2차 발행**으로 온다 — 종료 직후 1차는 `""`, LLM 이 쓰면 같은 토픽(retained)에 채워 다시. FE 는 `ending_line` 이 비어 있으면 기다렸다가 바뀌면 그린다. 프롬프트는 앱 설정 `ending_line_prompt` |
+
+### 슬라이드 1 "사용자 정보 팝업" (엔딩 아님)
+
+현재 차 / 추천 차와 이유 / 출고 상태 세 줄 → `orchestration/{sessionId}/me` 의 `vehicles.current` · `vehicles.recommended`(`reason`, `confirmed_at`=주문하기 확정) · `vehicles.delivered`([§7](MQTT_SCHEMA-ORCHESTRATION_SERVER#7-사용자-정보-조회), 147). 차량이 바뀌면 재발행.
+
+### 화면에는 없지만 실려 오는 것
+
+`task_counts`(완료/건너뜀/진행/대기 수) · `journey[]`(장소 순서·태스크 결과·이벤트 처리) · `device_commands[]`·`device_log_counts` · `emotions` · `purchases[]` · `vehicle`(미래차 마지막 스텝) · `intro_message`(자기소개 원문) · `user.description`/`gender`. 연도별 카드나 멘트를 만들 때 재료로 쓰라고 다 넣어 뒀다.
 
 ---
 
