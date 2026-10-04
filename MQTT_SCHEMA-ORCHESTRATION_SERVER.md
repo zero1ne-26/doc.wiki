@@ -282,7 +282,7 @@ sequenceDiagram
 |------|----------|------|
 | `orchestration/{sessionId}/ending` | O | **세션 엔딩** (§5-2) — `ended_at` 을 찍은 뒤, `/context` retained 를 지우기 **전에** 1회 발행. `reason: signout` |
 | `orchestration/{sessionId}/signout/response` | X | 종료 확인 응답 |
-| `server/session/end` | X | Vision(카메라 트래킹) 서비스에 세션 종료 알림. 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 1. 구 `vision/session/*`에도 병행 발행 |
+| `server/session/end` | X | Vision·SPOT 에 세션 종료 알림 — signout 뿐 아니라 강제 종료·`replaced`·`idle` 에서도 같은 절차로 발행 (148). 별도 브로커/스키마([`MQTT_SCHEMA-VISION`](https://github.com/zero1ne-26/doc/wiki/MQTT_SCHEMA-VISION) 참고), QoS 1. 구 `vision/session/*`에도 병행 발행 |
 
 ---
 
@@ -1094,7 +1094,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 **Topic:** `orchestration/{sessionId}/ending` (retained, QoS 1)
 > 세션이 끝날 때 엔딩 화면이 쓸 재료를 한 페이로드로 1회 발행한다 (기획 "엔딩 가이드_261001",
 > 설계 점검은 [`ENDING_SCREEN-DATA_SOURCES`](ENDING_SCREEN-DATA_SOURCES) §2 A·B).
-> 계기(`reason`): `signout`(태블릿 종료) · `admin`(백오피스 강제 종료) · `preview`(백오피스 미리보기/재발행).
+> 계기(`reason`): `signout`(태블릿 종료) · `admin`(백오피스 강제 종료) · `preview`(백오피스 미리보기/재발행) · `replaced`(같은 태블릿이 새 세션을 만들어 이전 세션이 닫힘, 148) · `idle`(유휴 타임아웃, 148).
 > **발행 순서:** `ended_at` 기록 → 엔딩 발행 → `/context` retained 삭제. 뒤에 두면 내러티브 히스토리·차량 스텝이
 > 이미 지워져 재료가 없다. retained 라 엔딩 화면이 늦게 붙어도 받는다.
 > `journey` 는 §5-1 `/context` 의 `journey` 와 같은 모양이다. **두 번 온다:** 종료 직후 데이터만 든 것(`ending_line: ""`), 그리고 LLM 멘트가 오면 `ending_line` 을 채운 것. FE 는 retained 로 마지막 것을 받으므로 늦게 붙어도 멘트가 있는 쪽을 본다.
@@ -1153,7 +1153,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 |------|------|------|
 | `session_id` | string | 세션 ID (UUID v7) |
 | `published_at` | string | 발행 시각 RFC3339 KST |
-| `reason` | string | `signout`(태블릿 종료) \| `admin`(백오피스 강제 종료) \| `preview`(백오피스 미리보기/재발행) |
+| `reason` | string | `signout`(태블릿 종료) \| `admin`(백오피스 강제 종료) \| `preview`(백오피스 미리보기/재발행) \| `replaced`(같은 태블릿의 새 세션이 이전 세션을 닫음) \| `idle`(앱 설정 `session_idle_timeout_minutes` 동안 활동 없음) — 148 |
 | `user` | object | 사용자 |
 | `user.username` | string | 이름 |
 | `user.gender` | string | `male` \| `female` \| `""` |
@@ -2986,8 +2986,8 @@ pending / in_progress → skip
 
 | Topic | 방향 | QoS | Retained | 설명 |
 |-------|------|-----|----------|------|
-| `server/session/start` | S→Vision | 1 | X | 페르소나 생성(로그인) 성공 시, `create-persona/response` 발행과 함께 자동 발행 |
-| `server/session/end` | S→Vision | 1 | X | 세션 종료(`signout`) 처리 시, `signout/response` 발행과 함께 자동 발행 |
+| `server/session/start` | S→Vision·SPOT | 1 | X | 페르소나 생성(로그인) 시 **가장 먼저** 발행. 같은 태블릿에 이전 활성 세션이 있으면 그 세션의 `server/session/end` 를 먼저 내고 새 `start` 를 낸다 (148) |
+| `server/session/end` | S→Vision·SPOT | 1 | X | **세션이 끝나는 모든 길**에서 발행 (148, 2026-10-04): 태블릿 `signout` · 백오피스 강제 종료 · 같은 태블릿의 새 `create-persona`(이전 세션 `replaced`) · 유휴 타임아웃(앱 설정 `session_idle_timeout_minutes`, 기본 15분, 0=24시간; `idle`). SPOT 은 이걸 받아야 충전 위치로 돌아간다 ([SPOT §3-1](MQTT_SCHEMA-SPOT#3-1-세션-토픽-spot-이-구독)) |
 | `server/pokemon/start` | S→Vision | 1 | X | `pokemon_catch` 태스크 시작(`task/start`) 시, 포켓몬 3종 중 서버가 랜덤 배정한 값과 함께 발행 |
 | `server/trash/start` | S→Vision | 1 | X | `trash_pickup` 태스크 시작(`task/start`) 시 발행 |
 
