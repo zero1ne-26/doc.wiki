@@ -166,8 +166,9 @@ device_queue `handle()` 종료 시 `finalActionStatus(res)` 가 failed/timeout �
 | 항목 | 내용 |
 |---|---|
 | 기본 동작 (128, 2026-09-19) | **모든 액션이 실패 시 멈춤**. 옵트인 체크(`_hold_on_failure`)는 실제 운영에서 로봇팔 FAULT 뒤 SPOT 이 그대로 출발한 사고로 폐기. 예외적으로 "실패해도 다음 단계 진행"이 필요한 액션(연출용 발화 등)만 카드의 "▶ 실패해도 다음 단계 진행" 체크 → `params_json._continue_on_failure=true`. 디바이스로 나가는 params 에서는 서버가 제거(`popFailurePolicy`) |
+| 기다리지 않는 단계 (149, 2026-10-04) | 카드의 "뒤 단계가 기다리지 않음" 체크 → `params_json._no_wait=true`. 같이 출발하되 뒤 단계가 완료를 기다리지 않는다(드론 배송 등). 체인에 매달려 있지 않으므로 **실패해도 멈출 것이 없다** — `hold_on_failure=false`, `awaiting_retry` 를 달지 않는다. 자세한 규칙은 [LOCATION_AUTOMATION_DESIGN 9-1](LOCATION_AUTOMATION_DESIGN) |
 | 동작 | 큐 소비자(`device_queue.go handle`)가 종결 결과가 완료가 아니면(거절·FAULT_*·timeout·dispatch 오류) 결과를 failed/timeout 으로 남기되 **Next 체인을 적재하지 않는다** — 뒤 단계(SPOT)는 `queued` 인 채 멈춤. 병렬 그룹의 한 잡이 멈추면 그룹 전체의 다음 단계도 나가지 않는다(`heldGroups`). `_continue_on_failure` 액션만 실패해도 다음 단계 진행 |
 | 실행 로그 | `action_results[].hold_on_failure`, `awaiting_retry=true`(멈춰서 클릭을 기다리는 단계), `attempts`(수동 재시도 횟수). `command_id` 는 최신 시도 것 |
-| 수동 재시도 | `POST /api/admin/automations/runs/{runId}/retry {action_id}` → `RetryRunFrom`: 그 단계부터 규칙의 **나머지 액션 전부**를 새 command_id 로 다시 체인 적재(같은 run 에 결과 덮어쓰기, attempts 이어 세기). 실패/타임아웃 단계에만 허용(아니면 409). 태스크 추적 실행이면 되살아난 단계의 옛 `user_task_commands` 행을 superseded 로 닫아 자동 완료 판정이 새 행만 보게 한다 |
+| 수동 재시도 | `POST /api/admin/automations/runs/{runId}/retry {action_id}` → `RetryRunFrom`: 그 단계부터 규칙의 **나머지 액션 전부**를 새 command_id 로 다시 체인 적재(같은 run 에 결과 덮어쓰기, attempts 이어 세기). **단, `_no_wait` 단계는 그 단계만** 다시 보낸다 — 뒤 단계는 애초에 이 단계를 기다린 적이 없다 (149). 실패/타임아웃 단계에만 허용(아니면 409). 태스크 추적 실행이면 되살아난 단계의 옛 `user_task_commands` 행을 superseded 로 닫아 자동 완료 판정이 새 행만 보게 한다 |
 | 버튼 위치 | 이벤트 상세 파이프라인 카드 실행 이력(단계별 로그 옆) · 자동화 실행 로그 페이지 · 사용자 상세 태스크 카드의 실행 로그 · 태스크/이벤트 테스트 패널. 실패/타임아웃 단계에만 나타난다 |
 | 종결 조건 | SPOT `REJECTED`·`BUSY` 도 종결(실패, 2026-09-21). 멈춤은 종결(timeout 포함) 뒤에 걸린다 |
