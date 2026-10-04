@@ -103,7 +103,7 @@ SPOT 이 정하는 것    어떻게 할 것인가      어느 경로로, 몇 도
 | `navigate_to` | `{ "destination": "p2" }` | 이름 붙인 지점으로 이동 |
 | `run_scenario` | `{ "scenario_id": "guide", "variables": {…} }` | 시나리오 실행 ([아래](#variables-값)) |
 | `follow` | `{ "mode": "start" \| "stop" }` | 사람 추종 시작·정지 |
-| `return_home` | `{}` | 충전 위치로 복귀 후 착석 |
+| `return_home` | `{}` | 충전 위치로 복귀 후 착석, **모터 전원 내림** — 다음 이동 명령에서 자동으로 다시 켜짐 (2026-10-04) |
 | `stop` | `{}` | **즉시 정지.** 어떤 상태에서도 수용 |
 | `stand` | `{}` | 일어서기 — **모터도 함께 켜짐** (2026-09-06 계약 승격) |
 | `sit` | `{}` | 앉기 (2026-09-06 계약 승격) |
@@ -715,6 +715,6 @@ state 토픽에 connection:"offline" 이 뜹니다. SPOT 이 발행하는 게 �
 | `stop` 지령 수용 | ✅ 2026-08-30, 4회 전부 즉시 `ACCEPTED` (주행 중 실제 정지거리는 2026-08-09 기록) |
 | `waypoints` retained | ✅ |
 | `state.commands_accepted` | ✅ 2026-08-30, 실제 게이트로 동작 확인 |
-| `return_home` | ⬜ 미검증 |
+| `return_home` | ✅ 2026-10-04 전시장, 관리자 콘솔 → 길목 경유 복귀·착석·모터 OFF 확인 |
 | 로봇팔 연동 전체 흐름 | ⬜ 미시험 |
 | `world_position_cm` / `anchor_offset` | ⬜ 구현됨, 실물 보정 미검증 |
