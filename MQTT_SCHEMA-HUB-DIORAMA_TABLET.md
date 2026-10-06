@@ -24,8 +24,8 @@
 ### 1.1 Orchestration 서버의 미러링 (hub_mode, 2026-10-06)
 
 tablet-fe 가 위 표의 `diorama/{device}/status` 를 직접 구독하는 대신, Orchestration 서버가 중계하는
-**`orchestration/hub/{device}/status`** 를 구독하는 경로도 있다 (device 는 위 표와 동일, 자율주행차는
-`orchestration/hub/autonomouscar/car1/status` 처럼 하위 경로 포함). 서버 쪽 동작은
+**`orchestration/diorama/{device}/status`** 를 구독하는 경로도 있다 (device 는 위 표와 동일, 자율주행차는
+`orchestration/diorama/autonomouscar/car1/status` 처럼 하위 경로 포함). 서버 쪽 동작은
 [MQTT_SCHEMA-HUB](MQTT_SCHEMA-HUB#hub-mqtt-%EC%8A%A4%ED%82%A4%EB%A7%88) "오케스트레이션 서버 구현
 메모"의 `hub_mode` 행 참고 — `app_settings.hub_mode` 가 `mirror`(기본)면 허브 원문을 그대로, `simulate`
 면 어드민이 백오피스에 저장해 둔 명령별 상태로 대체해 같은 토픽에 발행한다. 허브 하드웨어가 전시
