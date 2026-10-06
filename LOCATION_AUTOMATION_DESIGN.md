@@ -166,6 +166,13 @@ vision/position/person 수신
                            location: loc 자체
                          → (owner_type, owner_id) 목록으로 arrival_automations 활성 규칙 로드
                            (정렬: location 규칙 → event 규칙 → task 규칙(visit/display 순))
+                         ⚠️ 장소 규칙 우선(2026-10-06, Run() 내 게이트) — arrive 트리거에 location/
+                           event 규칙과 task 규칙이 섞여 있으면, location/event 규칙을 먼저 평가·
+                           디스패치하고 그 액션이 전부 종결(completed/failed/timeout/skipped)될
+                           때까지 task 규칙 평가 자체를 미룬다(폴링, 최대 45초 — 넘으면 포기하고
+                           진행). 단순 "정렬 순서"가 아니라 "장소가 먼저 끝나야 태스크가 시작"으로
+                           강화된 것. leave·물건 집음·option_selected 트리거는 애초에 location과
+                           task가 섞이지 않으므로 이 게이트가 안 걸린다
                       2. 규칙별 조건 평가 (has_children / first_visit_only / persona / 보유 아이템)
                            보유 아이템: 세션의 구매 내역(store_purchases)에 required_product_ids가
                            전부(all) 또는 하나라도(any) 있어야 발화. 없으면 skipped: missing_item
@@ -181,9 +188,9 @@ vision/position/person 수신
 
 | 세션 | 장소 "집"에 배정된 것 | 보유 아이템 | 발화되는 규칙 |
 |---|---|---|---|
-| 지호 | 태스크 "조명 켜기" + 이벤트 "택배 도착" | 없음 | 이벤트 "택배 도착"의 규칙(로봇팔 전달)은 아이템 필요 → `missing_item` 스킵. 태스크 규칙(반려로봇 인사)만 발화 |
-| 수아 | 태스크 "조명 켜기" | 간식 세트 | 태스크 규칙 발화. 이벤트가 배정 안 됐으므로 이벤트 규칙은 후보에도 안 들어감 |
-| 민준 | 태스크 "조명 켜기"(이미 완료) | 간식 세트 | `task_status_filter=pending`이면 후보 제외 → 아무것도 발화 안 함 (장소 규칙이 있으면 그것만) |
+| 지호 | 태스크 "조명 켜기" + 이벤트 "택배 도착" | 없음 | 이벤트 "택배 도착"의 규칙(로봇팔 전달)은 아이템 필요 → `missing_item` 스킵(= 즉시 종결로 간주). 이벤트 규칙이 종결된 뒤에야 태스크 규칙(반려로봇 인사) 평가 |
+| 수아 | 태스크 "조명 켜기" | 간식 세트 | 이벤트가 배정 안 됐으므로 이벤트 규칙은 후보에도 안 들어감 → 장소 규칙이 없으면 태스크 규칙이 바로 평가(게이트 대상이 없음) |
+| 민준 | 태스크 "조명 켜기"(이미 완료) | 간식 세트 | `task_status_filter=pending`이면 후보 제외 → 아무것도 발화 안 함 (장소 규칙이 있으면 그것부터 전부 끝난 뒤에 평가하지만, 이 경우 애초에 태스크 후보가 없음) |
 
 ### 4.1 보유 아이템 조건 평가
 
