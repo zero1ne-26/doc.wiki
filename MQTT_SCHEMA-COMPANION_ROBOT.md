@@ -166,45 +166,6 @@ REX는 받은 `voice_id`를 **해당 `say` 명령에만** 적용해 재생하며
 > 에서 관리한다(§확인 필요 사항). 현재 페르소나 객체(`orchestration/ai-companion/list`)에는
 > `voice_id` 필드가 없어 추가가 필요하다.
 
-#### `say` 의 LG 가전 상태 분기 (서버 전용, 2026-10-01)
-
-선택지·자동화의 `say` 작업에 **LG 가전 상태에 따라 다른 문장**을 붙일 수 있다. 설정은
-오케스트레이션 서버 쪽 params 예약 키 `_lg_branches` 에 들어가고, **REX 로는 나가지 않는다** —
-서버가 발행 직전에 가전 상태를 읽어 `params.text` 를 고른 뒤 그 키를 떼고 보낸다.
-REX 입장에서는 평범한 `say` 한 건이라 로봇 쪽 구현은 바뀌지 않는다.
-
-```jsonc
-// 선택지에 저장되는 모양 (서버 DB)
-{
-  "capability": "say",
-  "params": {
-    "text": "가까이에서 확인해봤어요.",          // 어느 분기에도 안 맞을 때 할 말
-    "_lg_branches": [
-      { "appliance_id": "lg-styler", "feature": "power", "op": "is", "value": "on",
-        "text": "스타일러가 지금 돌고 있네요." },
-      { "appliance_id": "lg-styler", "feature": "power", "op": "is", "value": "off",
-        "text": "스타일러는 쉬고 있어요." }
-    ]
-  }
-}
-```
-
-| 필드 | 설명 |
-|---|---|
-| `appliance_id` | `lg-styler` \| `lg-air-purifier` \| `lg-refrigerator` |
-| `feature` | `lg_appliances.entities` 의 기능 키 (`power`, `operating_mode`, `operation_mode` …). 비우면 `power` |
-| `op` | `is`(같다) \| `is_not`(다르다) \| `unknown`(상태를 못 읽음) \| `any`(읽히기만 하면). 비우면 `is` |
-| `value` | 비교할 HA state 값. `unknown`·`any` 에는 없어도 된다 |
-| `text` | 이 분기가 맞을 때 할 말 |
-
-규칙:
-
-- **위에서부터 처음 맞는 줄**을 쓴다. 하나도 안 맞으면 바깥 `text` 로 말한다.
-- 판정은 **발행 직전**(디바이스 큐)에 한다. 저장 시점이나 선택지를 누른 시점이 아니다.
-- 상태를 못 읽어도(HA 미연결·매핑 없음·조회 3초 초과) 거절하지 않고 바깥 `text` 로 말한다.
-  가전 상태를 모른다고 로봇이 입을 다무는 것보다 낫다.
-- `is_not` 은 **상태를 읽었고 값이 다를 때만** 맞는다. 모르는 것과 다른 것은 다르다.
-
 #### 예시
 
 ```json
