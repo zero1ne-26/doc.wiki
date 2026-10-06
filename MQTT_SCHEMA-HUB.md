@@ -3220,6 +3220,6 @@ CAR1 ~ CAR4는 각각 독립적으로 자신의 상태 정보를 Orchestration S
 | `target` | 옛 이름(`NEURAL_TREE`·`FACTORY`·`DRONE_STATION` 등)도 계속 받아 정식 값으로 바꿔 발행한다 |
 | `result` | `SUCCESS` 만 성공으로 치고 나머지는 실패로 종결한다. 다만 `FAILED`·`BUSY`·`INVALID_COMMAND`·`DEVICE_ERROR` 를 뭉개지 않고 그대로 실행 로그와 화면에 남긴다 — 스태프가 할 일이 다르기 때문이다. 옛 `FAIL` 도 받는다 |
 | 응답 `payload` | 구역마다 필드가 달라 서버는 해석하지 않고 원문 그대로 로그·화면에 남긴다 |
-| 태블릿 전달 (hub_mode, 132·133) | 서버가 받은 `diorama/{device}/status` 를 `orchestration/diorama/{device}/status` 로 그대로 릴레이한다(mirror, 기본). `app_settings.hub_mode`를 `simulate` 로 바꾸면, hub 자동화 액션을 발행하는 시점에 어드민이 백오피스(`GET·PUT·DELETE /api/admin/hub/simulated-responses`)에 미리 저장해 둔 `(target, command)` → 상태 JSON을 그대로 같은 토픽으로 즉시 내보낸다 — 허브 하드웨어가 불안정해 실제 응답이 오지 않아도 태블릿 화면은 멈추지 않는다. 저장된 조합이 없으면 simulate 라도 아무 것도 보내지 않는다. 실제 허브 상태가 나중에 오면 두 모드 무관하게 항상 릴레이된다(두 경로는 공존) |
+| 태블릿 전달 (hub_mode, 149·150) | 서버가 받은 `diorama/{device}/status` 를 `orchestration/diorama/{device}/status` 로 그대로 릴레이한다(mirror, 기본). `app_settings.hub_mode`를 `simulate` 로 바꾸면, hub 자동화 액션을 발행하는 시점에 어드민이 백오피스(`GET·PUT·DELETE /api/admin/hub/simulated-responses`)에 미리 저장해 둔 `(target, command)` → 상태 JSON을 그대로 같은 토픽으로 즉시 내보낸다 — 허브 하드웨어가 불안정해 실제 응답이 오지 않아도 태블릿 화면은 멈추지 않는다. 저장된 조합이 없으면 simulate 라도 아무 것도 보내지 않는다. 실제 허브 상태가 나중에 오면 두 모드 무관하게 항상 릴레이된다(두 경로는 공존) |
 
 > **`status` 의 `connection` 은 `online`/`offline` 로 보내주세요.** 백오피스가 이 값으로 브리지 프로세스의 생사(LWT)를 판정합니다. Arduino 연결 여부는 `serial`(`connected`/`disconnected`) 필드로 따로 봅니다 — 문서 6절 표의 "Arduino 연결 상태" 는 이 `serial` 에 해당합니다.
