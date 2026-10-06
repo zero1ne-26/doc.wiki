@@ -17,6 +17,7 @@
      - [DroneCenter](MQTT_SCHEMA-HUB#drone-center-구현-명세)
      - [HydrogenCenter](MQTT_SCHEMA-HUB#hydrogen-center-구현-명세)
      - [Autonomous_Center](MQTT_SCHEMA-HUB#autonomous-center-구현-명세)
+     - [디오라마 화면 연동 (tablet-fe)](MQTT_SCHEMA-HUB-DIORAMA_TABLET)
    - [Vision](MQTT_SCHEMA-VISION)
 6. [배포](DEPLOYMENT)
    - [오케스트레이션 서버 k8s 배포](ORCHESTRATION_K8S_DEPLOYMENT)

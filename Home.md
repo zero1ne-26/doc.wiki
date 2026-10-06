@@ -21,6 +21,7 @@
 | 4-6-3 | **[DroneCenter](MQTT_SCHEMA-HUB#drone-center-구현-명세)** | DroneCenter 토픽 스펙 |
 | 4-6-4 | **[HydrogenCenter](MQTT_SCHEMA-HUB#hydrogen-center-구현-명세)** | HydrogenCenter 토픽 스펙 |
 | 4-6-5 | **[Autonomous_Center](MQTT_SCHEMA-HUB#autonomous-center-구현-명세)** | Autonomous_Center 토픽 스펙 |
+| 4-6-6 | **[디오라마 화면 연동 (tablet-fe)](MQTT_SCHEMA-HUB-DIORAMA_TABLET)** | Hub status 토픽의 `/diorama` 화면 활용 현황 |
 | 4-7 | **[Vision](MQTT_SCHEMA-VISION)** | Vision 토픽 스펙 |
 | 5 | **[배포](DEPLOYMENT)** | cloud-build / local-run 모델, ghcr.io 태깅, 시크릿 로테이션, 백업·복구, 하드웨어 사이징 |
 | 6 | **[개발](DEVELOPMENT)** | 향후 개발 환경 — mock 어댑터, 페이즈 게이트, 코드 품질 기준 |
