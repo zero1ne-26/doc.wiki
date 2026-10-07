@@ -173,6 +173,11 @@ vision/position/person 수신
                            진행). 단순 "정렬 순서"가 아니라 "장소가 먼저 끝나야 태스크가 시작"으로
                            강화된 것. leave·물건 집음·option_selected 트리거는 애초에 location과
                            task가 섞이지 않으므로 이 게이트가 안 걸린다
+                         ⚠️ 세션 단위 게이트(2026-10-07, location_gate.go) — 첫 도착은 보통 태스크
+                           시딩보다 먼저 와서 그 평가엔 task 규칙이 없다. 그래서 도착에서 돈
+                           location/event run 을 세션별로 기억하고, 뒤늦게 task 규칙만 도는 평가
+                           (시딩 후 재평가·pending_entered·순차 후속)도 그 run 이 전부 종결될 때까지
+                           (최대 45초) 기다린다. 수동 실행·leave·물건 집음·option_selected 는 안 기다림
                       2. 규칙별 조건 평가 (has_children / first_visit_only / persona / 보유 아이템)
                            보유 아이템: 세션의 구매 내역(store_purchases)에 required_product_ids가
                            전부(all) 또는 하나라도(any) 있어야 발화. 없으면 skipped: missing_item
@@ -180,6 +185,10 @@ vision/position/person 수신
                       4. 액션을 display_order 순으로 goroutine에서 delay_ms 두고 디스패치
                            spot      → DispatchSpotCommand() 재사용 (세션 배정 장소의 spot 디바이스 resolve)
                            hub       → diorama/{device}/request publish
+                           lg        → HA 전원/모드. params._lg_condition(2026-10-07)이 있으면 규칙
+                                       시작 때 가전 상태를 한 번 읽어(스냅샷) 맞을 때만 보내고, 안 맞으면
+                                       skipped: lg_condition_not_met. 모양은 발화 _lg_branches 한 줄과 같다
+                                       ({appliance_id, feature(기본 power), op: is|is_not|unknown|any, value})
                            robot_arm / companion → params_json.topic 으로 payload publish (스키마 확정 전 임시)
                       5. automation_runs 기록 (skipped 포함), ack/response 릴레이 수신 시 결과 갱신
 ```
