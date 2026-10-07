@@ -189,6 +189,10 @@ vision/position/person 수신
                                        시작 때 가전 상태를 한 번 읽어(스냅샷) 맞을 때만 보내고, 안 맞으면
                                        skipped: lg_condition_not_met. 모양은 발화 _lg_branches 한 줄과 같다
                                        ({appliance_id, feature(기본 power), op: is|is_not|unknown|any, value})
+                           companion say + _lg_branches[i].lg_command(2026-10-07) → 발화 분기마다 가전 명령.
+                                       발화가 속한 동시 묶음 뒤에 "분기 가전 명령" 단계(action_id={say}#lg)를
+                                       끼우고, 발화 직전 고른 분기의 명령만 발화가 끝난 뒤 보낸다(없으면 skipped).
+                                       실행 로그에 branch·lg_command 기록, 재시도는 그 명령만 재발송
                            robot_arm / companion → params_json.topic 으로 payload publish (스키마 확정 전 임시)
                       5. automation_runs 기록 (skipped 포함), ack/response 릴레이 수신 시 결과 갱신
 ```
