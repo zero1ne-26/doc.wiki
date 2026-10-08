@@ -140,7 +140,7 @@
 | `orchestration/{sessionId}/arm/command/response` | S→C | 1 | X | 로봇팔(UF850) 명령 큐 등록 결과/거부 사유 |
 | `orchestration/{sessionId}/arm/ack` | S→C | 1 | X | 로봇팔(UF850) 명령 접수·완료 응답 릴레이 |
 | `orchestration/arm/{robotId}/state` | S→C | 1 | O | 로봇팔(UF850) 전역 상태 릴레이 |
-| `orchestration/{sessionId}/task/narration` | S→C | 1 | O | 태스크 진행 상태 내레이션 (태스크 시작/완료/건너뜀 시 LLM 생성) |
+| `orchestration/{sessionId}/task/narration` | S→C | 1 | O | 태스크 진행 상태 내레이션 — 세션 태스크 전부 (태스크 시작/완료/건너뜀 시 LLM 생성) |
 
 ---
 
@@ -2555,12 +2555,17 @@ ack/DeviceQueue 상태와는 연동하지 않는다(§ 확인 필요 사항 참�
 
 | 필드 | 타입 | 설명 |
 |---|---|---|
-| `tasks` | array | 세션이 지금까지 시작/완료/건너뛴 태스크들의 최신 요약. 최근 갱신된 항목이 배열 맨 앞 |
+| `tasks` | array | **세션에 배정된 태스크 전부**(2026-10-08~). 내레이션이 생긴(시작/완료/건너뛴) 태스크가 최근 갱신순으로 앞에, 아직 상태가 안 바뀐 태스크는 코스 순서로 뒤에 |
 | `tasks[].task_id` | string | `tasks.id`(UUID v7 PK) 그대로 — 같은 값이 오면 새 항목이 아니라 기존 항목 교체 |
-| `tasks[].title`/`situation`/`ai_judgment`/`result` | string | LLM이 생성한 한 문장씩(15~30자) |
+| `tasks[].title` | string | LLM이 생성한 헤드라인. 내레이션이 아직 없는 태스크는 **태스크 제목** |
+| `tasks[].situation`/`ai_judgment`/`result` | string | LLM이 생성한 한 문장씩. 내레이션이 아직 없는 태스크는 빈 문자열 |
+| `tasks[].status` | string | 태스크 지금 상태 `pending` \| `in_progress` \| `completed` \| `skip` (2026-10-08 추가) |
 
-리스트는 **서버 프로세스 메모리**에만 쌓인다(DB 저장 안 함) — 서버 재시작 시 초기화되고
-다음 트리거부터 다시 쌓인다.
+**발행 시점:** 세션 시딩 직후 1회(전부 제목만) + 태스크 시작/완료/건너뜀 내레이션이 생길 때마다 +
+어드민 태스크 교체 시. 같은 세션의 트리거는 차례로 처리한다(예전엔 동시 트리거를 버려 항목이 빠질 수 있었다).
+
+LLM 내레이션 문장은 **서버 프로세스 메모리**에만 쌓인다(DB 저장 안 함) — 서버 재시작 시 문장은
+초기화되지만, 태스크 목록 자체는 DB 에서 다시 채우므로 항목이 빠지지는 않는다.
 
 **설정값** (`app_settings`, 관리자 CRUD로 노출):
 

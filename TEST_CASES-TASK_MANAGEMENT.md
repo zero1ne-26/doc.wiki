@@ -272,7 +272,7 @@
 | B-05 | 다른 세션 태스크 ID | 세션 A에서 세션 B 태스크 ID | `task/start` | 거부, 세션 B dashboard 변화 없음 | 양쪽 dashboard |
 | B-06 | 장소 3개 태스크 모두 종료 시 이동 게이트 | STEP1 태스크 3개 완료/건너뜀 | 순차 처리 | 이동 승인 팝업 조건 충족(태블릿), 서버는 STEP 완료를 별도 발행하지 않음을 확인 | 태블릿 |
 | B-07 | 상태 변경 시 내레이션 | B-01 | 각 전이 후 `ai/summary` 수신 | `source=task_status`, `task_id`, `status=started/completed/skipped`, 본문 2~3문장에 뒤 일정 언급 | ai/summary |
-| B-08 | 태스크 내레이션 리스트 | B-01 | `task/narration` retained | tasks[]에 title/situation/ai_judgment/result 4문장, 최신 갱신이 맨 앞 | task/narration |
+| B-08 | 태스크 내레이션 리스트 | B-01 | `task/narration` retained | tasks[]에 세션 태스크 전부 — 내레이션 생긴 항목은 4문장·최신 갱신이 맨 앞, 나머지는 제목만+status | task/narration |
 | B-09 | 태스크 리포트 | STEP4까지 진행 | `task/report/request` | `task/report/response`에 완료/건너뜀/진행중/대기 분류, 개수 합계 = 12 | response |
 
 ### C. 태스크 선택지와 구독 잠금
