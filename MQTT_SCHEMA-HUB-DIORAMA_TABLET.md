@@ -28,7 +28,7 @@ tablet-fe 가 위 표의 `diorama/{device}/status` 를 직접 구독하는 대�
 `orchestration/diorama/autonomouscar/car1/status` 처럼 하위 경로 포함). 서버 쪽 동작은
 [MQTT_SCHEMA-HUB](MQTT_SCHEMA-HUB#hub-mqtt-%EC%8A%A4%ED%82%A4%EB%A7%88) "오케스트레이션 서버 구현
 메모"의 `hub_mode` 행 참고 — `app_settings.hub_mode` 가 `mirror`(기본)면 허브 원문을 그대로, `simulate`
-면 어드민이 백오피스에 저장해 둔 명령별 상태로 대체해 같은 토픽에 발행한다. 허브 하드웨어가 전시
+면 어드민이 백오피스에 저장해 둔 명령별 상태로 대체해 같은 토픽에 발행한다(가상 응답을 저장한 장치는 그동안 실제 허브 status 를 넘기지 않는다 — 저장 안 한 장치는 실제 그대로). 허브 하드웨어가 전시
 현장에서 불안정할 때 화면이 멈추지 않도록 하기 위한 전환 스위치다. **페이로드 모양과 필드는 원본
 `diorama/{device}/status` 와 동일**하므로, 이 문서의 카드별 매핑 규칙은 두 토픽 어느 쪽을 구독하든
 그대로 적용된다.
