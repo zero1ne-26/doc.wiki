@@ -1097,7 +1097,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > 계기(`reason`): `signout`(태블릿 종료) · `admin`(백오피스 강제 종료) · `preview`(백오피스 미리보기/재발행) · `replaced`(같은 태블릿이 새 세션을 만들어 이전 세션이 닫힘, 148) · `idle`(유휴 타임아웃, 148).
 > **발행 순서:** `ended_at` 기록 → 엔딩 발행 → `/context` retained 삭제. 뒤에 두면 내러티브 히스토리·차량 스텝이
 > 이미 지워져 재료가 없다. retained 라 엔딩 화면이 늦게 붙어도 받는다.
-> `journey` 는 §5-1 `/context` 의 `journey` 와 같은 모양이다. **두 번 온다:** 종료 직후 데이터만 든 것(`ending_line: ""`), 그리고 LLM 멘트가 오면 `ending_line` 을 채운 것. FE 는 retained 로 마지막 것을 받으므로 늦게 붙어도 멘트가 있는 쪽을 본다.
+> `journey` 는 §5-1 `/context` 의 `journey` 와 같은 모양이다. **두 번 온다:** 종료 직후 데이터만 든 것(`ending_line: ""`, `moments[].response` 는 규칙 짝), 그리고 LLM 멘트가 오면 `ending_line` 과 `moments[].response`(LLM 문장)를 채운 것. FE 는 retained 로 마지막 것을 받으므로 늦게 붙어도 멘트가 있는 쪽을 본다.
 
 **Payload**
 
@@ -1201,6 +1201,40 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
       "location_id": "…",
       "location_name": "집",
       "text": "집 도착 연출"
+    }
+  ],
+  "moments": [
+    {
+      "at": "2026-09-30T22:16:10+09:00",
+      "text": "부모님과 살아요",
+      "source": "intro",
+      "place": "처음에",
+      "location_id": "",
+      "location_name": "",
+      "response": "저녁 재료를 부드러운 걸로 골랐어요",
+      "response_source": "llm",
+      "care": []
+    },
+    {
+      "at": "2026-09-30T22:20:00+09:00",
+      "text": "조용히",
+      "source": "car",
+      "place": "차에서",
+      "location_id": "…",
+      "location_name": "차",
+      "response": "집에 오니 로봇이 말없이 공기만 바꿔줬어요",
+      "response_source": "llm",
+      "care": [
+        {
+          "at": "2026-09-30T22:21:00+09:00",
+          "kind": "command",
+          "location_id": "…",
+          "location_name": "집",
+          "task_id": "…",
+          "task_title": "공기 바꾸기",
+          "text": "LG 가전 on → 공기청정기 (공기 바꾸기)"
+        }
+      ]
     }
   ],
   "device_commands": [
@@ -1364,6 +1398,11 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `care[].location_id` / `location_name` | string | 장소. 모르면 `""` |
 | `care[].task_id` / `task_title` | string | 관련 태스크. 없으면 생략 |
 | `care[].text` | string | 사람이 읽는 한 줄 |
+| `moments[]` | array | **⑤+⑥ 합친 것 (2026-10-09)** — 최근 발화 최대 6개(시간순)마다 그 말에 맞춰 AI 가 해 준 일 한 문장. 화면은 뒤 3개를 쓴다. 없으면 `[]` |
+| `moments[].at` / `text` / `source` / `place` / `location_id` / `location_name` | string | 발화 — `utterances[]` 와 같은 값 |
+| `moments[].response` | string | 그 말에 맞춰 해 준 일 한 문장 (예: `집에 오니 로봇이 말없이 공기만 바꿔줬어요`). 맞는 게 없으면 `""` |
+| `moments[].response_source` | string | `llm`(두 번째 발행에서 LLM 이 발화·해 준 일 전체를 보고 씀, 앱 설정 `ending_moment_prompt`) \| `rule`(첫 발행·LLM 실패 — 그 말 뒤 ~ 다음 말 전까지 한 일의 첫 `care[].text`) \| `""`(없음) |
+| `moments[].care[]` | array | 그 말 뒤 ~ 다음 말 전까지 한 일 (`care[]` 와 같은 모양, 규칙 짝). LLM 문장은 시간 밖의 일을 고를 수 있어 이것과 다를 수 있다 |
 | `device_commands[]` | array | 태스크·선택지에서 나간 디바이스 명령 전부 (`user_task_commands`). 없으면 `[]` |
 | `device_commands[].at` | string | 완료 시각(없으면 생성 시각) RFC3339 KST |
 | `device_commands[].device_type` | string | `spot` \| `companion` \| `robot_arm` \| `hub` \| `lg` |
