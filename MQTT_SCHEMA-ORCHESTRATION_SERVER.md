@@ -1097,7 +1097,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > 계기(`reason`): `signout`(태블릿 종료) · `admin`(백오피스 강제 종료) · `preview`(백오피스 미리보기/재발행) · `replaced`(같은 태블릿이 새 세션을 만들어 이전 세션이 닫힘, 148) · `idle`(유휴 타임아웃, 148).
 > **발행 순서:** `ended_at` 기록 → 엔딩 발행 → `/context` retained 삭제. 뒤에 두면 내러티브 히스토리·차량 스텝이
 > 이미 지워져 재료가 없다. retained 라 엔딩 화면이 늦게 붙어도 받는다.
-> `journey` 는 §5-1 `/context` 의 `journey` 와 같은 모양이다. **두 번 온다:** 종료 직후 데이터만 든 것(`ending_line: ""`, `moments[].response` 는 규칙 짝), 그리고 LLM 멘트가 오면 `ending_line` 과 `moments[].response`(LLM 문장)를 채운 것. FE 는 retained 로 마지막 것을 받으므로 늦게 붙어도 멘트가 있는 쪽을 본다.
+> `journey` 는 §5-1 `/context` 의 `journey` 와 같은 모양이다. **두 번 온다:** 종료 직후 데이터만 든 것(`ending_line: ""`, `moments[].response` 는 규칙 짝), 그리고 LLM 멘트가 오면 `ending_line` · `moments[].response`(LLM 문장) · `years[]`(연도별 카드)를 채운 것. FE 는 retained 로 마지막 것을 받으므로 늦게 붙어도 멘트가 있는 쪽을 본다.
 
 **Payload**
 
@@ -1203,6 +1203,26 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
       "location_name": "집",
       "text": "집 도착 연출"
     }
+  ],
+  "years": [
+    {
+      "years_later": 0,
+      "label": "처음 만난 날",
+      "title": "처음 함께 달린 날",
+      "situation": "조용히 창밖을 보던 아침",
+      "action": "공기부터 바꿔 뒀어요.",
+      "care_mode": { "id": "…", "title": "긴장을 풀어줌", "theme_key": "relax" }
+    },
+    {
+      "years_later": 1,
+      "label": "1 YEAR LATER",
+      "title": "부모님과 첫 장거리 여행",
+      "situation": "오래 달려 지친 오후",
+      "action": "두 시간쯤 지나면 먼저 쉬어 가요.",
+      "care_mode": { "id": "…", "title": "든든하게 케어해줌", "theme_key": "care" }
+    },
+    { "years_later": 2, "label": "2 YEARS LATER", "…": "…" },
+    { "years_later": 3, "label": "3 YEARS LATER", "…": "…" }
   ],
   "moments": [
     {
@@ -1399,6 +1419,12 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `care[].location_id` / `location_name` | string | 장소. 모르면 `""` |
 | `care[].task_id` / `task_title` | string | 관련 태스크. 없으면 생략 |
 | `care[].text` | string | 사람이 읽는 한 줄 |
+| `years[]` | array | **연도별 카드 (158, 2026-10-09)** — 처음 만난 날(0)·1·2·3년 후 최대 4장, `years_later` 순. 두 번째 발행에서 LLM 이 채운다(앱 설정 `ending_years_prompt`, 비우면 안 만듦). 첫 발행·실패면 `[]`. 목록에 없는 모드·빈 문장·같은 해 중복 카드는 서버가 버려 4장보다 적을 수 있다 |
+| `years[].years_later` | integer | `0`=처음 만난 날(오늘 실제 있었던 일 바탕), `1`·`2`·`3`=N년 후 |
+| `years[].label` | string | 화면 머리말 — `처음 만난 날` \| `1 YEAR LATER` \| `2 YEARS LATER` \| `3 YEARS LATER` |
+| `years[].title` / `situation` / `action` | string | 그해의 일 / 그때 상황 / AI 가 하는 일 한 줄 |
+| `years[].care_mode` | object | 카드 배경 모드 — 백오피스 "케어 모드"(`care_modes`)에서 켠 것 중 LLM 이 설명(`description_prompt`)을 보고 고름 |
+| `years[].care_mode.id` / `title` / `theme_key` | string | 모드 id / 이름(DB 값) / **웹 테마 키** — FE 는 이 값으로 배경 테마를 고른다 |
 | `moments[]` | array | **⑤+⑥ 합친 것 (2026-10-09)** — 최근 발화 최대 6개(시간순)마다 그 말에 맞춰 AI 가 해 준 일 한 문장. 화면은 뒤 3개를 쓴다. 없으면 `[]` |
 | `moments[].at` / `text` / `source` / `place` / `location_id` / `location_name` | string | 발화 — `utterances[]` 와 같은 값 |
 | `moments[].response` | string | 그 말에 맞춰 해 준 일 한 문장 (예: `집에 오니 로봇이 말없이 공기만 바꿔줬어요`). 맞는 게 없으면 `""` |
