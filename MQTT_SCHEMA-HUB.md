@@ -2975,7 +2975,40 @@ CAR4
 | `STOP_SCENARIO` | 자율주행 시나리오 종료 |
 | `MOVE` | 차량 이동 |
 | `STOP` | 차량 정지 |
+| `LED_ON` | 차량 LED 켜기 — 실제 `command` 값은 `car1_led_on` (아래 2.1) |
+| `LED_OFF` | 차량 LED 끄기 — 실제 `command` 값은 `car1_led_off` (아래 2.1) |
 | `STATUS_REQUEST` | 차량 상태 요청 |
+
+### 2.1 LED_ON / LED_OFF (2026-10-09 추가)
+
+차량 LED 제어. 장치로 보내는 `command` 값은 **차 번호와 무관하게 4대 모두 고정**이다 —
+CAR2~CAR4 에도 `car1_led_on` / `car1_led_off` 를 보낸다. 어느 차인지는 **토픽**으로 구분한다.
+
+| 오케스트레이션 명령 | 실제 `command` 값 (CAR1~CAR4 공통) |
+|---|---|
+| `LED_ON` | `car1_led_on` |
+| `LED_OFF` | `car1_led_off` |
+
+오케스트레이션 서버(자동화·백오피스)에서는 `LED_ON` / `LED_OFF` 로 고르고, 서버가 발행할 때 위 값으로 바꿔 보낸다
+(`internal/mqttx/hub_catalog.go` 의 `HubCommand.Wire`). `payload` 는 쓰지 않는다 (`{}`).
+
+```text
+diorama/autonomouscar/car3/request
+```
+
+```json
+{
+  "session_id": "SESSION-20260929-0005",
+  "scenario_id": "SCN-AUTO-LED-001",
+  "command": "car1_led_on",
+  "target": "CAR3",
+  "payload": {},
+  "timestamp": "2026-10-09T17:00:00+09:00"
+}
+```
+
+응답은 다른 명령과 같이 `diorama/autonomouscar/{car_id}/response` 로 온다고 본다. 서버는 응답의 `command` 가
+`car1_led_on` 이든 `LED_ON` 이든 (`session_id`, `scenario_id`) 로 요청을 찾는다. 응답이 없으면 큐 타임아웃(30초)으로 끝난다.
 
 ---
 
@@ -3055,7 +3088,7 @@ diorama/autonomouscar/car1/request
 | `scenario_id` | string | Y | 자율주행 시나리오 ID | `SCN-AUTO-001` |
 | `command` | string | Y | 차량 제어 명령 | `START_SCENARIO` |
 | `target` | string | Y | 제어 대상 차량 | `CAR1` |
-| `payload` | object | Y | 주행 관련 Parameter | `{...}` |
+| `payload` | object | Y | 주행 관련 Parameter (`LED_ON`/`LED_OFF` 는 `{}`) | `{...}` |
 | `timestamp` | string | Y | 명령 생성 시간 | `2026-09-29T08:40:00+09:00` |
 
 ### target 정의
