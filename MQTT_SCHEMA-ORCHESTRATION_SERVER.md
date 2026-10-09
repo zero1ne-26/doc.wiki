@@ -1161,68 +1161,31 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
     "pending": 1
   },
   "intro_message": "부모님과 살아요",
-  "utterances": [
-    {
-      "at": "2026-09-30T22:16:10+09:00",
-      "text": "부모님과 살아요",
-      "source": "intro",
-      "location_id": "",
-      "location_name": "",
-      "place": "처음에"
-    },
-    {
-      "at": "2026-09-30T22:20:00+09:00",
-      "text": "조용히",
-      "source": "car",
-      "location_id": "…",
-      "location_name": "차",
-      "place": "차에서"
-    }
-  ],
-  "care": [
-    {
-      "at": "2026-09-30T22:21:00+09:00",
-      "kind": "command",
-      "location_id": "…",
-      "location_name": "집",
-      "task_id": "…",
-      "task_title": "공기 바꾸기",
-      "text": "LG 가전 on → 공기청정기 (공기 바꾸기)"
-    },
-    {
-      "at": "2026-09-30T22:24:00+09:00",
-      "kind": "event_option",
-      "location_id": "…",
-      "location_name": "마트",
-      "text": "'돌발 비' 상황에서 '우산 챙기기'를 골랐어요"
-    },
-    {
-      "at": "2026-09-30T22:25:00+09:00",
-      "kind": "automation",
-      "location_id": "…",
-      "location_name": "집",
-      "text": "집 도착 연출"
-    }
-  ],
   "years": [
-    {
-      "years_later": 0,
-      "label": "처음 만난 날",
-      "title": "처음 함께 달린 날",
-      "situation": "조용히 창밖을 보던 아침",
-      "action": "공기부터 바꿔 뒀어요.",
-      "care_mode": { "id": "…", "title": "긴장을 풀어줌", "theme_key": "relax" }
-    },
     {
       "years_later": 1,
       "label": "1 YEAR LATER",
       "title": "부모님과 첫 장거리 여행",
       "situation": "오래 달려 지친 오후",
       "action": "두 시간쯤 지나면 먼저 쉬어 가요.",
-      "care_mode": { "id": "…", "title": "든든하게 케어해줌", "theme_key": "care" }
+      "theme_key": "care"
     },
-    { "years_later": 2, "label": "2 YEARS LATER", "…": "…" },
-    { "years_later": 3, "label": "3 YEARS LATER", "…": "…" }
+    {
+      "years_later": 2,
+      "label": "2 YEARS LATER",
+      "title": "멀미한 오후",
+      "situation": "굽은 길에서 창문을 연 순간",
+      "action": "다음엔 완만한 길로 돌아가요.",
+      "theme_key": "relax"
+    },
+    {
+      "years_later": 3,
+      "label": "3 YEARS LATER",
+      "title": "다시 떠난 봄여행",
+      "situation": "익숙한 길에서 웃던 오후",
+      "action": "예전에 좋아했던 길부터 보여줘요.",
+      "theme_key": "joy"
+    }
   ],
   "moments": [
     {
@@ -1258,23 +1221,6 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
       ]
     }
   ],
-  "device_commands": [
-    {
-      "at": "…",
-      "device_type": "lg",
-      "device_label": "LG 가전",
-      "action": "on",
-      "target": "lg-air-purifier",
-      "status": "completed",
-      "task_id": "…",
-      "task_title": "공기 바꾸기"
-    }
-  ],
-  "device_log_counts": {
-    "lg": 1,
-    "companion": 2,
-    "spot": 3
-  },
   "emotions": {
     "samples": 40,
     "counts": {
@@ -1283,18 +1229,6 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
     },
     "dominant": "joy"
   },
-  "purchases": [
-    {
-      "at": "…",
-      "total_point": 300,
-      "items": [
-        {
-          "title": "…",
-          "point": 300
-        }
-      ]
-    }
-  ],
   "narratives": [
     {
       "at": "14:01",
@@ -1406,49 +1340,20 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `task_counts` | object | 태스크 집계 |
 | `task_counts.total` / `completed` / `skipped` / `in_progress` / `pending` | integer | 전체 / 완료 / 건너뜀 / 진행 중 / 대기 |
 | `intro_message` | string | create-persona 의 `intro_message` 원문. 138 부터 저장. 없으면 `""` |
-| `utterances[]` | array | 관람객 발화(role=user)만, 시간순. 없으면 `[]` |
-| `utterances[].at` | string | 발화 시각 RFC3339 KST |
-| `utterances[].text` | string | 발화 내용 (음성이면 STT) |
-| `utterances[].source` | string | `intro`(자기소개) \| `car`(차 모드) \| `chat`(태블릿 채팅) |
-| `utterances[].location_id` | string | 발화 시점 장소 ID. 모르면 `""` |
-| `utterances[].location_name` | string | 장소명. 모르면 `""` |
-| `utterances[].place` | string | 화면이 발화 앞에 붙이는 자리말 — `intro`=`처음에`, `car`=`차에서`, 그 밖=장소 이름(모르면 `""`) |
-| `care[]` | array | AI 가 관람객을 위해 한 일, 시간순. 없으면 `[]` |
-| `care[].at` | string | RFC3339 KST |
-| `care[].kind` | string | `event_option`(이벤트 선택지 선택) \| `command`(완료된 디바이스 명령) \| `automation`(실행된 도착 자동화, fired/partial 만) |
-| `care[].location_id` / `location_name` | string | 장소. 모르면 `""` |
-| `care[].task_id` / `task_title` | string | 관련 태스크. 없으면 생략 |
-| `care[].text` | string | 사람이 읽는 한 줄 |
-| `years[]` | array | **연도별 카드 (158, 2026-10-09)** — 처음 만난 날(0)·1·2·3년 후 최대 4장, `years_later` 순. 두 번째 발행에서 LLM 이 채운다(앱 설정 `ending_years_prompt`, 비우면 안 만듦). 첫 발행·실패면 `[]`. 목록에 없는 모드·빈 문장·같은 해 중복 카드는 서버가 버려 4장보다 적을 수 있다 |
-| `years[].years_later` | integer | `0`=처음 만난 날(오늘 실제 있었던 일 바탕), `1`·`2`·`3`=N년 후 |
-| `years[].label` | string | 화면 머리말 — `처음 만난 날` \| `1 YEAR LATER` \| `2 YEARS LATER` \| `3 YEARS LATER` |
+| `years[]` | array | **연도별 카드 (158·159, 2026-10-09)** — 1·2·3년 후 최대 3장, `years_later` 순 (오늘·처음 만난 날은 `moments[]` 로 그린다). 두 번째 발행에서 LLM 이 채운다(앱 설정 `ending_years_prompt`, 비우면 안 만듦). 첫 발행·실패면 `[]`. 목록에 없는 모드·빈 문장·같은 해 중복·0년 카드는 서버가 버려 3장보다 적을 수 있다 |
+| `years[].years_later` | integer | `1`·`2`·`3` = N년 후 |
+| `years[].label` | string | 화면 머리말 — `1 YEAR LATER` \| `2 YEARS LATER` \| `3 YEARS LATER` |
 | `years[].title` / `situation` / `action` | string | 그해의 일 / 그때 상황 / AI 가 하는 일 한 줄 |
-| `years[].care_mode` | object | 카드 배경 모드 — 백오피스 "케어 모드"(`care_modes`)에서 켠 것 중 LLM 이 설명(`description_prompt`)을 보고 고름 |
-| `years[].care_mode.id` / `title` / `theme_key` | string | 모드 id / 이름(DB 값) / **웹 테마 키** — FE 는 이 값으로 배경 테마를 고른다 |
-| `moments[]` | array | **⑤+⑥ 합친 것 (2026-10-09)** — 최근 발화 최대 6개(시간순)마다 그 말에 맞춰 AI 가 해 준 일 한 문장. 화면은 뒤 3개를 쓴다. 없으면 `[]` |
-| `moments[].at` / `text` / `source` / `place` / `location_id` / `location_name` | string | 발화 — `utterances[]` 와 같은 값 |
+| `years[].theme_key` | string | **카드 배경 테마 키** — 백오피스 "케어 모드"(`care_modes`)에서 켠 것 중 LLM 이 설명(`description_prompt`)을 보고 고른 모드의 `theme_key`. FE 는 이 값으로 배경 테마를 고른다 (2026-10-09 `care_mode` 객체를 빼고 이것만) |
+| `moments[]` | array | **⑤+⑥ 합친 것 (2026-10-09)** — `utterances[]`·`care[]` 는 토픽에서 빠지고 이것만 내려간다. 최근 발화 최대 6개(시간순)마다 그 말에 맞춰 AI 가 해 준 일 한 문장. 화면은 뒤 3개를 쓴다. 없으면 `[]` |
+| `moments[].at` / `text` / `source` / `place` / `location_id` / `location_name` | string | 발화 — 시각 / 내용(음성이면 STT) / `intro`\|`car`\|`chat` / 자리말(`처음에`·`차에서`·장소 이름·`""`) / 장소 |
 | `moments[].response` | string | 그 말에 맞춰 해 준 일 한 문장 (예: `집에 오니 로봇이 말없이 공기만 바꿔줬어요`). 맞는 게 없으면 `""` |
-| `moments[].response_source` | string | `llm`(두 번째 발행에서 LLM 이 발화·해 준 일 전체를 보고 씀, 앱 설정 `ending_moment_prompt`) \| `rule`(첫 발행·LLM 실패 — 그 말 뒤 ~ 다음 말 전까지 한 일의 첫 `care[].text`) \| `""`(없음) |
-| `moments[].care[]` | array | 그 말 뒤 ~ 다음 말 전까지 한 일 (`care[]` 와 같은 모양, 규칙 짝). LLM 문장은 시간 밖의 일을 고를 수 있어 이것과 다를 수 있다 |
-| `device_commands[]` | array | 태스크·선택지에서 나간 디바이스 명령 전부 (`user_task_commands`). 없으면 `[]` |
-| `device_commands[].at` | string | 완료 시각(없으면 생성 시각) RFC3339 KST |
-| `device_commands[].device_type` | string | `spot` \| `companion` \| `robot_arm` \| `hub` \| `lg` |
-| `device_commands[].device_label` | string | 한국어 이름 (SPOT / 반려로봇 / 로봇팔 / 디오라마 / LG 가전) |
-| `device_commands[].action` / `target` | string | 명령 / 대상 |
-| `device_commands[].status` | string | `queued` \| `dispatched` \| `completed` \| `failed` \| `timeout` |
-| `device_commands[].device_status` | string | 디바이스가 돌려준 상태 원문. 없으면 생략 |
-| `device_commands[].task_id` / `task_title` | string | 관련 태스크. 없으면 생략 |
-| `device_log_counts` | object (string → integer) | 디바이스 종류별 서버→디바이스 발행 건수 (`device_command_logs` pub). 없으면 `{}` |
+| `moments[].response_source` | string | `llm`(두 번째 발행에서 LLM 이 발화·해 준 일 전체를 보고 씀, 앱 설정 `ending_moment_prompt`) \| `rule`(첫 발행·LLM 실패 — 그 말 뒤 ~ 다음 말 전까지 한 일의 첫 문장) \| `""`(없음) |
+| `moments[].care[]` | array | 그 말 뒤 ~ 다음 말 전까지 한 일 `{at, kind(event_option\|command\|automation), location_id, location_name, task_id?, task_title?, text}` (규칙 짝). LLM 문장은 시간 밖의 일을 고를 수 있어 이것과 다를 수 있다 |
 | `emotions` | object | Vision 표정 이력 집계 |
 | `emotions.samples` | integer | 표본 수 |
 | `emotions.counts` | object (string → integer) | 표정별 횟수 (`joy` \| `surprise` \| `neutral` \| `anger`) |
 | `emotions.dominant` | string | 최빈 표정. 동률이면 이름순. 표본이 없으면 `""` |
-| `purchases[]` | array | 구매 내역. 없으면 `[]` |
-| `purchases[].at` | string | RFC3339 KST |
-| `purchases[].total_point` | integer | 결제 포인트 |
-| `purchases[].items[]` | array | 품목 |
-| `purchases[].items[].title` | string | 상품명 |
-| `purchases[].items[].point` | integer | 포인트 |
 | `narratives[]` | array | **AI 가 오늘 한 말 전체** — `ai/summary` 로 나간 내러티브를 발행마다 저장한 것(`user_narratives`, 147), 시간순. 재발행본에도 그대로 실린다. 147 이전 세션만 메모리 최근 5개로 대신한다 |
 | `narratives[].at` / `at_full` | string | `HH:MM` KST / RFC3339 KST (147 이전 세션은 `at_full` 생략) |
 | `narratives[].source` | string | §5-1 `recent_narratives[].source` 와 같다 (+ `milestone_*`) |

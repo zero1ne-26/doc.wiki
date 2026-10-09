@@ -42,7 +42,7 @@
 | 3 | ~~**확정·출고 이벤트 수신**~~ → **된 것으로 이동** (2026-10-03, 147) | 견적 브리핑·출고 준비 태스크의 `task/complete` 에 걸었다 | FE 는 "주문하기"/"출고 확인" 버튼이 해당 태스크를 완료 처리하기만 하면 된다. 별도 토픽이 꼭 필요하면 그때 추가 |
 | 4 | ~~**차종별 이미지·영상**~~ → **된 것으로 이동** (2026-10-02) | `vehicles.image_url / video_url` 에 어드민이 올린다 | 남은 것은 FE 가 `vehicle.*.model` 대신 `vehicles.id` 로 에셋을 찾게 하는 것 — 1번과 같이 |
 | 5 | ~~**LLM 엔딩 멘트 20자**~~ → **된 것으로 이동** (2026-10-02, 145) | 앱 설정 `ending_line_prompt`, 2단계 발행(데이터 먼저 → 멘트 채워 재발행) | 길이는 20자 요구·30자 상한. 프롬프트 손보기는 앱 설정에서 |
-| 6 | **연도별 카드** (처음 만난 날·1·2·3년 후 — 이벤트·상황·AI 행동·모드 5종) | ✅ 2026-10-09 — 엔딩 `years[]` (LLM 생성, 158). 모드는 백오피스 "케어 모드"(`care_modes`, `theme_key`·`description_prompt`) | 완료 — LLM 생성으로 결정. 모드는 어드민 관리 |
+| 6 | **연도별 카드** (1·2·3년 후 — 이벤트·상황·AI 행동·모드 5종, 처음 만난 날은 `moments[]`) | ✅ 2026-10-09 — 엔딩 `years[]` (LLM 생성, 158·159), 배경은 `years[].theme_key`. 모드는 백오피스 "케어 모드"(`care_modes`, `theme_key`·`description_prompt`) | 완료 — LLM 생성으로 결정. 모드는 어드민 관리 |
 | 7 | **N년 후 누적 km·날짜 더미** | 없음 | **§4-4 결정 필요** — 생성 규칙을 기획이 줘야 함 |
 | 8 | ~~**AI 가 오늘 한 말 전체**~~ → **된 것으로 이동** (2026-10-03, 147) | `user_narratives`, 엔딩 `narratives[]` 전체 | 147 이전 세션은 소급 안 됨(메모리 최근 5개) |
 | 9 | ~~**미래차 주행 이력**~~ → **된 것으로 이동** (2026-10-03, 147) | `user_vehicle_steps`, 엔딩 `vehicle_history[]` | 147 이전 세션은 소급 안 됨 |
@@ -68,9 +68,9 @@
 | ② | 처음 만난 날 · 시각 | `2026.09.30 22:16 · 처음 만난 날` | `session.started_at` | 하단 `SINCE 2026.09.30` 은 `session.since_date` (이미 `YYYY.MM.DD`) |
 | ③ | TOGETHER 총 세션 시간 | `13m 05s` | `session.duration_sec` | 785 → `13m 05s`. `session.ended_at` 도 있음 |
 | ④ | VEHICLE 차량 계보 | `넥쏘 → 투싼`, `투싼 · 오늘 출고` | `vehicles.current.model` → `vehicles.delivered.model` | `delivered` 없으면 `vehicles.recommended.model` (출고 차 = 추천 차). "오늘 출고" 날짜는 `vehicles.delivered.set_at`. 이미지 `vehicles.<role>.image_url`, 브랜드 `brand`. 오늘의 `0 km` 는 더미 — 서버가 거리를 모른다. 굳이 쓰려면 `vehicle_history[]` 길이(스텝 수) |
-| ⑤ | 발화 3줄 `[자리] "말한 내용"` | `차에서 "조용히"`, `처음에 "부모님과 살아요"` | `utterances[]` — `place` + `text` | `place` 는 서버가 이미 자리말로 만들어 준다 (`처음에` / `차에서` / 장소 이름 / `""`). 원문 자리는 `source`(`intro`\|`car`\|`chat`)·`location_name`. 최근 3개 = 배열 뒤에서 3개(시간순). 기획이 적은 수집 시점 ①자기소개=`intro` ②차 안 3회=`car` ③태블릿 챗=`chat` ④반려로봇=**아직 없음** |
-| ⑥ | `→ AI 가 한 배려` 한 줄 | `집에 오니 로봇이 말없이 공기만 바꿔뒀어요` | `care[]` — `text` | `kind`: `event_option`(이벤트 선택지) \| `command`(로봇·가전 명령 결과) \| `automation`(자동화 실행). `location_name`·`task_title` 로 자리 붙임. 원재료가 더 필요하면 `device_commands[]`(명령 원본)·`journey[]`(장소별 태스크 결과) |
-| ⑤+⑥ | 발화 ↔ 배려 **짝** | 한 줄에 `"조용히" → 공기만 바꿔뒀어요` | **`moments[]`** — `place` + `text` → `response` (2026-10-09) | **서버가 짝을 맞춘다.** 최근 발화 최대 6개(시간순, 화면은 뒤 3개)마다 `response` 한 문장. 첫 발행은 규칙 짝(`response_source: "rule"` — 그 말 뒤 ~ 다음 말 전까지 한 일의 첫 `care[].text`), 엔딩 멘트와 함께 오는 두 번째 발행에서 LLM 이 발화·해 준 일 전체를 보고 쓴 문장(`"llm"`, 앱 설정 `ending_moment_prompt`)으로 바뀐다. 맞는 게 없으면 `""`. 규칙 짝 원재료는 `moments[].care[]`. ⑤·⑥ 를 따로 그리는 기존 `utterances[]`·`care[]` 도 그대로 온다 |
+| ⑤ | 발화 3줄 `[자리] "말한 내용"` | `차에서 "조용히"`, `처음에 "부모님과 살아요"` | `moments[]` — `place` + `text` | 2026-10-09 부터 `utterances[]` 는 토픽에서 빠졌다. 최근 3개 = 배열 뒤에서 3개(시간순). 원문 자리는 `source`(`intro`\|`car`\|`chat`)·`location_name` |
+| ⑥ | `→ AI 가 한 배려` 한 줄 | `집에 오니 로봇이 말없이 공기만 바꿔뒀어요` | `moments[]` — `response` | 2026-10-09 부터 `care[]` 는 토픽에서 빠졌다. 그 말의 규칙 짝 원재료는 `moments[].care[]` |
+| ⑤+⑥ | 발화 ↔ 배려 **짝** | 한 줄에 `"조용히" → 공기만 바꿔뒀어요` | **`moments[]`** — `place` + `text` → `response` (2026-10-09) | **서버가 짝을 맞춘다.** 최근 발화 최대 6개(시간순, 화면은 뒤 3개)마다 `response` 한 문장. 첫 발행은 규칙 짝(`response_source: "rule"` — 그 말 뒤 ~ 다음 말 전까지 한 일의 첫 문장), 엔딩 멘트와 함께 오는 두 번째 발행에서 LLM 이 발화·해 준 일 전체를 보고 쓴 문장(`"llm"`, 앱 설정 `ending_moment_prompt`)으로 바뀐다. 맞는 게 없으면 `""`. 규칙 짝 원재료는 `moments[].care[]`. |
 
 ### N년 후 (슬라이드 6·7 — 더미, 1~3년 고정)
 
@@ -87,7 +87,7 @@
 | ① | `1 YEAR LATER` | | 없음 (FE 고정) | |
 | ② | 일상 이벤트 제목 | `첫 가족 여행` | **없음** — §4-3 결정 대기 (어드민 템플릿 권함 vs LLM) | 성향 칩(`traits[]`)·차(`vehicles`)·발화(`utterances`)가 입력이 될 수 있다 |
 | ③ | 상황 | `뒷좌석에 아이가 잠든 저녁` | 없음 (②와 같이) | |
-| ④ | AI 가 한 행동 | `잠들면 음악을 낮춰요.` | 없음 (②와 같이) | 오늘 실제로 한 것은 `care[]` — 연도 카드가 "오늘 한 배려의 연장"이면 여기서 뽑을 수 있다 |
+| ④ | AI 가 한 행동 | `잠들면 음악을 낮춰요.` | `years[].action` (2026-10-09) | 오늘 한 일(서버 안의 배려 기록)을 LLM 이 이어서 쓴다 |
 | ⑤ | 모드(배경색) 5종 | 즐거운 순간 / 우울함 / 긴장 / 응원 / 케어 | 없음 (②와 같이) | 가장 가까운 기존 값은 `emotions.dominant`(관람객 표정 최빈값 `joy`\|`surprise`\|`neutral`\|`anger`) — 모드와 1:1 은 아니다 |
 
 ### 종료 화면 (슬라이드 13)
@@ -95,7 +95,7 @@
 | 화면 요소 | 필드 |
 |---|---|
 | 날짜 · `우리의 첫 번째 하루 · 시각` | `session.since_date` · `session.ended_at` |
-| `그날 차에서 처음 하신 말 — "조용히"` | `utterances[]` 중 `source == "car"` 인 첫 항목의 `text` |
+| `그날 차에서 처음 하신 말 — "조용히"` | `moments[]` 중 `source == "car"` 인 첫 항목의 `text` (최근 6개 안에 있을 때) |
 | `AI 일기에서 오늘 다시 보기` | `narratives[]` (AI 가 오늘 한 말 전체, 시간순, 147) |
 
 ### 마지막 (슬라이드 14)
@@ -110,7 +110,7 @@
 
 ### 화면에는 없지만 실려 오는 것
 
-`task_counts`(완료/건너뜀/진행/대기 수) · `journey[]`(장소 순서·태스크 결과·이벤트 처리) · `device_commands[]`·`device_log_counts` · `emotions` · `purchases[]` · `vehicle`(미래차 마지막 스텝) · `intro_message`(자기소개 원문) · `user.description`/`gender`. 연도별 카드나 멘트를 만들 때 재료로 쓰라고 다 넣어 뒀다.
+`task_counts`(완료/건너뜀/진행/대기 수) · `journey[]`(장소 순서·태스크 결과·이벤트 처리) · `emotions` · `vehicle`(미래차 마지막 스텝) · `intro_message`(자기소개 원문) · `user.description`/`gender`. 연도별 카드나 멘트를 만들 때 재료로 쓰라고 넣어 뒀다. (`utterances[]`·`care[]`·`device_commands[]`·`device_log_counts`·`purchases[]` 는 2026-10-09 토픽에서 뺐다.)
 
 ---
 
