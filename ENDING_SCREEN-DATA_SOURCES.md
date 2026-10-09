@@ -46,7 +46,7 @@
 | 7 | **N년 후 누적 km·날짜 더미** | 없음 | **§4-4 결정 필요** — 생성 규칙을 기획이 줘야 함 |
 | 8 | ~~**AI 가 오늘 한 말 전체**~~ → **된 것으로 이동** (2026-10-03, 147) | `user_narratives`, 엔딩 `narratives[]` 전체 | 147 이전 세션은 소급 안 됨(메모리 최근 5개) |
 | 9 | ~~**미래차 주행 이력**~~ → **된 것으로 이동** (2026-10-03, 147) | `user_vehicle_steps`, 엔딩 `vehicle_history[]` | 147 이전 세션은 소급 안 됨 |
-| 10 | **성향 칩 부모님·반려동물** | `traits` 에 `has_children` 하나뿐 | 2번과 같은 결정(컬럼)이 있어야 채울 수 있음 |
+| 10 | **성향 칩 부모님·반려동물** | ✅ 2026-10-09 — 세션 생성 때 LLM 판별(157) → `traits[]` 에 `lives_with_parents`·`has_pet` | 완료 (추천 규칙표 2번은 아직 — 판별값은 `user_traits` 에 있어 규칙표 입력으로 쓸 수 있다) |
 
 > 138 이전에 만들어진 세션은 소급되지 않는다 — 발화가 `source=chat`·장소 없음으로 보이고 자기소개는 없다.
 
@@ -64,7 +64,7 @@
 | # | 화면 요소 | 예시 | 필드 | 비고 |
 |---|---|---|---|---|
 | ① | 사용자 이름 · AI 페르소나 | `여행자님 · 똑똑한 비서` | `user.username` · `companion.title` | 아바타 `companion.avatar_url`, 사용자 사진 `user.user_images[type=default]` |
-| — | 성향 칩 (우상단) | `부모님과` `아이` `반려동물` | `traits[]` | 지금은 `has_children` 하나 → `"아이"` 만 나온다. 부모님·반려동물은 **§4-1 결정 뒤** (아래 "아직 안 된 것" 10번) |
+| — | 성향 칩 (우상단) | `부모님과` `아이` `반려동물` | `traits[]` | 화면 순서로 온다: `lives_with_parents`→부모님과, `has_children`→아이, `has_pet`→반려동물. 아이는 DB 컬럼, 나머지는 세션 생성 때 LLM 이 메타 답 + 자기소개로 판별(157) |
 | ② | 처음 만난 날 · 시각 | `2026.09.30 22:16 · 처음 만난 날` | `session.started_at` | 하단 `SINCE 2026.09.30` 은 `session.since_date` (이미 `YYYY.MM.DD`) |
 | ③ | TOGETHER 총 세션 시간 | `13m 05s` | `session.duration_sec` | 785 → `13m 05s`. `session.ended_at` 도 있음 |
 | ④ | VEHICLE 차량 계보 | `넥쏘 → 투싼`, `투싼 · 오늘 출고` | `vehicles.current.model` → `vehicles.delivered.model` | `delivered` 없으면 `vehicles.recommended.model` (출고 차 = 추천 차). "오늘 출고" 날짜는 `vehicles.delivered.set_at`. 이미지 `vehicles.<role>.image_url`, 브랜드 `brand`. 오늘의 `0 km` 는 더미 — 서버가 거리를 모른다. 굳이 쓰려면 `vehicle_history[]` 길이(스텝 수) |

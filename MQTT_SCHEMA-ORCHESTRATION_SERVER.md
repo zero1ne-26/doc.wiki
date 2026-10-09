@@ -1131,6 +1131,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
     "since_date": "2026.09.30"
   },
   "traits": [
+    "lives_with_parents",
     "has_children"
   ],
   "journey": [
@@ -1380,7 +1381,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `session.ended_at` | string | 종료 시각 RFC3339 KST. 미리보기(진행 중)면 지금 시각 |
 | `session.duration_sec` | integer | 시작 → 종료 초 |
 | `session.since_date` | string | `YYYY.MM.DD` — 화면의 SINCE 표기 |
-| `traits[]` | array of string | 성향 칩. 지금은 `has_children` 하나 (부모님 동거·반려동물은 컬럼이 없다 — ENDING_SCREEN-DATA_SOURCES §1). 없으면 `[]` |
+| `traits[]` | array of string | 성향 칩, 화면 순서 — `lives_with_parents`(부모님과) \| `has_children`(아이) \| `has_pet`(반려동물). 아이는 `users.has_children`(메타 문항 효과), 부모님·반려동물은 세션 생성 때 LLM 이 메타 답 + 자기소개를 보고 판별(157, 앱 설정 `user_traits_prompt`, `user_traits` 테이블). 판별 전·실패면 빠진다. 없으면 `[]` |
 | `journey[]` | array | §5-1 `/context` 의 `journey` 와 같은 모양·타입 |
 | `task_counts` | object | 태스크 집계 |
 | `task_counts.total` / `completed` / `skipped` / `in_progress` / `pending` | integer | 전체 / 완료 / 건너뜀 / 진행 중 / 대기 |
