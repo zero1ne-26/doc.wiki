@@ -1187,6 +1187,16 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
       "theme_key": "joy"
     }
   ],
+  "utterances": [
+    {
+      "at": "2026-09-30T22:20:00+09:00",
+      "text": "조용히",
+      "source": "car",
+      "location_id": "…",
+      "location_name": "차",
+      "place": "차에서"
+    }
+  ],
   "moments": [
     {
       "at": "2026-09-30T22:16:10+09:00",
@@ -1345,7 +1355,9 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `years[].label` | string | 화면 머리말 — `1 YEAR LATER` \| `2 YEARS LATER` \| `3 YEARS LATER` |
 | `years[].title` / `situation` / `action` | string | 그해의 일 / 그때 상황 / AI 가 하는 일 한 줄 |
 | `years[].theme_key` | string | **카드 배경 테마 키** — 백오피스 "케어 모드"(`care_modes`)에서 켠 것 중 LLM 이 설명(`description_prompt`)을 보고 고른 모드의 `theme_key`. FE 는 이 값으로 배경 테마를 고른다 (2026-10-09 `care_mode` 객체를 빼고 이것만) |
-| `moments[]` | array | **⑤+⑥ 합친 것 (2026-10-09)** — `utterances[]`·`care[]` 는 토픽에서 빠지고 이것만 내려간다. 최근 발화 최대 6개(시간순)마다 그 말에 맞춰 AI 가 해 준 일 한 문장. 화면은 뒤 3개를 쓴다. 없으면 `[]` |
+| `utterances[]` | array | **차에서 한 말(`source == "car"`)만**, 시간순 (2026-10-09). 없으면 `[]` — 처음에·태블릿 챗 발화는 `moments[]` 에 있다 |
+| `utterances[].at` / `text` / `source` / `location_id` / `location_name` / `place` | string | 시각 / 내용(STT) / 늘 `car` / 장소 / 자리말(`차에서`) |
+| `moments[]` | array | **⑤+⑥ 합친 것 (2026-10-09)** — `care[]` 는 토픽에서 빠졌고, 전체 발화는 여기 있다 (`utterances[]` 는 차에서 한 말만). 최근 발화 최대 6개(시간순)마다 그 말에 맞춰 AI 가 해 준 일 한 문장. 화면은 뒤 3개를 쓴다. 없으면 `[]` |
 | `moments[].at` / `text` / `source` / `place` / `location_id` / `location_name` | string | 발화 — 시각 / 내용(음성이면 STT) / `intro`\|`car`\|`chat` / 자리말(`처음에`·`차에서`·장소 이름·`""`) / 장소 |
 | `moments[].response` | string | 그 말에 맞춰 해 준 일 한 문장 (예: `집에 오니 로봇이 말없이 공기만 바꿔줬어요`). 맞는 게 없으면 `""` |
 | `moments[].response_source` | string | `llm`(두 번째 발행에서 LLM 이 발화·해 준 일 전체를 보고 씀, 앱 설정 `ending_moment_prompt`) \| `rule`(첫 발행·LLM 실패 — 그 말 뒤 ~ 다음 말 전까지 한 일의 첫 문장) \| `""`(없음) |

@@ -68,7 +68,7 @@
 | ② | 처음 만난 날 · 시각 | `2026.09.30 22:16 · 처음 만난 날` | `session.started_at` | 하단 `SINCE 2026.09.30` 은 `session.since_date` (이미 `YYYY.MM.DD`) |
 | ③ | TOGETHER 총 세션 시간 | `13m 05s` | `session.duration_sec` | 785 → `13m 05s`. `session.ended_at` 도 있음 |
 | ④ | VEHICLE 차량 계보 | `넥쏘 → 투싼`, `투싼 · 오늘 출고` | `vehicles.current.model` → `vehicles.delivered.model` | `delivered` 없으면 `vehicles.recommended.model` (출고 차 = 추천 차). "오늘 출고" 날짜는 `vehicles.delivered.set_at`. 이미지 `vehicles.<role>.image_url`, 브랜드 `brand`. 오늘의 `0 km` 는 더미 — 서버가 거리를 모른다. 굳이 쓰려면 `vehicle_history[]` 길이(스텝 수) |
-| ⑤ | 발화 3줄 `[자리] "말한 내용"` | `차에서 "조용히"`, `처음에 "부모님과 살아요"` | `moments[]` — `place` + `text` | 2026-10-09 부터 `utterances[]` 는 토픽에서 빠졌다. 최근 3개 = 배열 뒤에서 3개(시간순). 원문 자리는 `source`(`intro`\|`car`\|`chat`)·`location_name` |
+| ⑤ | 발화 3줄 `[자리] "말한 내용"` | `차에서 "조용히"`, `처음에 "부모님과 살아요"` | `moments[]` — `place` + `text` | 2026-10-09 부터 토픽 `utterances[]` 는 차에서 한 말만 온다 — 전체 발화는 `moments[]`. 최근 3개 = 배열 뒤에서 3개(시간순). 원문 자리는 `source`(`intro`\|`car`\|`chat`)·`location_name` |
 | ⑥ | `→ AI 가 한 배려` 한 줄 | `집에 오니 로봇이 말없이 공기만 바꿔뒀어요` | `moments[]` — `response` | 2026-10-09 부터 `care[]` 는 토픽에서 빠졌다. 그 말의 규칙 짝 원재료는 `moments[].care[]` |
 | ⑤+⑥ | 발화 ↔ 배려 **짝** | 한 줄에 `"조용히" → 공기만 바꿔뒀어요` | **`moments[]`** — `place` + `text` → `response` (2026-10-09) | **서버가 짝을 맞춘다.** 최근 발화 최대 6개(시간순, 화면은 뒤 3개)마다 `response` 한 문장. 첫 발행은 규칙 짝(`response_source: "rule"` — 그 말 뒤 ~ 다음 말 전까지 한 일의 첫 문장), 엔딩 멘트와 함께 오는 두 번째 발행에서 LLM 이 발화·해 준 일 전체를 보고 쓴 문장(`"llm"`, 앱 설정 `ending_moment_prompt`)으로 바뀐다. 맞는 게 없으면 `""`. 규칙 짝 원재료는 `moments[].care[]`. |
 
@@ -95,7 +95,7 @@
 | 화면 요소 | 필드 |
 |---|---|
 | 날짜 · `우리의 첫 번째 하루 · 시각` | `session.since_date` · `session.ended_at` |
-| `그날 차에서 처음 하신 말 — "조용히"` | `moments[]` 중 `source == "car"` 인 첫 항목의 `text` (최근 6개 안에 있을 때) |
+| `그날 차에서 처음 하신 말 — "조용히"` | `utterances[0].text` — 토픽 `utterances[]` 는 차에서 한 말(`source == "car"`)만 온다 (2026-10-09) |
 | `AI 일기에서 오늘 다시 보기` | `narratives[]` (AI 가 오늘 한 말 전체, 시간순, 147) |
 
 ### 마지막 (슬라이드 14)
@@ -110,7 +110,7 @@
 
 ### 화면에는 없지만 실려 오는 것
 
-`task_counts`(완료/건너뜀/진행/대기 수) · `journey[]`(장소 순서·태스크 결과·이벤트 처리) · `emotions` · `vehicle`(미래차 마지막 스텝) · `intro_message`(자기소개 원문) · `user.description`/`gender`. 연도별 카드나 멘트를 만들 때 재료로 쓰라고 넣어 뒀다. (`utterances[]`·`care[]`·`device_commands[]`·`device_log_counts`·`purchases[]` 는 2026-10-09 토픽에서 뺐다.)
+`task_counts`(완료/건너뜀/진행/대기 수) · `journey[]`(장소 순서·태스크 결과·이벤트 처리) · `emotions` · `vehicle`(미래차 마지막 스텝) · `intro_message`(자기소개 원문) · `user.description`/`gender`. 연도별 카드나 멘트를 만들 때 재료로 쓰라고 넣어 뒀다. (`care[]`·`device_commands[]`·`device_log_counts`·`purchases[]` 는 2026-10-09 토픽에서 뺐고, `utterances[]` 는 차에서 한 말만 남겼다.)
 
 ---
 
