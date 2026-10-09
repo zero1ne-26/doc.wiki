@@ -70,7 +70,7 @@
 | ④ | VEHICLE 차량 계보 | `넥쏘 → 투싼`, `투싼 · 오늘 출고` | `vehicles.current.model` → `vehicles.delivered.model` | `delivered` 없으면 `vehicles.recommended.model` (출고 차 = 추천 차). "오늘 출고" 날짜는 `vehicles.delivered.set_at`. 이미지 `vehicles.<role>.image_url`, 브랜드 `brand`. 오늘의 `0 km` 는 더미 — 서버가 거리를 모른다. 굳이 쓰려면 `vehicle_history[]` 길이(스텝 수) |
 | ⑤ | 발화 3줄 `[자리] "말한 내용"` | `차에서 "조용히"`, `처음에 "부모님과 살아요"` | `utterances[]` — `place` + `text` | `place` 는 서버가 이미 자리말로 만들어 준다 (`처음에` / `차에서` / 장소 이름 / `""`). 원문 자리는 `source`(`intro`\|`car`\|`chat`)·`location_name`. 최근 3개 = 배열 뒤에서 3개(시간순). 기획이 적은 수집 시점 ①자기소개=`intro` ②차 안 3회=`car` ③태블릿 챗=`chat` ④반려로봇=**아직 없음** |
 | ⑥ | `→ AI 가 한 배려` 한 줄 | `집에 오니 로봇이 말없이 공기만 바꿔뒀어요` | `care[]` — `text` | `kind`: `event_option`(이벤트 선택지) \| `command`(로봇·가전 명령 결과) \| `automation`(자동화 실행). `location_name`·`task_title` 로 자리 붙임. 원재료가 더 필요하면 `device_commands[]`(명령 원본)·`journey[]`(장소별 태스크 결과) |
-| ⑤+⑥ | 발화 ↔ 배려 **짝** | 한 줄에 `"조용히" → 공기만 바꿔뒀어요` | **서버는 짝을 안 맞춘다** | `utterances[]` 와 `care[]` 는 따로 온다. 화면처럼 한 줄로 묶으려면 FE 가 시각(`at`)·장소(`location_id`)가 가까운 것끼리 붙이거나, LLM 이 쓴 `narratives[]`(AI 가 그때 한 말 전체, 장소·시각 포함)를 그 줄로 쓴다. 서버가 짝을 만들어 주길 원하면 말해 달라 — 후속 |
+| ⑤+⑥ | 발화 ↔ 배려 **짝** | 한 줄에 `"조용히" → 공기만 바꿔뒀어요` | **`moments[]`** — `place` + `text` → `response` (2026-10-09) | **서버가 짝을 맞춘다.** 최근 발화 최대 6개(시간순, 화면은 뒤 3개)마다 `response` 한 문장. 첫 발행은 규칙 짝(`response_source: "rule"` — 그 말 뒤 ~ 다음 말 전까지 한 일의 첫 `care[].text`), 엔딩 멘트와 함께 오는 두 번째 발행에서 LLM 이 발화·해 준 일 전체를 보고 쓴 문장(`"llm"`, 앱 설정 `ending_moment_prompt`)으로 바뀐다. 맞는 게 없으면 `""`. 규칙 짝 원재료는 `moments[].care[]`. ⑤·⑥ 를 따로 그리는 기존 `utterances[]`·`care[]` 도 그대로 온다 |
 
 ### N년 후 (슬라이드 6·7 — 더미, 1~3년 고정)
 
