@@ -1106,44 +1106,218 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
   "session_id": "01a0e33d-...",
   "published_at": "2026-09-30T22:29:05+09:00",
   "reason": "signout",
-  "user": { "username": "여행자", "gender": "female", "has_children": true, "description": "검은 코트에 안경 …",
-            "user_images": [{ "type": "default", "image_url": "https://…" }] },
-  "companion": { "id": "…", "title": "똑똑한 비서", "summary": "…", "avatar_url": "https://…" },
-  "session": { "started_at": "2026-09-30T22:16:00+09:00", "ended_at": "2026-09-30T22:29:05+09:00",
-               "duration_sec": 785, "since_date": "2026.09.30" },
-  "traits": ["has_children"],
-  "journey": [ { "location_id": "…", "name": "집", "visit_order": 1, "tasks": [ { "id": "…", "title": "…", "type": "…", "status": "completed", "result": "고른 선택지: … / 명령: …" } ], "event": { "…": "…" } } ],
-  "task_counts": { "total": 6, "completed": 4, "skipped": 1, "in_progress": 0, "pending": 1 },
+  "user": {
+    "username": "여행자",
+    "gender": "female",
+    "has_children": true,
+    "description": "검은 코트에 안경 …",
+    "user_images": [
+      {
+        "type": "default",
+        "image_url": "https://…"
+      }
+    ]
+  },
+  "companion": {
+    "id": "…",
+    "title": "똑똑한 비서",
+    "summary": "…",
+    "avatar_url": "https://…"
+  },
+  "session": {
+    "started_at": "2026-09-30T22:16:00+09:00",
+    "ended_at": "2026-09-30T22:29:05+09:00",
+    "duration_sec": 785,
+    "since_date": "2026.09.30"
+  },
+  "traits": [
+    "has_children"
+  ],
+  "journey": [
+    {
+      "location_id": "…",
+      "name": "집",
+      "visit_order": 1,
+      "tasks": [
+        {
+          "id": "…",
+          "title": "…",
+          "type": "…",
+          "status": "completed",
+          "result": "고른 선택지: … / 명령: …"
+        }
+      ],
+      "event": {
+        "…": "…"
+      }
+    }
+  ],
+  "task_counts": {
+    "total": 6,
+    "completed": 4,
+    "skipped": 1,
+    "in_progress": 0,
+    "pending": 1
+  },
   "intro_message": "부모님과 살아요",
   "utterances": [
-    { "at": "2026-09-30T22:16:10+09:00", "text": "부모님과 살아요", "source": "intro", "location_id": "", "location_name": "", "place": "처음에" },
-    { "at": "2026-09-30T22:20:00+09:00", "text": "조용히", "source": "car", "location_id": "…", "location_name": "차", "place": "차에서" }
+    {
+      "at": "2026-09-30T22:16:10+09:00",
+      "text": "부모님과 살아요",
+      "source": "intro",
+      "location_id": "",
+      "location_name": "",
+      "place": "처음에"
+    },
+    {
+      "at": "2026-09-30T22:20:00+09:00",
+      "text": "조용히",
+      "source": "car",
+      "location_id": "…",
+      "location_name": "차",
+      "place": "차에서"
+    }
   ],
   "care": [
-    { "at": "2026-09-30T22:21:00+09:00", "kind": "command", "location_id": "…", "location_name": "집", "task_id": "…", "task_title": "공기 바꾸기", "text": "LG 가전 on → 공기청정기 (공기 바꾸기)" },
-    { "at": "2026-09-30T22:24:00+09:00", "kind": "event_option", "location_id": "…", "location_name": "마트", "text": "'돌발 비' 상황에서 '우산 챙기기'를 골랐어요" },
-    { "at": "2026-09-30T22:25:00+09:00", "kind": "automation", "location_id": "…", "location_name": "집", "text": "집 도착 연출" }
+    {
+      "at": "2026-09-30T22:21:00+09:00",
+      "kind": "command",
+      "location_id": "…",
+      "location_name": "집",
+      "task_id": "…",
+      "task_title": "공기 바꾸기",
+      "text": "LG 가전 on → 공기청정기 (공기 바꾸기)"
+    },
+    {
+      "at": "2026-09-30T22:24:00+09:00",
+      "kind": "event_option",
+      "location_id": "…",
+      "location_name": "마트",
+      "text": "'돌발 비' 상황에서 '우산 챙기기'를 골랐어요"
+    },
+    {
+      "at": "2026-09-30T22:25:00+09:00",
+      "kind": "automation",
+      "location_id": "…",
+      "location_name": "집",
+      "text": "집 도착 연출"
+    }
   ],
-  "device_commands": [ { "at": "…", "device_type": "lg", "device_label": "LG 가전", "action": "on", "target": "lg-air-purifier", "status": "completed", "task_id": "…", "task_title": "공기 바꾸기" } ],
-  "device_log_counts": { "lg": 1, "companion": 2, "spot": 3 },
-  "emotions": { "samples": 40, "counts": { "joy": 22, "neutral": 18 }, "dominant": "joy" },
-  "purchases": [ { "at": "…", "total_point": 300, "items": [ { "title": "…", "point": 300 } ] } ],
+  "device_commands": [
+    {
+      "at": "…",
+      "device_type": "lg",
+      "device_label": "LG 가전",
+      "action": "on",
+      "target": "lg-air-purifier",
+      "status": "completed",
+      "task_id": "…",
+      "task_title": "공기 바꾸기"
+    }
+  ],
+  "device_log_counts": {
+    "lg": 1,
+    "companion": 2,
+    "spot": 3
+  },
+  "emotions": {
+    "samples": 40,
+    "counts": {
+      "joy": 22,
+      "neutral": 18
+    },
+    "dominant": "joy"
+  },
+  "purchases": [
+    {
+      "at": "…",
+      "total_point": 300,
+      "items": [
+        {
+          "title": "…",
+          "point": 300
+        }
+      ]
+    }
+  ],
   "narratives": [
-    { "at": "14:01", "at_full": "2026-09-30T14:01:00+09:00", "source": "intro", "text": "…" },
-    { "at": "22:28", "at_full": "2026-09-30T22:28:00+09:00", "source": "journey_complete", "text": "…", "location_id": "…", "location_name": "집" }
+    {
+      "at": "14:01",
+      "at_full": "2026-09-30T14:01:00+09:00",
+      "source": "intro",
+      "text": "…"
+    },
+    {
+      "at": "22:28",
+      "at_full": "2026-09-30T22:28:00+09:00",
+      "source": "journey_complete",
+      "text": "…",
+      "location_id": "…",
+      "location_name": "집"
+    }
   ],
-  "vehicle": { "step": 3, "phase": "…" },
+  "vehicle": {
+    "step": 3,
+    "phase": "…"
+  },
   "vehicle_history": [
-    { "at": "2026-09-30T14:05:00+09:00", "type": "route", "step": 1, "phase": "driving", "from_place": "home", "to_place": "mart" },
-    { "at": "2026-09-30T14:09:00+09:00", "type": "state", "step": 1, "phase": "arrived", "prev_place": "home", "next_place": "cafe", "next": "cafe" }
+    {
+      "at": "2026-09-30T14:05:00+09:00",
+      "type": "route",
+      "step": 1,
+      "phase": "driving",
+      "from_place": "home",
+      "to_place": "mart"
+    },
+    {
+      "at": "2026-09-30T14:09:00+09:00",
+      "type": "state",
+      "step": 1,
+      "phase": "arrived",
+      "prev_place": "home",
+      "next_place": "cafe",
+      "next": "cafe"
+    }
   ],
   "vehicles": {
-    "current":     { "id": "…", "role": "current", "brand": "hyundai", "model": "넥쏘", "trim": "", "image_url": "…",
-                     "description": "…", "reason": "체험 시작 시 타고 있던 차 (앱 설정 session_current_vehicle_id)", "source": "rule", "set_at": "2026-09-30T14:00:00+09:00" },
-    "recommended": { "id": "…", "role": "recommended", "brand": "kia", "model": "EV9", "trim": "GT-line", "image_url": "…",
-                     "description": "…", "reason": "…", "source": "llm", "set_at": "2026-09-30T22:19:00+09:00", "confirmed_at": "2026-09-30T22:21:00+09:00" },
-    "delivered":   { "id": "…", "role": "delivered", "brand": "kia", "model": "EV9", "trim": "GT-line", "image_url": "…",
-                     "description": "…", "reason": "출고 확인 — 추천 차와 동일", "source": "rule", "task_id": "…", "set_at": "2026-09-30T22:25:00+09:00" }
+    "current": {
+      "id": "…",
+      "role": "current",
+      "brand": "hyundai",
+      "model": "넥쏘",
+      "trim": "",
+      "image_url": "…",
+      "description": "…",
+      "reason": "체험 시작 시 타고 있던 차 (앱 설정 session_current_vehicle_id)",
+      "source": "rule",
+      "set_at": "2026-09-30T14:00:00+09:00"
+    },
+    "recommended": {
+      "id": "…",
+      "role": "recommended",
+      "brand": "kia",
+      "model": "EV9",
+      "trim": "GT-line",
+      "image_url": "…",
+      "description": "…",
+      "reason": "…",
+      "source": "llm",
+      "set_at": "2026-09-30T22:19:00+09:00",
+      "confirmed_at": "2026-09-30T22:21:00+09:00"
+    },
+    "delivered": {
+      "id": "…",
+      "role": "delivered",
+      "brand": "kia",
+      "model": "EV9",
+      "trim": "GT-line",
+      "image_url": "…",
+      "description": "…",
+      "reason": "출고 확인 — 추천 차와 동일",
+      "source": "rule",
+      "task_id": "…",
+      "set_at": "2026-09-30T22:25:00+09:00"
+    }
   },
   "ending_line": "새 차는 처음이지만, 우리는 처음이 아니니까."
 }
