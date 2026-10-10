@@ -1097,7 +1097,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > 계기(`reason`): `signout`(태블릿 종료) · `admin`(백오피스 강제 종료) · `preview`(백오피스 미리보기/재발행) · `replaced`(같은 태블릿이 새 세션을 만들어 이전 세션이 닫힘, 148) · `idle`(유휴 타임아웃, 148).
 > **발행 순서:** `ended_at` 기록 → 엔딩 발행 → `/context` retained 삭제. 뒤에 두면 내러티브 히스토리·차량 스텝이
 > 이미 지워져 재료가 없다. retained 라 엔딩 화면이 늦게 붙어도 받는다.
-> `journey` 는 §5-1 `/context` 의 `journey` 와 같은 모양이다. **두 번 온다:** 종료 직후 데이터만 든 것(`ending_line: ""`, `moments[].response` 는 규칙 짝), 그리고 LLM 멘트가 오면 `ending_line` · `moments[].response`(LLM 문장) · `years[]`(연도별 카드)를 채운 것. FE 는 retained 로 마지막 것을 받으므로 늦게 붙어도 멘트가 있는 쪽을 본다.
+> `journey` 는 §5-1 `/context` 의 `journey` 와 같은 모양이다. **한 번 온다 (2026-10-10):** 세션이 끝나면 서버가 재료를 바로 모으고, LLM 이 `ending_line`·`moments[].response`(LLM 문장)·`years[]`(연도별 카드)를 다 만든 뒤(보통 10~40초, 최대 45초) retained 로 한 번 발행한다. LLM 이 없거나 다 실패하면 데이터만으로(`ending_line: ""`, `moments[].response` 는 규칙 짝, `years: []`) 그 한 번을 낸다. (예전엔 데이터만 먼저, LLM 뒤에 한 번 더 — 두 번 냈다.)
 
 **Payload**
 
@@ -1350,7 +1350,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `task_counts` | object | 태스크 집계 |
 | `task_counts.total` / `completed` / `skipped` / `in_progress` / `pending` | integer | 전체 / 완료 / 건너뜀 / 진행 중 / 대기 |
 | `intro_message` | string | create-persona 의 `intro_message` 원문. 138 부터 저장. 없으면 `""` |
-| `years[]` | array | **연도별 카드 (158·159, 2026-10-09)** — 1·2·3년 후 최대 3장, `years_later` 순 (오늘·처음 만난 날은 `moments[]` 로 그린다). 두 번째 발행에서 LLM 이 채운다(앱 설정 `ending_years_prompt`, 비우면 안 만듦). 첫 발행·실패면 `[]`. 목록에 없는 모드·빈 문장·같은 해 중복·0년 카드는 서버가 버려 3장보다 적을 수 있다 |
+| `years[]` | array | **연도별 카드 (158·159, 2026-10-09)** — 1·2·3년 후 최대 3장, `years_later` 순 (오늘·처음 만난 날은 `moments[]` 로 그린다). 발행 전에 LLM 이 채운다(앱 설정 `ending_years_prompt`, 비우면 안 만듦). LLM 실패면 `[]`. 목록에 없는 모드·빈 문장·같은 해 중복·0년 카드는 서버가 버려 3장보다 적을 수 있다 |
 | `years[].years_later` | integer | `1`·`2`·`3` = N년 후 |
 | `years[].label` | string | 화면 머리말 — `1 YEAR LATER` \| `2 YEARS LATER` \| `3 YEARS LATER` |
 | `years[].title` / `situation` / `action` | string | 그해의 일 / 그때 상황 / AI 가 하는 일 한 줄 |
@@ -1360,7 +1360,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `moments[]` | array | **⑤+⑥ 합친 것 (2026-10-09)** — `care[]` 는 토픽에서 빠졌고, 전체 발화는 여기 있다 (`utterances[]` 는 차에서 한 말만). 최근 발화 최대 6개(시간순)마다 그 말에 맞춰 AI 가 해 준 일 한 문장. 화면은 뒤 3개를 쓴다. 없으면 `[]` |
 | `moments[].at` / `text` / `source` / `place` / `location_id` / `location_name` | string | 발화 — 시각 / 내용(음성이면 STT) / `intro`\|`car`\|`chat` / 자리말(`처음에`·`차에서`·장소 이름·`""`) / 장소 |
 | `moments[].response` | string | 그 말에 맞춰 해 준 일 한 문장 (예: `집에 오니 로봇이 말없이 공기만 바꿔줬어요`). 맞는 게 없으면 `""` |
-| `moments[].response_source` | string | `llm`(두 번째 발행에서 LLM 이 발화·해 준 일 전체를 보고 씀, 앱 설정 `ending_moment_prompt`) \| `rule`(첫 발행·LLM 실패 — 그 말 뒤 ~ 다음 말 전까지 한 일의 첫 문장) \| `""`(없음) |
+| `moments[].response_source` | string | `llm`(발행 전에 LLM 이 발화·해 준 일 전체를 보고 씀, 앱 설정 `ending_moment_prompt`) \| `rule`(LLM 없음·실패 — 그 말 뒤 ~ 다음 말 전까지 한 일의 첫 문장) \| `""`(없음) |
 | `moments[].care[]` | array | 그 말 뒤 ~ 다음 말 전까지 한 일 `{at, kind(event_option\|command\|automation), location_id, location_name, task_id?, task_title?, text}` (규칙 짝). LLM 문장은 시간 밖의 일을 고를 수 있어 이것과 다를 수 있다 |
 | `emotions` | object | Vision 표정 이력 집계 |
 | `emotions.samples` | integer | 표본 수 |
@@ -1380,7 +1380,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `vehicles` | object (role → 차량) | 세션에 지정된 차량, 역할별. **셋 다 코드가 채운다 (147)**: `current` = 세션 생성 시 앱 설정 `session_current_vehicle_id`(기본 넥쏘, 비우면 없음) · `recommended` = 견적 브리핑 LLM (140) · `delivered` = 출고 준비(`vehicle_ready`) 태스크 완료 시 추천 차 복사. 없으면 `{}` |
 | `vehicles.<role>` | object | 차량 한 대 — 타입은 §6 대시보드 태스크의 `vehicle` 과 같다 |
 | `vehicles.recommended.confirmed_at` | string | 견적 "주문하기" = 견적 브리핑 태스크 완료 시각 RFC3339 KST. 미확정이면 생략. 추천이 바뀌면(LLM 재지정·어드민) 다시 미확정 (147) |
-| `ending_line` | string | LLM 엔딩 멘트 (145). **첫 발행에는 `""`** 이고, LLM 이 끝나면(보통 몇 초) 같은 토픽에 이 필드만 채워 **한 번 더 발행**된다 — `published_at` 이 갱신된다. 앱 설정 `ending_line_prompt`(비우면 생성 안 함). 20자 이내를 요구하되 30자까지는 그대로 두고 그 위는 문장부호에서 끊는다. 어드민 미리보기는 `?line=1` 로 동기 생성 |
+| `ending_line` | string | LLM 엔딩 멘트 (145). LLM 이 만든 뒤 엔딩과 함께 한 번에 나간다(2026-10-10). LLM 이 없거나 실패하면 `""`. 앱 설정 `ending_line_prompt`(비우면 생성 안 함). 20자 이내를 요구하되 30자까지는 그대로 두고 그 위는 문장부호에서 끊는다. 어드민 미리보기는 `?line=1` 로 동기 생성 |
 
 **발화 저장 (138)** — `ai_messages` 에 `source`(chat|car|intro)·`location_id` 가 생겼다. 자기소개는 `create-persona` 때
 `source=intro` 로 남기고(LLM 대화 히스토리에는 넣지 않는다), 채팅·차 모드 발화는 그 시점의 세션 위치를 같이 적는다.
