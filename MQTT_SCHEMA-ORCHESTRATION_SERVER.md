@@ -1355,8 +1355,8 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `years[].label` | string | 화면 머리말 — `1 YEAR LATER` \| `2 YEARS LATER` \| `3 YEARS LATER` |
 | `years[].title` / `situation` / `action` | string | 그해의 일 / 그때 상황 / AI 가 하는 일 한 줄 |
 | `years[].theme_key` | string | **카드 배경 테마 키** — 백오피스 "케어 모드"(`care_modes`)에서 켠 것 중 LLM 이 설명(`description_prompt`)을 보고 고른 모드의 `theme_key`. FE 는 이 값으로 배경 테마를 고른다 (2026-10-09 `care_mode` 객체를 빼고 이것만) |
-| `utterances[]` | array | **차에서 한 말(`source == "car"`)만**, 시간순 (2026-10-09). 없으면 `[]` — 처음에·태블릿 챗 발화는 `moments[]` 에 있다 |
-| `utterances[].at` / `text` / `source` / `location_id` / `location_name` / `place` | string | 시각 / 내용(STT) / 늘 `car` / 장소 / 자리말(`차에서`) |
+| `utterances[]` | array | **차에서 한 말(`source == "car"`)만**, 시간순 (2026-10-09). 실제 발화가 0건이고 가상 발화 설정이 켜져 있으면 LLM 이 지어낸 발화(`source == "generated"`, `utterances_generated: true`)가 대신 들어간다 (2026-10-10). 없으면 `[]` — 처음에·태블릿 챗 발화는 `moments[]` 에 있다 |
+| `utterances[].at` / `text` / `source` / `location_id` / `location_name` / `place` | string | 시각 / 내용(STT) / `car` \| `generated` / 장소 / 자리말(`차에서` 또는 장소 이름) |
 | `moments[]` | array | **⑤+⑥ 합친 것 (2026-10-09)** — `care[]` 는 토픽에서 빠졌고, 전체 발화는 여기 있다 (`utterances[]` 는 차에서 한 말만). 최근 발화 최대 6개(시간순)마다 그 말에 맞춰 AI 가 해 준 일 한 문장. 화면은 뒤 3개를 쓴다. 없으면 `[]` |
 | `moments[].at` / `text` / `source` / `place` / `location_id` / `location_name` | string | 발화 — 시각 / 내용(음성이면 STT) / `intro`\|`car`\|`chat` / 자리말(`처음에`·`차에서`·장소 이름·`""`) / 장소 |
 | `moments[].response` | string | 그 말에 맞춰 해 준 일 한 문장 (예: `집에 오니 로봇이 말없이 공기만 바꿔줬어요`). 맞는 게 없으면 `""` |
