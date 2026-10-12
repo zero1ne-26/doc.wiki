@@ -1097,7 +1097,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 > 계기(`reason`): `signout`(태블릿 종료) · `admin`(백오피스 강제 종료) · `preview`(백오피스 미리보기/재발행) · `replaced`(같은 태블릿이 새 세션을 만들어 이전 세션이 닫힘, 148) · `idle`(유휴 타임아웃, 148).
 > **발행 순서:** `ended_at` 기록 → 엔딩 발행 → `/context` retained 삭제. 뒤에 두면 내러티브 히스토리·차량 스텝이
 > 이미 지워져 재료가 없다. retained 라 엔딩 화면이 늦게 붙어도 받는다.
-> `journey` 는 §5-1 `/context` 의 `journey` 와 같은 모양이다. **한 번 온다 (2026-10-10):** 세션이 끝나면 서버가 재료를 바로 모으고, LLM 이 `ending_line`·`moments[].response`(LLM 문장)·`years[]`(연도별 카드)를 다 만든 뒤(보통 10~40초, 최대 45초) retained 로 한 번 발행한다. LLM 이 없거나 다 실패하면 데이터만으로(`ending_line: ""`, `moments[].response` 는 규칙 짝, `years: []`) 그 한 번을 낸다. (예전엔 데이터만 먼저, LLM 뒤에 한 번 더 — 두 번 냈다.)
+> `journey` 는 §5-1 `/context` 의 `journey` 와 같은 모양이다. **한 번 온다 (2026-10-10):** 세션이 끝나면 서버가 재료를 바로 모으고, LLM 이 `ending_line`·`middle_line`·`moments[].response`(LLM 문장)·`years[]`(연도별 카드)를 다 만든 뒤(보통 10~40초, 최대 45초) retained 로 한 번 발행한다. LLM 이 없거나 다 실패하면 데이터만으로(`ending_line: ""`, `middle_line: ""`, `moments[].response` 는 규칙 짝, `years: []`) 그 한 번을 낸다. (예전엔 데이터만 먼저, LLM 뒤에 한 번 더 — 두 번 냈다.)
 
 **Payload**
 
@@ -1318,7 +1318,8 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
       "set_at": "2026-09-30T22:25:00+09:00"
     }
   },
-  "ending_line": "새 차는 처음이지만, 우리는 처음이 아니니까."
+  "ending_line": "새 차는 처음이지만, 우리는 처음이 아니니까.",
+  "middle_line": "오늘 그 말, 기억할게요."
 }
 ```
 
@@ -1381,6 +1382,7 @@ SPOT 명령이 실제로 큐잉된 경우, 이후 진행 상황은 "10. SPOT 명
 | `vehicles.<role>` | object | 차량 한 대 — 타입은 §6 대시보드 태스크의 `vehicle` 과 같다 |
 | `vehicles.recommended.confirmed_at` | string | 견적 "주문하기" = 견적 브리핑 태스크 완료 시각 RFC3339 KST. 미확정이면 생략. 추천이 바뀌면(LLM 재지정·어드민) 다시 미확정 (147) |
 | `ending_line` | string | LLM 엔딩 멘트 (145). LLM 이 만든 뒤 엔딩과 함께 한 번에 나간다(2026-10-10). LLM 이 없거나 실패하면 `""`. 앱 설정 `ending_line_prompt`(비우면 생성 안 함). 20자 이내를 요구하되 30자까지는 그대로 두고 그 위는 문장부호에서 끊는다. 어드민 미리보기는 `?line=1` 로 동기 생성 |
+| `middle_line` | string | LLM 엔딩 중간 멘트 (164, 2026-10-12). 앱 설정 `ending_middle_line_prompt` 로 만든 한 줄 — `ending_line` 과 같은 재료·변수·길이 규칙(20자 요구·30자 상한), 엔딩 발행 전에 같이 만들어 한 번에 나간다. LLM 없음·실패·프롬프트 비움이면 `""`. 어드민 미리보기 `?line=1` 이 같이 만든다 |
 
 **발화 저장 (138)** — `ai_messages` 에 `source`(chat|car|intro)·`location_id` 가 생겼다. 자기소개는 `create-persona` 때
 `source=intro` 로 남기고(LLM 대화 히스토리에는 넣지 않는다), 채팅·차 모드 발화는 그 시점의 세션 위치를 같이 적는다.
@@ -2388,6 +2390,11 @@ retained 재발행. 백오피스 세션 상세 "엔딩" 탭.
 > 서버가 수신해, 좌표에 담긴 `zone_id`를 백오피스에서 매핑해 둔 장소(`locations.zone_id`)로
 > 재가공한 뒤 세션 전용 토픽으로 재발행한다. 자세한 내용은
 > [Vision 연동 토픽](#vision-연동-토픽) 섹션 참고.
+>
+> **코스 순서 강제 (2026-10-11)** — 세션 코스(STEP1~N)에서는 한 번에 **±1 STEP** 만 움직인다. Vision 이 보낸 zone_id 가
+> 지금 STEP 이면 머물고, **바로 다음·바로 앞 STEP** 이면 이동(도착 처리)한다. 그 밖(두 칸 이상 건너뛰기·코스에 없는 장소)은
+> 무시하고 `location` 을 **지금 STEP 장소**로 낸다(도착·이탈 처리 없음). 같은 zone 을 쓰는 장소(예: 집 STEP1·STEP4)도
+> 이 순서로 고른다. 백오피스 위치 테스트·도착 시뮬레이션은 이 제한을 받지 않는다.
 
 **Payload**
 
